@@ -426,7 +426,8 @@ jobs:
 
   release:
     needs: [checks, prepare, android, windows, ios, macos, linux]
-    if: needs.prepare.outputs.should_build == 'true'
+    # 平台任务偶发被取消（例如 macOS runner 长时间分配不到）时不连坐发布，能出的包先发出去。
+    if: always() && needs.prepare.outputs.should_build == 'true' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
