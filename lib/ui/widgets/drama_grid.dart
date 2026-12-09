@@ -70,6 +70,7 @@ class DramaSliverGrid extends StatelessWidget {
     this.onMore,
     this.rankOf,
     this.watchedOf,
+    this.subtitleOf,
     this.autofocus = false,
     this.entered,
     this.showScore = false,
@@ -82,6 +83,9 @@ class DramaSliverGrid extends StatelessWidget {
   final ValueChanged<Drama>? onMore;
   final int? Function(Drama drama)? rankOf;
   final bool Function(Drama drama)? watchedOf;
+
+  /// 覆盖卡片副标题（默认显示 drama.remark）。聚合搜索用它标注来源站源。
+  final String? Function(Drama drama)? subtitleOf;
   final bool autofocus;
   final Set<Object>? entered;
   final bool showScore;
@@ -103,6 +107,7 @@ class DramaSliverGrid extends StatelessWidget {
           child: DramaTile(
             drama: drama,
             rank: rankOf?.call(drama),
+            subtitle: subtitleOf?.call(drama),
             watched: watchedOf?.call(drama) ?? false,
             autofocus: autofocus && index == 0,
             showScore: showScore,
