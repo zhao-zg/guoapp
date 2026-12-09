@@ -1179,7 +1179,6 @@ const englishTexts = <String, String>{
   '立即更新': 'Update now',
   '打开发布页': 'Open release page',
   '正在下载 {0}': 'Downloading {0}',
-  '已下载 {0}': 'Downloaded {0}',
   '已下载 {0} / {1}（{2}%）': 'Downloaded {0} / {1} ({2}%)',
   '已开始安装，请在系统弹窗里确认':
       'Installation started. Confirm it in the system dialog.',

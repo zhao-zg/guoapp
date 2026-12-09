@@ -28,9 +28,10 @@ object ApkInstaller {
         File(context.cacheDir, DIRECTORY).also { it.mkdirs() }
 
     /** 8.0 起安装未知来源应用需要单独授权。 */
-    fun canInstall(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            context.packageManager.canRequestPackageInstalls()
+    fun canInstall(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        return context.packageManager.canRequestPackageInstalls()
+    }
 
     fun requestPermission(activity: Activity, requestCode: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
