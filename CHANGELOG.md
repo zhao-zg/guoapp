@@ -2,6 +2,10 @@
 
 每个版本一节，标题为 `pubspec.yaml` 中的完整版本号。发布工作流会把对应一节写入 GitHub Release 说明。
 
+## 2.0.7+121
+
+- 修复检查更新偶发 403：更新检查优先读 github.com 的发布页跳转与 `releases.atom` 订阅源，不再消耗 `api.github.com` 未认证的每小时 60 次配额，GitHub API 只在两者都失败时兜底；撞限流时改为提示「请求过于频繁」而不是直接报 HTTP 403。
+
 ## 2.0.7+120
 
 - 恢复内置红果站源：内置模块改从本项目自己的模块仓库检出（变量 `HONGGUO_REPOSITORY`，只读部署密钥 `HONGGUO_DEPLOY_KEY`），安装包重新自带红果，无需在模块商店另外安装。

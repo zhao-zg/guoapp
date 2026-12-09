@@ -315,8 +315,15 @@ func (engine *nativeEngine) probeReleaseMirror(ctx context.Context, target strin
 // nativeGitHubAPIBase 供测试覆写，正式环境用 GitHub 公开 API。
 var nativeGitHubAPIBase = "https://api.github.com"
 
+// nativeGitHubWebBase 供测试覆写。网页端点不受 api.github.com 的 60 次/小时配额限制，
+// 未配置更新服务器时优先走这里，避免普通用户一检查更新就撞 403。
+var nativeGitHubWebBase = "https://github.com"
+
 // nativeReleaseTagPattern 匹配 CI 打出的发布标签，例如 app-v2.0.7-120。
 var nativeReleaseTagPattern = regexp.MustCompile(`^app-v(\d+\.\d+\.\d+)-(\d+)$`)
+
+// nativeReleaseAtomIDPattern 从 releases.atom 的条目 id 里取标签名。
+var nativeReleaseAtomIDPattern = regexp.MustCompile(`<id>tag:github\.com,2008:Repository/\d+/([^<]+)</id>`)
 
 // nativeProjectSlug 从项目地址里取出 owner/repo，非 GitHub 地址返回空。
 func nativeProjectSlug() string {
@@ -332,12 +339,142 @@ func nativeProjectSlug() string {
 	return slug
 }
 
-// fetchGitHubLatest 在未配置更新服务器时直接读项目的最新正式发布。
+// updateHTTPClient 复用下载器的连接池与超时，同时允许按需替换重定向策略。
+func (engine *nativeEngine) updateHTTPClient(checkRedirect func(*http.Request, []*http.Request) error) *http.Client {
+	shared := http.DefaultClient
+	if engine.downloader != nil && engine.downloader.client != nil {
+		shared = engine.downloader.client
+	}
+	return &http.Client{
+		Transport:     shared.Transport,
+		Timeout:       shared.Timeout,
+		CheckRedirect: checkRedirect,
+	}
+}
+
+// fetchGitHubLatest 在未配置更新服务器时读项目的最新正式发布。
+// 顺序：网页 302 → releases.atom → GitHub API，前两个都不消耗 API 配额。
 func (engine *nativeEngine) fetchGitHubLatest(ctx context.Context) (nativeUpdate, error) {
 	slug := nativeProjectSlug()
 	if slug == "" {
 		return nativeUpdate{}, errors.New("这个安装包没有配置更新服务器，无法检查更新")
 	}
+	failures := make([]string, 0, 3)
+	if latest, err := engine.fetchLatestFromRedirect(ctx, slug); err == nil {
+		return latest, nil
+	} else {
+		failures = append(failures, err.Error())
+	}
+	if latest, err := engine.fetchLatestFromAtom(ctx, slug); err == nil {
+		return latest, nil
+	} else {
+		failures = append(failures, err.Error())
+	}
+	if latest, err := engine.fetchLatestFromAPI(ctx, slug); err == nil {
+		return latest, nil
+	} else {
+		failures = append(failures, err.Error())
+	}
+	return nativeUpdate{}, errors.New(strings.Join(failures, "；"))
+}
+
+// fetchLatestFromRedirect 请求 /releases/latest 但不跟随跳转，直接从 Location 里取标签。
+func (engine *nativeEngine) fetchLatestFromRedirect(ctx context.Context, slug string) (nativeUpdate, error) {
+	base := strings.TrimRight(nativeGitHubWebBase, "/")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/"+slug+"/releases/latest", nil)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	request.Header.Set("User-Agent", "guoapp-update")
+	client := engine.updateHTTPClient(func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	})
+	response, err := client.Do(request)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 300 || response.StatusCode >= 400 {
+		return nativeUpdate{}, fmt.Errorf("发布页没有跳转到某个版本（HTTP %d）", response.StatusCode)
+	}
+	location := strings.TrimSpace(response.Header.Get("Location"))
+	if location == "" {
+		return nativeUpdate{}, errors.New("发布页缺少跳转地址")
+	}
+	target, err := url.Parse(location)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	const marker = "/releases/tag/"
+	index := strings.LastIndex(target.Path, marker)
+	if index < 0 {
+		return nativeUpdate{}, errors.New("发布页没有指向具体版本")
+	}
+	tag, err := url.PathUnescape(strings.TrimSuffix(target.Path[index+len(marker):], "/"))
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	return nativeUpdateFromTag(tag)
+}
+
+// fetchLatestFromAtom 读 releases.atom，挑构建号最大的正式版本（自动跳过测试版）。
+func (engine *nativeEngine) fetchLatestFromAtom(ctx context.Context, slug string) (nativeUpdate, error) {
+	base := strings.TrimRight(nativeGitHubWebBase, "/")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/"+slug+"/releases.atom", nil)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	request.Header.Set("User-Agent", "guoapp-update")
+	response, err := engine.updateHTTPClient(nil).Do(request)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nativeUpdate{}, fmt.Errorf("发布订阅源请求失败（HTTP %d）", response.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	best := nativeUpdate{}
+	bestBuild := -1
+	for _, match := range nativeReleaseAtomIDPattern.FindAllStringSubmatch(string(raw), -1) {
+		tag, err := url.PathUnescape(strings.TrimSpace(match[1]))
+		if err != nil {
+			continue
+		}
+		update, err := nativeUpdateFromTag(tag)
+		if err != nil {
+			continue
+		}
+		build, valid := nativeAppBuildNumber(update.Version)
+		if !valid || build <= bestBuild {
+			continue
+		}
+		best, bestBuild = update, build
+	}
+	if bestBuild < 0 {
+		return nativeUpdate{}, errors.New("发布订阅源里没有正式版本")
+	}
+	return best, nil
+}
+
+func nativeUpdateFromTag(tag string) (nativeUpdate, error) {
+	match := nativeReleaseTagPattern.FindStringSubmatch(strings.TrimSpace(tag))
+	if match == nil {
+		return nativeUpdate{}, fmt.Errorf("发布版本号无法识别：%s", tag)
+	}
+	project := strings.TrimRight(strings.TrimSpace(nativeProjectURL), "/")
+	return nativeUpdate{
+		Available: true,
+		Version:   match[1] + "+" + match[2],
+		URL:       project + "/releases/tag/" + url.PathEscape(tag),
+	}, nil
+}
+
+// fetchLatestFromAPI 调 GitHub 公开 API，未认证每小时只有 60 次，仅作最后兜底。
+func (engine *nativeEngine) fetchLatestFromAPI(ctx context.Context, slug string) (nativeUpdate, error) {
 	base := strings.TrimRight(nativeGitHubAPIBase, "/")
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+slug+"/releases/latest", nil)
 	if err != nil {
@@ -345,13 +482,16 @@ func (engine *nativeEngine) fetchGitHubLatest(ctx context.Context) (nativeUpdate
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
 	request.Header.Set("User-Agent", "guoapp-update")
-	response, err := engine.downloader.client.Do(request)
+	response, err := engine.updateHTTPClient(nil).Do(request)
 	if err != nil {
 		return nativeUpdate{}, err
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusTooManyRequests {
+		return nativeUpdate{}, fmt.Errorf("GitHub 接口请求过于频繁（HTTP %d）", response.StatusCode)
+	}
 	if response.StatusCode != http.StatusOK {
-		return nativeUpdate{}, fmt.Errorf("检查更新失败：HTTP %d", response.StatusCode)
+		return nativeUpdate{}, fmt.Errorf("GitHub 接口请求失败（HTTP %d）", response.StatusCode)
 	}
 	var release struct {
 		TagName string `json:"tag_name"`
@@ -360,16 +500,7 @@ func (engine *nativeEngine) fetchGitHubLatest(ctx context.Context) (nativeUpdate
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&release); err != nil {
 		return nativeUpdate{}, err
 	}
-	match := nativeReleaseTagPattern.FindStringSubmatch(strings.TrimSpace(release.TagName))
-	if match == nil {
-		return nativeUpdate{}, fmt.Errorf("发布版本号无法识别：%s", release.TagName)
-	}
-	releaseURL := strings.TrimSpace(release.HTMLURL)
-	if releaseURL == "" {
-		releaseURL = strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(nativeProjectURL), "/"), "/") +
-			"/releases/tag/" + url.PathEscape(release.TagName)
-	}
-	return nativeUpdate{Available: true, Version: match[1] + "+" + match[2], URL: releaseURL}, nil
+	return nativeUpdateFromTag(release.TagName)
 }
 
 func (engine *nativeEngine) fetchLatest(ctx context.Context, server string) (nativeUpdate, error) {

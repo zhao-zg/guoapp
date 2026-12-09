@@ -146,20 +146,23 @@ func TestResolveUpdateDownloadRejectsForeignURL(t *testing.T) {
 	}
 }
 
-func TestFetchGitHubLatestFallsBackToProjectRelease(t *testing.T) {
-	originalProject, originalBase := nativeProjectURL, nativeGitHubAPIBase
-	t.Cleanup(func() { nativeProjectURL, nativeGitHubAPIBase = originalProject, originalBase })
+func TestFetchGitHubLatestPrefersWebRedirect(t *testing.T) {
+	originalProject, originalWeb, originalAPI := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase
+	t.Cleanup(func() {
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase = originalProject, originalWeb, originalAPI
+	})
 	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/repos/zhao-zg/guoapp/releases/latest" {
-			w.WriteHeader(http.StatusNotFound)
+		if r.URL.Path == "/zhao-zg/guoapp/releases/latest" {
+			w.Header().Set("Location", "/zhao-zg/guoapp/releases/tag/app-v2.0.8-121")
+			w.WriteHeader(http.StatusFound)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"tag_name":"app-v2.0.8-121","html_url":"https://github.com/zhao-zg/guoapp/releases/tag/app-v2.0.8-121"}`))
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer server.Close()
+	nativeGitHubWebBase = server.URL
 	nativeGitHubAPIBase = server.URL
 
 	engine := &nativeEngine{downloader: &Downloader{client: server.Client()}}
@@ -172,6 +175,64 @@ func TestFetchGitHubLatestFallsBackToProjectRelease(t *testing.T) {
 	}
 	if latest.URL != "https://github.com/zhao-zg/guoapp/releases/tag/app-v2.0.8-121" {
 		t.Fatalf("url = %q", latest.URL)
+	}
+}
+
+func TestFetchGitHubLatestFallsBackToAtom(t *testing.T) {
+	originalProject, originalWeb, originalAPI := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase
+	t.Cleanup(func() {
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase = originalProject, originalWeb, originalAPI
+	})
+	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+
+	feed := `<?xml version="1.0" encoding="UTF-8"?>
+<feed>
+  <entry><id>tag:github.com,2008:Repository/11/app-pre-release</id></entry>
+  <entry><id>tag:github.com,2008:Repository/11/app-v2.0.7-119</id></entry>
+  <entry><id>tag:github.com,2008:Repository/11/app-v2.0.8-121</id></entry>
+</feed>`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/zhao-zg/guoapp/releases/latest":
+			// 没有正式版时 GitHub 会跳回发布列表，取不到标签。
+			w.Header().Set("Location", "/zhao-zg/guoapp/releases")
+			w.WriteHeader(http.StatusFound)
+		case "/zhao-zg/guoapp/releases.atom":
+			w.Header().Set("Content-Type", "application/atom+xml")
+			_, _ = w.Write([]byte(feed))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	nativeGitHubWebBase = server.URL
+	nativeGitHubAPIBase = server.URL
+
+	engine := &nativeEngine{downloader: &Downloader{client: server.Client()}}
+	latest, err := engine.fetchGitHubLatest(context.Background())
+	if err != nil {
+		t.Fatalf("fetchGitHubLatest failed: %v", err)
+	}
+	if latest.Version != "2.0.8+121" {
+		t.Fatalf("version = %q, want highest stable 2.0.8+121", latest.Version)
+	}
+}
+
+func TestFetchLatestFromAPIReportsRateLimit(t *testing.T) {
+	originalAPI := nativeGitHubAPIBase
+	t.Cleanup(func() { nativeGitHubAPIBase = originalAPI })
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	nativeGitHubAPIBase = server.URL
+
+	engine := &nativeEngine{downloader: &Downloader{client: server.Client()}}
+	_, err := engine.fetchLatestFromAPI(context.Background(), "zhao-zg/guoapp")
+	if err == nil || !strings.Contains(err.Error(), "请求过于频繁") {
+		t.Fatalf("expected rate limit hint, got: %v", err)
 	}
 }
 
