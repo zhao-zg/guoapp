@@ -355,7 +355,10 @@ class _SearchPageState extends State<SearchPage> {
       builder: (context, _) {
         final chips = _sourceChips(context, search);
         return Column(
-          children: [?chips, Expanded(child: _aggregateResults(context, search))],
+          children: [
+            ?chips,
+            Expanded(child: _aggregateResults(context, search)),
+          ],
         );
       },
     );
@@ -446,7 +449,9 @@ class _SearchPageState extends State<SearchPage> {
               inset,
               television ? 27 : 16,
             ),
-            sliver: SliverToBoxAdapter(child: _aggregateFooter(context, search)),
+            sliver: SliverToBoxAdapter(
+              child: _aggregateFooter(context, search),
+            ),
           ),
         ],
       ),

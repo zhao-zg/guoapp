@@ -1,0 +1,307 @@
+import 'package:flutter/material.dart';
+
+import '../../app_language.dart';
+import '../../core_bridge.dart';
+import '../../local_store.dart';
+import '../../source_modules.dart';
+import '../app_scope.dart';
+import '../widgets/focus_ring.dart';
+import 'module_install.dart';
+
+var _offered = false;
+
+Future<void> offerFirstRunModules(
+  BuildContext context,
+  LocalStore store,
+) async {
+  if (_offered || !store.freshInstall || store.locked || !store.profile.admin) {
+    return;
+  }
+  final repository = AppScope.of(context).repository;
+  final List<ModuleIndexEntry> candidates;
+  try {
+    final installed = {
+      for (final module in await repository.modules()) module.id,
+    };
+    candidates = firstRunModuleCandidates(
+      (await repository.moduleIndex()).entries,
+      installed,
+    );
+  } catch (_) {
+    // 读不到模块索引时不再打扰，用户可以稍后在「模块」页手动安装。
+    return;
+  }
+  _offered = true;
+  if (candidates.isEmpty || !context.mounted) return;
+  final epoch = store.profileEpoch;
+  final message = await showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _FirstRunModulesDialog(
+      repository: repository,
+      store: store,
+      entries: candidates,
+      initial: defaultFirstRunSelection(candidates),
+    ),
+  );
+  if (message == null || message.isEmpty || !context.mounted) return;
+  if (store.profileEpoch != epoch) return;
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+}
+
+class _FirstRunModulesDialog extends StatefulWidget {
+  const _FirstRunModulesDialog({
+    required this.repository,
+    required this.store,
+    required this.entries,
+    required this.initial,
+  });
+  final AppRepository repository;
+  final LocalStore store;
+  final List<ModuleIndexEntry> entries;
+  final Set<String> initial;
+
+  @override
+  State<_FirstRunModulesDialog> createState() => _FirstRunModulesDialogState();
+}
+
+class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
+  late final _selected = {...widget.initial};
+  var _installing = false;
+  var _done = 0;
+  var _total = 0;
+  var _current = '';
+  String? _error;
+
+  bool get _allSelected => _selected.length == widget.entries.length;
+
+  void _toggle(String id) => setState(() {
+    if (!_selected.remove(id)) _selected.add(id);
+  });
+
+  void _toggleAll() => setState(() {
+    if (_allSelected) {
+      _selected.clear();
+    } else {
+      _selected.addAll([for (final entry in widget.entries) entry.id]);
+    }
+  });
+
+  Future<void> _install() async {
+    final chosen = [
+      for (final entry in widget.entries)
+        if (_selected.contains(entry.id)) entry,
+    ];
+    if (chosen.isEmpty) return;
+    final epoch = widget.store.profileEpoch;
+    setState(() {
+      _installing = true;
+      _error = null;
+      _done = 0;
+      _total = chosen.length;
+      _current = chosen.first.name;
+    });
+    try {
+      final result = await installIndexedModules(
+        widget.repository,
+        widget.store,
+        chosen,
+        canContinue: () =>
+            widget.store.profile.admin &&
+            !widget.store.locked &&
+            widget.store.profileEpoch == epoch,
+        onProgress: (entry, done, total) {
+          if (!mounted) return;
+          setState(() {
+            _done = done;
+            _total = total;
+            _current = entry.name;
+          });
+        },
+      );
+      if (mounted) Navigator.pop(context, result.message);
+    } catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _installing = false;
+        _error = '$failure';
+      });
+    }
+  }
+
+  Widget _picker(ThemeData theme, ColorScheme colors) {
+    final error = _error;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr('首次打开可以从在线仓库下载站源，这里只列出非限制级站源，之后可在 我的 › 模块 里继续安装。'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 8),
+          Text(error, style: TextStyle(color: colors.error)),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FocusRing(
+            radius: 20,
+            child: TextButton.icon(
+              onPressed: _toggleAll,
+              icon: Icon(
+                _allSelected
+                    ? Icons.check_box_outline_blank_rounded
+                    : Icons.select_all_rounded,
+              ),
+              label: Text(_allSelected ? tr('取消全选') : tr('全选')),
+            ),
+          ),
+        ),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 380),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final entry in widget.entries)
+                    _row(entry, theme, colors),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(
+    ModuleIndexEntry entry,
+    ThemeData theme,
+    ColorScheme colors,
+  ) {
+    final checked = _selected.contains(entry.id);
+    return FocusRing(
+      radius: 12,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        focusColor: Colors.transparent,
+        onTap: () => _toggle(entry.id),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeFocus(
+                child: Checkbox(
+                  value: checked,
+                  onChanged: (_) => _toggle(entry.id),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.version.isEmpty
+                          ? entry.name
+                          : '${entry.name} · ${entry.version}',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    if (entry.description.isNotEmpty)
+                      Text(
+                        entry.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _progress(ThemeData theme, ColorScheme colors) {
+    final total = _total == 0 ? widget.entries.length : _total;
+    final current = _done + 1;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LinearProgressIndicator(value: total == 0 ? null : _done / total),
+        const SizedBox(height: 16),
+        Text(
+          tr('正在下载 {0}（{1}/{2}）', [
+            _current,
+            current > total ? total : current,
+            total,
+          ]),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr('下载完成后会自动启用，之后可在 我的 › 模块 里调整。'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return PopScope(
+      canPop: !_installing,
+      child: AlertDialog(
+        title: Text(tr('选择要下载的站源')),
+        content: SizedBox(
+          width: 520,
+          child: _installing
+              ? _progress(theme, colors)
+              : _picker(theme, colors),
+        ),
+        actions: _installing
+            ? null
+            : [
+                FocusRing(
+                  radius: 20,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(tr('跳过')),
+                  ),
+                ),
+                FocusRing(
+                  radius: 20,
+                  child: FilledButton(
+                    autofocus: true,
+                    onPressed: _selected.isEmpty ? null : _install,
+                    child: Text(
+                      _selected.isEmpty
+                          ? tr('下载并安装')
+                          : tr('下载并安装 {0} 个站源', [_selected.length]),
+                    ),
+                  ),
+                ),
+              ],
+      ),
+    );
+  }
+}

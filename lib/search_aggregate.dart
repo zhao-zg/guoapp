@@ -13,9 +13,11 @@ import 'models.dart';
 /// 按源拆成十几条重复卡片。逻辑与 native 的 NativeSearchText 保持一致，
 /// 这样两边的去重口径不会打架。
 final _punct = RegExp(
-  r'[\s\u3000\-_,，。.、!！?？:：;；'
+  r'[\s\u3000\-_,，。.、·・‧•!！?？:：;；'
   r"'"
-  r'"“”‘’()（）\[\]【】《》<>\/\\|+&%$#@~`^*_]+',
+  r'"“”‘’'
+  '～〜'
+  r'()（）\[\]【】《》<>\/\\|+&%$#@~`^*_]+',
 );
 
 String aggregateTitleKey(String title) {
@@ -220,7 +222,11 @@ class AggregateSearch extends ChangeNotifier {
         if (key.isEmpty) continue;
         groups
             .putIfAbsent(key, _Merged.new)
-            .add(result.source, drama, priority[result.source.id] ?? sources.length);
+            .add(
+              result.source,
+              drama,
+              priority[result.source.id] ?? sources.length,
+            );
       }
     }
     final merged = groups.values.toList()

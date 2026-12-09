@@ -5,6 +5,7 @@ void main() {
   test('标题归一化吃掉空格与标点', () {
     expect(aggregateTitleKey('庆余年 第二季'), aggregateTitleKey('庆余年第二季'));
     expect(aggregateTitleKey('庆余年·第二季'), '庆余年第二季');
+    expect(aggregateTitleKey('庆余年・第二季'), '庆余年第二季');
     expect(aggregateTitleKey(' 庆余年 第二季 '), '庆余年第二季');
     expect(aggregateTitleKey('庆余年（第二季）'), '庆余年第二季');
   });

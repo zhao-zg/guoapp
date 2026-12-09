@@ -19,6 +19,7 @@ import '../history/history_page.dart';
 import '../mine/mine_page.dart';
 import '../player/docked_playback_bar.dart';
 import '../update_prompt.dart';
+import '../modules/first_run_modules.dart';
 import '../modules/module_install.dart';
 import '../widgets/bar_button.dart';
 import '../theme/motion.dart';
@@ -148,6 +149,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (!mounted) return;
       try {
         await offerRestoredModules(context, widget.store);
+      } catch (_) {}
+      if (!mounted) return;
+      startBackgroundStartupTasks(context, widget.store);
+      try {
+        await offerFirstRunModules(context, widget.store);
       } catch (_) {}
       if (!mounted) return;
       _startupTimer = Timer(const Duration(seconds: 2), () {

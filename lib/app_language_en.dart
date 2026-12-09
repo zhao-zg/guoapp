@@ -602,6 +602,15 @@ const englishTexts = <String, String>{
   '仓库里还没有模块。': 'The repository has no modules yet.',
   '内置模块都已安装。': 'All built-in modules are installed.',
   '仓库里的模块都已安装。': 'All repository modules are installed.',
+  '选择要下载的站源': 'Choose sources to download',
+  '首次打开可以从在线仓库下载站源，这里只列出非限制级站源，之后可在 我的 › 模块 里继续安装。':
+      'You can download sources from the online repository on first launch. Only non-restricted sources are listed here; install more later under Mine › Modules.',
+  '跳过': 'Skip',
+  '下载并安装': 'Download and install',
+  '下载并安装 {0} 个站源': 'Download and install {0} sources',
+  '正在下载 {0}（{1}/{2}）': 'Downloading {0} ({1}/{2})',
+  '下载完成后会自动启用，之后可在 我的 › 模块 里调整。':
+      'They turn on automatically once installed; adjust them later under Mine › Modules.',
   '选择本地文件': 'Choose local file',
   '输入下载地址': 'Enter download URL',
   '同一局域网下扫码发送地址或上传 .zip 安装包':

@@ -51,12 +51,14 @@ Future<({int succeeded, int failed, String message})> installIndexedModules(
   bool enable = true,
   String? verb,
   bool Function()? canContinue,
+  void Function(ModuleIndexEntry entry, int done, int total)? onProgress,
 }) async {
   final failures = <String>[];
   final notices = <String>[];
   var succeeded = 0;
   for (final entry in entries) {
     if (canContinue != null && !canContinue()) break;
+    onProgress?.call(entry, succeeded + failures.length, entries.length);
     try {
       final warning = await applyModuleInstall(
         repository,

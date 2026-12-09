@@ -1,4 +1,5 @@
 import 'app_language.dart';
+import 'models.dart';
 
 class DynamicHostPolicy {
   const DynamicHostPolicy({
@@ -156,6 +157,28 @@ class ModuleStore {
   final List<ModuleIndexEntry> entries;
   final String warning;
 }
+
+/// 首次打开时可以下载的站源：在线仓库里尚未安装、且不是限制级的模块。
+List<ModuleIndexEntry> firstRunModuleCandidates(
+  List<ModuleIndexEntry> entries,
+  Set<String> installed,
+) => [
+  for (final entry in entries)
+    if (!entry.bundled &&
+        !entry.adult &&
+        entry.id.isNotEmpty &&
+        !installed.contains(entry.id))
+      entry,
+];
+
+bool isHongguoModule(ModuleIndexEntry entry) =>
+    entry.id == hongguoSourceId || entry.name.contains('红果');
+
+/// 首次打开默认勾选红果，其余站源由用户自行选择。
+Set<String> defaultFirstRunSelection(List<ModuleIndexEntry> entries) => {
+  for (final entry in entries)
+    if (isHongguoModule(entry)) entry.id,
+};
 
 bool isNewerModuleVersion(String latest, String installed) {
   List<int>? parse(String version) {

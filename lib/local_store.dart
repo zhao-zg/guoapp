@@ -156,6 +156,7 @@ class LocalStore extends ChangeNotifier {
   bool _locked = false;
   bool _disposed = false;
   bool _erased = false;
+  bool _freshInstall = false;
   String? _configurationError;
   String? _incognitoSource;
   String? _lastNonAdultSource;
@@ -217,7 +218,15 @@ class LocalStore extends ChangeNotifier {
 
   Future<void> _load() async {
     try {
-      if (!await files.exists()) await _migrate();
+      final exists = await files.exists();
+      if (!exists) {
+        var legacy = true;
+        try {
+          legacy = LocalSnapshot(preferences).values.isNotEmpty;
+        } catch (_) {}
+        _freshInstall = !legacy;
+        await _migrate();
+      }
     } on FileSystemException {
       rethrow;
     } catch (_) {
@@ -556,6 +565,7 @@ class LocalStore extends ChangeNotifier {
 
   bool get canDownload => !locked && (profile.admin || profile.download);
   bool get canBrowse => !locked && (profile.admin || profile.browse);
+  bool get freshInstall => _freshInstall;
   bool get canManageOtherFollows =>
       !locked && profile.admin && _profiles.any((profile) => !profile.admin);
   bool get adminProtected =>
