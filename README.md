@@ -6,7 +6,7 @@
 
 Flutter 多端独立影视应用，手机、平板、电脑和电视分别适配
 
-[![Release](https://img.shields.io/github/v/release/Xanerix/guoapp?style=flat-square&color=3d4656)](../../releases)
+[![Release](https://img.shields.io/github/v/release/zhao-zg/guoapp?style=flat-square&color=3d4656)](../../releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3d4656?style=flat-square)](LICENSE)
 ![Flutter](https://img.shields.io/badge/Flutter-3.47.9-02569B?style=flat-square&logo=flutter&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS-8fa3bc?style=flat-square)
@@ -91,8 +91,8 @@ Flutter 多端独立影视应用，手机、平板、电脑和电视分别适配
 
 AltStore / SideStore 在「Sources」里添加以下地址后，应用内会直接提示新版本：
 
-- 正式版：`https://github.com/Xanerix/guoapp/releases/latest/download/altstore.json`
-- 每夜测试版：`https://github.com/Xanerix/guoapp/releases/download/app-pre-release/altstore.json`
+- 正式版：`https://github.com/zhao-zg/guoapp/releases/latest/download/altstore.json`
+- 每夜测试版：`https://github.com/zhao-zg/guoapp/releases/download/app-pre-release/altstore.json`
 
 源里提供的是未签名 IPA，由 AltStore / SideStore 用你自己的签名安装。只有在同一个工具里安装的版本才能直接覆盖升级；换用其他工具或签名会提示签名不匹配，需要先卸载再安装。每夜测试版的构建号高于同版本正式版，从每夜版切回正式版前也需要先卸载。
 

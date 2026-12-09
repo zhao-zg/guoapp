@@ -21,15 +21,16 @@ const (
 )
 
 var (
+	// 索引仓库指向本项目自己的 fork（zhao-zg/index 的镜像），便于独立维护模块列表。
 	moduleIndexAddresses = []string{
-		"https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://cdn.jsdelivr.net/gh/guoapp-modules/index@main/index.json",
-		"https://fastly.jsdelivr.net/gh/guoapp-modules/index@main/index.json",
-		"https://testingcf.jsdelivr.net/gh/guoapp-modules/index@main/index.json",
-		"https://gh-proxy.org/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://gh-proxy.com/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://edgeone.gh-proxy.org/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://ghfast.top/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
+		"https://raw.githubusercontent.com/zhao-zg/index/main/index.json",
+		"https://cdn.jsdelivr.net/gh/zhao-zg/index@main/index.json",
+		"https://fastly.jsdelivr.net/gh/zhao-zg/index@main/index.json",
+		"https://testingcf.jsdelivr.net/gh/zhao-zg/index@main/index.json",
+		"https://gh-proxy.org/https://raw.githubusercontent.com/zhao-zg/index/main/index.json",
+		"https://gh-proxy.com/https://raw.githubusercontent.com/zhao-zg/index/main/index.json",
+		"https://edgeone.gh-proxy.org/https://raw.githubusercontent.com/zhao-zg/index/main/index.json",
+		"https://ghfast.top/https://raw.githubusercontent.com/zhao-zg/index/main/index.json",
 	}
 	moduleFileAddresses = []string{
 		"https://raw.githubusercontent.com/%s/%s/%s",

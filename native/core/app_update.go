@@ -137,14 +137,16 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (na
 		return nativeUpdate{}, errors.New("应用版本号无效")
 	}
 	servers := nativeUpdateServers()
-	if len(servers) == 0 {
-		return nativeUpdate{}, errors.New("这个安装包没有配置更新服务器，无法检查更新")
-	}
 	var latest nativeUpdate
 	var err error
-	for _, server := range servers {
-		if latest, err = engine.fetchLatest(ctx, server); err == nil || ctx.Err() != nil {
-			break
+	if len(servers) == 0 {
+		// 没有自建更新服务器时直接读 GitHub 发布信息，自己 fork 的项目也能检查更新。
+		latest, err = engine.fetchGitHubLatest(ctx)
+	} else {
+		for _, server := range servers {
+			if latest, err = engine.fetchLatest(ctx, server); err == nil || ctx.Err() != nil {
+				break
+			}
 		}
 	}
 	if err != nil {
@@ -308,6 +310,66 @@ func (engine *nativeEngine) probeReleaseMirror(ctx context.Context, target strin
 		return errors.New("返回了网页而非安装包")
 	}
 	return nil
+}
+
+// nativeGitHubAPIBase 供测试覆写，正式环境用 GitHub 公开 API。
+var nativeGitHubAPIBase = "https://api.github.com"
+
+// nativeReleaseTagPattern 匹配 CI 打出的发布标签，例如 app-v2.0.7-120。
+var nativeReleaseTagPattern = regexp.MustCompile(`^app-v(\d+\.\d+\.\d+)-(\d+)$`)
+
+// nativeProjectSlug 从项目地址里取出 owner/repo，非 GitHub 地址返回空。
+func nativeProjectSlug() string {
+	project := strings.TrimRight(strings.TrimSpace(nativeProjectURL), "/")
+	const prefix = "https://github.com/"
+	if !strings.HasPrefix(project, prefix) {
+		return ""
+	}
+	slug := strings.TrimPrefix(project, prefix)
+	if strings.Count(slug, "/") != 1 || strings.ContainsAny(slug, "?#") {
+		return ""
+	}
+	return slug
+}
+
+// fetchGitHubLatest 在未配置更新服务器时直接读项目的最新正式发布。
+func (engine *nativeEngine) fetchGitHubLatest(ctx context.Context) (nativeUpdate, error) {
+	slug := nativeProjectSlug()
+	if slug == "" {
+		return nativeUpdate{}, errors.New("这个安装包没有配置更新服务器，无法检查更新")
+	}
+	base := strings.TrimRight(nativeGitHubAPIBase, "/")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+slug+"/releases/latest", nil)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	request.Header.Set("Accept", "application/vnd.github+json")
+	request.Header.Set("User-Agent", "guoapp-update")
+	response, err := engine.downloader.client.Do(request)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nativeUpdate{}, fmt.Errorf("检查更新失败：HTTP %d", response.StatusCode)
+	}
+	var release struct {
+		TagName string `json:"tag_name"`
+		HTMLURL string `json:"html_url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&release); err != nil {
+		return nativeUpdate{}, err
+	}
+	match := nativeReleaseTagPattern.FindStringSubmatch(strings.TrimSpace(release.TagName))
+	if match == nil {
+		return nativeUpdate{}, fmt.Errorf("发布版本号无法识别：%s", release.TagName)
+	}
+	releaseURL := strings.TrimSpace(release.HTMLURL)
+	if releaseURL == "" {
+		releaseURL = strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(nativeProjectURL), "/"), "/") +
+			"/releases/tag/" + url.PathEscape(release.TagName)
+	}
+	return nativeUpdate{Available: true, Version: match[1] + "+" + match[2], URL: releaseURL}, nil
 }
 
 func (engine *nativeEngine) fetchLatest(ctx context.Context, server string) (nativeUpdate, error) {

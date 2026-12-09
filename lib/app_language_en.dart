@@ -1176,6 +1176,20 @@ const englishTexts = <String, String>{
   '忽略': 'Ignore',
   '加速下载': 'Mirror download',
   'GitHub 发布页': 'GitHub release',
+  '立即更新': 'Update now',
+  '打开发布页': 'Open release page',
+  '正在下载 {0}': 'Downloading {0}',
+  '已下载 {0}': 'Downloaded {0}',
+  '已下载 {0} / {1}（{2}%）': 'Downloaded {0} / {1} ({2}%)',
+  '已开始安装，请在系统弹窗里确认':
+      'Installation started. Confirm it in the system dialog.',
+  '请允许安装未知应用，返回后会自动继续安装':
+      'Allow installing unknown apps, then come back to continue automatically.',
+  '未获得安装权限，已改为打开发布页':
+      'Install permission denied. Opening the release page instead.',
+  '下载安装包失败，已改为打开发布页':
+      'Package download failed. Opening the release page instead.',
+  '下载安装包失败：{0}': 'Package download failed: {0}',
   '正在选择可用镜像…': 'Finding an available mirror…',
   '镜像暂不可用，已改为打开 GitHub 发布页':
       'Mirrors are temporarily unavailable; opening GitHub release instead',

@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_language.dart';
 import '../app_update.dart';
-import '../core_bridge.dart';
+import '../app_update_install.dart';
 import '../local_store.dart';
 import 'app_scope.dart';
 import 'modules/module_update_prompt.dart';
@@ -17,8 +17,9 @@ var _checked = false;
 const _manualCooldown = Duration(seconds: 30);
 DateTime? _lastManualCheck;
 AppUpdate? _lastManualUpdate;
+StreamSubscription<UpdateInstallOutcome>? _installStatusSubscription;
 
-enum _UpdateChoice { mute, skip, dismiss, download, mirrorDownload }
+enum _UpdateChoice { mute, skip, dismiss, openPage, install }
 
 void startBackgroundStartupTasks(BuildContext context, LocalStore store) {
   if (_backgroundStarted) return;
@@ -71,10 +72,10 @@ Future<void> _checkAppUpdateAtStartup(
       await store.setCheckUpdates(false);
     case _UpdateChoice.skip:
       await store.setIgnoredUpdate(update.version);
-    case _UpdateChoice.download:
+    case _UpdateChoice.openPage:
       if (context.mounted) await _openRelease(context, update.url);
-    case _UpdateChoice.mirrorDownload:
-      if (context.mounted) await _openMirrorDownload(context, update);
+    case _UpdateChoice.install:
+      if (context.mounted) await _startUpdate(context, update);
     case _UpdateChoice.dismiss || null:
       return;
   }
@@ -114,9 +115,9 @@ Future<void> checkUpdateManually(BuildContext context) async {
   if (!context.mounted) return;
   final choice = await _askUpdate(context, current, update, manual: true);
   if (!context.mounted) return;
-  if (choice == _UpdateChoice.mirrorDownload) {
-    await _openMirrorDownload(context, update);
-  } else if (choice == _UpdateChoice.download) {
+  if (choice == _UpdateChoice.install) {
+    await _startUpdate(context, update);
+  } else if (choice == _UpdateChoice.openPage) {
     await _openRelease(context, update.url);
   }
 }
@@ -142,7 +143,7 @@ Future<_UpdateChoice?> _askUpdate(
           if (!manual) (_UpdateChoice.mute, tr('不再提醒')),
           if (!manual) (_UpdateChoice.skip, tr('忽略此版本')),
           (_UpdateChoice.dismiss, tr('忽略')),
-          if (hasDirect) (_UpdateChoice.download, tr('GitHub 发布页')),
+          if (hasDirect) (_UpdateChoice.openPage, tr('打开发布页')),
         ])
           FocusRing(
             radius: 20,
@@ -157,14 +158,179 @@ Future<_UpdateChoice?> _askUpdate(
             autofocus: true,
             onPressed: () => Navigator.pop(
               dialogContext,
-              hasDirect ? _UpdateChoice.mirrorDownload : _UpdateChoice.download,
+              hasDirect ? _UpdateChoice.install : _UpdateChoice.openPage,
             ),
-            child: Text(hasDirect ? tr('加速下载') : tr('更新')),
+            child: Text(hasDirect ? tr('立即更新') : tr('更新')),
           ),
         ),
       ],
     ),
   );
+}
+
+Future<void> _startUpdate(BuildContext context, AppUpdate update) async {
+  if (!UpdateInstall.supported || update.downloadUrl.isEmpty) {
+    if (update.downloadUrl.isEmpty) {
+      await _openRelease(context, update.url);
+    } else {
+      await _openMirrorDownload(context, update);
+    }
+    return;
+  }
+  final repository = AppScope.of(context).repository;
+  final messenger = ScaffoldMessenger.of(context);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(tr('正在选择可用镜像…'))));
+  var url = update.downloadUrl;
+  try {
+    url = await repository.resolveUpdateDownload(url);
+  } catch (_) {
+    // 镜像探测失败时直接用原始地址下载。
+  }
+  if (!context.mounted) return;
+  messenger.hideCurrentSnackBar();
+  _installStatusSubscription?.cancel();
+  _installStatusSubscription = UpdateInstall.status.listen((outcome) {
+    if (!context.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            outcome == UpdateInstallOutcome.installing
+                ? tr('已开始安装，请在系统弹窗里确认')
+                : tr('未获得安装权限，已改为打开发布页'),
+          ),
+        ),
+      );
+    if (outcome != UpdateInstallOutcome.installing) {
+      unawaited(_openRelease(context, update.url));
+    }
+  });
+  final result = await showDialog<UpdateInstallResult>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _UpdateDownloadDialog(url: url, version: update.version),
+  );
+  if (!context.mounted) return;
+  switch (result?.outcome ?? UpdateInstallOutcome.failed) {
+    case UpdateInstallOutcome.installing:
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('已开始安装，请在系统弹窗里确认'))));
+    case UpdateInstallOutcome.permissionRequired:
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(tr('请允许安装未知应用，返回后会自动继续安装'))),
+        );
+    case UpdateInstallOutcome.denied:
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(tr('未获得安装权限，已改为打开发布页'))),
+        );
+      await _openRelease(context, update.url);
+    case UpdateInstallOutcome.failed:
+      final message = result?.message ?? '';
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              message.isEmpty || message == 'unsupported'
+                  ? tr('下载安装包失败，已改为打开发布页')
+                  : tr('下载安装包失败：{0}', [message]),
+            ),
+          ),
+        );
+      await _openRelease(context, update.url);
+  }
+}
+
+class _UpdateDownloadDialog extends StatefulWidget {
+  const _UpdateDownloadDialog({required this.url, required this.version});
+
+  final String url;
+  final String version;
+
+  @override
+  State<_UpdateDownloadDialog> createState() => _UpdateDownloadDialogState();
+}
+
+class _UpdateDownloadDialogState extends State<_UpdateDownloadDialog> {
+  StreamSubscription<UpdateInstallProgress>? _subscription;
+  var _received = 0;
+  var _total = 0;
+  double? _fraction;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = UpdateInstall.progress.listen((event) {
+      if (!mounted) return;
+      setState(() {
+        _received = event.received;
+        _total = event.total;
+        _fraction = event.fraction;
+      });
+    });
+    unawaited(_run());
+  }
+
+  Future<void> _run() async {
+    final result = await UpdateInstall.install(
+      url: widget.url,
+      version: widget.version,
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  String get _detail {
+    final percent = _fraction;
+    if (percent == null) return tr('已下载 {0}', [_formatBytes(_received)]);
+    return tr('已下载 {0} / {1}（{2}%）', [
+      _formatBytes(_received),
+      _formatBytes(_total),
+      '${(percent * 100).round()}',
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(tr('正在下载 {0}', [widget.version])),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LinearProgressIndicator(value: _fraction),
+          const SizedBox(height: 14),
+          Text(_detail),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  const units = ['KB', 'MB', 'GB'];
+  var value = bytes / 1024;
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return '${value.toStringAsFixed(value >= 100 ? 0 : 1)} ${units[unit]}';
 }
 
 Future<void> _openMirrorDownload(BuildContext context, AppUpdate update) async {

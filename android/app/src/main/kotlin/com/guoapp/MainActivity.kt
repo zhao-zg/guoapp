@@ -49,6 +49,7 @@ import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 private const val SURFACE_RESIZE_REDRAW_WAIT_MS = 100L
@@ -56,6 +57,8 @@ private const val ORIENTATION_SETTLE_MS = 800L
 private const val CREATE_DOCUMENT_REQUEST = 7301
 private const val STORAGE_PERMISSION_REQUEST = 7302
 private const val TV_PLAYBACK_REQUEST = 7303
+private const val INSTALL_PERMISSION_REQUEST = 7304
+private const val PROGRESS_INTERVAL_MS = 200L
 private const val PICTURE_IN_PICTURE_ACTION = "com.guoapp.PICTURE_IN_PICTURE_ACTION"
 
 private const val LARGE_CANVAS_DP = 1000f
@@ -82,6 +85,10 @@ class MainActivity : FlutterActivity() {
     private var headroomReadAt = 0L
     private var thermalHeadroom: Double? = null
     private var deviceChannel: MethodChannel? = null
+    private var updateChannel: MethodChannel? = null
+    private var pendingInstall: File? = null
+    private var installResult: MethodChannel.Result? = null
+    private val installExecutor = Executors.newSingleThreadExecutor()
     private var televisionMode = false
     private var orientationListener: OrientationEventListener? = null
     private var orientationMode = "auto"
@@ -409,6 +416,27 @@ class MainActivity : FlutterActivity() {
             ExoSurfaceViewFactory.VIEW_TYPE,
             ExoSurfaceViewFactory { exoPlayer },
         )
+        updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "duanju/update")
+            .also { channel ->
+                channel.setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "install" -> {
+                            val url = call.argument<String>("url").orEmpty()
+                            if (url.isEmpty()) {
+                                result.error("invalid_url", "安装包地址为空", null)
+                            } else {
+                                startUpdateDownload(
+                                    url,
+                                    call.argument<String>("version").orEmpty(),
+                                    result,
+                                )
+                            }
+                        }
+                        "canInstall" -> result.success(ApkInstaller.canInstall(this))
+                        else -> result.notImplemented()
+                    }
+                }
+            }
         deviceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "duanju/device")
             .also { channel ->
                 channel.setMethodCallHandler { call, result ->
@@ -851,8 +879,77 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun startUpdateDownload(url: String, version: String, result: MethodChannel.Result) {
+        if (installResult != null) {
+            result.error("download_busy", "正在下载上一个安装包", null)
+            return
+        }
+        installResult = result
+        val channel = updateChannel
+        val safeVersion = version.trim().ifEmpty { "latest" }
+            .replace(Regex("[^0-9A-Za-z._+-]"), "_")
+        val target = File(ApkInstaller.directory(this), "guoapp-$safeVersion.apk")
+        var lastProgressAt = 0L
+        installExecutor.execute {
+            try {
+                ApkInstaller.clear(this, target)
+                ApkInstaller.download(url, target) { received, total ->
+                    val now = SystemClock.elapsedRealtime()
+                    if (received < total && now - lastProgressAt < PROGRESS_INTERVAL_MS) {
+                        return@download
+                    }
+                    lastProgressAt = now
+                    runOnUiThread {
+                        channel?.invokeMethod(
+                            "progress",
+                            mapOf("received" to received, "total" to total),
+                        )
+                    }
+                }
+                runOnUiThread { deliverInstall(target) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    installResult = null
+                    result.error("download_failed", e.message ?: "下载安装包失败", null)
+                }
+            }
+        }
+    }
+
+    private fun deliverInstall(apk: File) {
+        val pending = installResult
+        installResult = null
+        try {
+            if (!ApkInstaller.canInstall(this)) {
+                pendingInstall = apk
+                pending?.success(mapOf("status" to "permission"))
+                ApkInstaller.requestPermission(this, INSTALL_PERMISSION_REQUEST)
+                return
+            }
+            ApkInstaller.install(this, apk)
+            pending?.success(mapOf("status" to "installing"))
+        } catch (e: Exception) {
+            pending?.error("install_failed", e.message ?: "无法启动安装器", null)
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == INSTALL_PERMISSION_REQUEST) {
+            val apk = pendingInstall
+            pendingInstall = null
+            if (apk != null && apk.isFile && ApkInstaller.canInstall(this)) {
+                try {
+                    ApkInstaller.install(this, apk)
+                    updateChannel?.invokeMethod("status", mapOf("status" to "installing"))
+                } catch (e: Exception) {
+                    updateChannel?.invokeMethod("status", mapOf("status" to "failed"))
+                }
+            } else {
+                updateChannel?.invokeMethod("status", mapOf("status" to "denied"))
+            }
+            return
+        }
         if (requestCode == TV_PLAYBACK_REQUEST) {
             val pending = televisionPlayback
             televisionPlayback = null
@@ -893,7 +990,11 @@ class MainActivity : FlutterActivity() {
         mediaControls = null
         deviceChannel?.setMethodCallHandler(null)
         deviceChannel = null
+        updateChannel?.setMethodCallHandler(null)
+        updateChannel = null
         televisionPlayback = null
+        pendingInstall = null
+        installResult = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

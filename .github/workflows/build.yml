@@ -27,7 +27,7 @@ env:
   MODULE_UPDATE_URL: ${{ vars.MODULE_UPDATE_URL }}
   MODULE_UPDATE_PUBLIC_KEY: ${{ vars.MODULE_UPDATE_PUBLIC_KEY }}
   PACKAGE_NAME: ${{ vars.PACKAGE_NAME }}
-  BUNDLED_MODULES: bundled-modules/hongguo
+  BUNDLED_MODULES: ''
   PYTHONUTF8: '1'
   PROJECT_URL: ${{ vars.PROJECT_URL }}
   TELEGRAM_GROUP_URL: ${{ vars.TELEGRAM_GROUP_URL }}
@@ -168,10 +168,22 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
       - &checkout-hongguo
         uses: actions/checkout@v4
+        continue-on-error: true
         with:
-          repository: guoapp-modules/hongguo
+          repository: ${{ vars.HONGGUO_REPOSITORY || 'guoapp-modules/hongguo' }}
           ssh-key: ${{ secrets.HONGGUO_DEPLOY_KEY }}
           path: bundled-modules/hongguo
+      - &prepare-bundled
+        name: 准备内置站源
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f bundled-modules/hongguo/manifest.json ]; then
+            echo "BUNDLED_MODULES=bundled-modules/hongguo" >> "$GITHUB_ENV"
+          else
+            echo "BUNDLED_MODULES=" >> "$GITHUB_ENV"
+            echo "::warning::未取到内置站源 hongguo，本次不内置任何站源，用户可在模块商店自行安装"
+          fi
       - &setup-python
         uses: actions/setup-python@v5
         with:
@@ -262,6 +274,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *prepare-bundled
       - *setup-go
       - *setup-python
       - *setup-flutter
@@ -301,6 +314,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *prepare-bundled
       - *setup-python
       - *setup-go
       - *setup-flutter
@@ -341,6 +355,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *prepare-bundled
       - *setup-python
       - *setup-go
       - *setup-flutter
@@ -381,6 +396,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *prepare-bundled
       - *setup-python
       - *setup-go
       - *setup-flutter

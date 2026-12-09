@@ -77,7 +77,11 @@ SOURCES = {
     ),
 }
 
-PREBUILT_BASE = 'https://github.com/Xanerix/guoapp/releases/download/linux-native-deps'
+# 预编译依赖默认取上游发布仓的二进制缓存，可用 NATIVE_DEPS_BASE 指向自己的仓库。
+PREBUILT_BASE = os.environ.get(
+    'NATIVE_DEPS_BASE',
+    'https://github.com/Xanerix/guoapp/releases/download/linux-native-deps',
+).rstrip('/')
 PREBUILT_ASSETS: dict[str, tuple[str, str]] = {
     'x86_64': (
         'mpv-linux-x86_64-0.42.0-20261206.tar.gz',

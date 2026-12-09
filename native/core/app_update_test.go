@@ -145,3 +145,44 @@ func TestResolveUpdateDownloadRejectsForeignURL(t *testing.T) {
 		t.Fatalf("expected foreign URL rejection, got: %v", err)
 	}
 }
+
+func TestFetchGitHubLatestFallsBackToProjectRelease(t *testing.T) {
+	originalProject, originalBase := nativeProjectURL, nativeGitHubAPIBase
+	t.Cleanup(func() { nativeProjectURL, nativeGitHubAPIBase = originalProject, originalBase })
+	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/zhao-zg/guoapp/releases/latest" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"tag_name":"app-v2.0.8-121","html_url":"https://github.com/zhao-zg/guoapp/releases/tag/app-v2.0.8-121"}`))
+	}))
+	defer server.Close()
+	nativeGitHubAPIBase = server.URL
+
+	engine := &nativeEngine{downloader: &Downloader{client: server.Client()}}
+	latest, err := engine.fetchGitHubLatest(context.Background())
+	if err != nil {
+		t.Fatalf("fetchGitHubLatest failed: %v", err)
+	}
+	if latest.Version != "2.0.8+121" {
+		t.Fatalf("version = %q, want 2.0.8+121", latest.Version)
+	}
+	if latest.URL != "https://github.com/zhao-zg/guoapp/releases/tag/app-v2.0.8-121" {
+		t.Fatalf("url = %q", latest.URL)
+	}
+}
+
+func TestNativeProjectSlugRejectsNonGitHub(t *testing.T) {
+	originalProject := nativeProjectURL
+	t.Cleanup(func() { nativeProjectURL = originalProject })
+	if slug := nativeProjectSlug(); slug != "" && !strings.Contains(slug, "/") {
+		t.Fatalf("unexpected slug %q", slug)
+	}
+	nativeProjectURL = "https://example.com/zhao-zg/guoapp"
+	if slug := nativeProjectSlug(); slug != "" {
+		t.Fatalf("slug = %q, want empty", slug)
+	}
+}

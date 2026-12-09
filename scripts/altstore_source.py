@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 import plistlib
 import zipfile
 from datetime import datetime, timezone
@@ -9,7 +10,7 @@ from urllib.parse import quote
 
 ICON_PATH = 'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png'
 TINT_COLOR = '#FF664F'
-DEVELOPER_NAME = 'Xanerix'
+DEVELOPER_NAME = os.environ.get('ALTSTORE_DEVELOPER_NAME', 'Xanerix')
 DISPLAY_NAME = '小果影视'
 DESCRIPTION = '影视聚合播放器，支持红果等站源、下载、弹幕与多用户。'
 

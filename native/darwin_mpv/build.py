@@ -30,7 +30,11 @@ SOURCES = {
     'libplacebo': ('https://codeload.github.com/haasn/libplacebo/tar.gz/refs/tags/v7.387.0',
                    'f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5'),
 }
-PREBUILT_BASE = 'https://github.com/Xanerix/guoapp/releases/download/ios-native-deps'
+# 预编译依赖默认取上游发布仓的二进制缓存，可用 NATIVE_DEPS_BASE 指向自己的仓库。
+PREBUILT_BASE = os.environ.get(
+    'NATIVE_DEPS_BASE',
+    'https://github.com/Xanerix/guoapp/releases/download/ios-native-deps',
+).rstrip('/')
 PREBUILT_ASSETS = {
     ('ios', 'arm64'): (
         'mpv-ios-arm64-0.42.0-20261206.tar.gz',

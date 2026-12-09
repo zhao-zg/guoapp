@@ -1,4 +1,4 @@
-const repository = 'Xanerix/guoapp';
+const repository = 'zhao-zg/guoapp';
 const platforms = new Set(['android', 'ios', 'windows', 'darwin', 'linux']);
 const builds = new Set(['guoapp', 'hongguojian', 'zhenguojian']);
 const moduleClientHeader = 'guoapp';

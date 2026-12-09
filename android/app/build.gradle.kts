@@ -86,6 +86,8 @@ flutter { source = "../.." }
 
 dependencies {
     val media3Version = "1.9.2"
+    // FileProvider 用于把下好的安装包交给系统安装器，显式声明避免依赖传递路径变化。
+    implementation("androidx.core:core:1.13.1")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-database:$media3Version")
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
