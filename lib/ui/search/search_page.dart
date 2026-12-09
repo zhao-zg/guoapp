@@ -355,10 +355,7 @@ class _SearchPageState extends State<SearchPage> {
       builder: (context, _) {
         final chips = _sourceChips(context, search);
         return Column(
-          children: [
-            if (chips != null) chips,
-            Expanded(child: _aggregateResults(context, search)),
-          ],
+          children: [?chips, Expanded(child: _aggregateResults(context, search))],
         );
       },
     );
@@ -465,8 +462,8 @@ class _SearchPageState extends State<SearchPage> {
     final label = origins.length > 1
         ? tr('{0} 等 {1} 源', [origins.first.name, origins.length])
         : origins.first.name;
-    final remark = drama.remark;
-    return remark.isEmpty ? label : '$label · $remark';
+    final badge = drama.badge;
+    return badge.isEmpty ? label : '$label · $badge';
   }
 
   Widget _aggregateFooter(BuildContext context, AggregateSearch search) {

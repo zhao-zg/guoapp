@@ -216,8 +216,7 @@ class AggregateSearch extends ChangeNotifier {
     final groups = <String, _Merged>{};
     for (final result in _results) {
       for (final drama in result.items) {
-        final title = drama.title.isNotEmpty ? drama.title : drama.name;
-        final key = aggregateTitleKey(title);
+        final key = aggregateTitleKey(drama.title);
         if (key.isEmpty) continue;
         groups
             .putIfAbsent(key, _Merged.new)
