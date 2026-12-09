@@ -55,6 +55,7 @@ private const val SURFACE_RESIZE_REDRAW_WAIT_MS = 100L
 private const val ORIENTATION_SETTLE_MS = 800L
 private const val CREATE_DOCUMENT_REQUEST = 7301
 private const val STORAGE_PERMISSION_REQUEST = 7302
+private const val TV_PLAYBACK_REQUEST = 7303
 private const val PICTURE_IN_PICTURE_ACTION = "com.guoapp.PICTURE_IN_PICTURE_ACTION"
 
 private const val LARGE_CANVAS_DP = 1000f
@@ -74,6 +75,7 @@ class MainActivity : FlutterActivity() {
     private var pictureInPictureReceiver: BroadcastReceiver? = null
     private var documentResult: MethodChannel.Result? = null
     private var permissionResult: MethodChannel.Result? = null
+    private var televisionPlayback: MethodChannel.Result? = null
     private var textInput: TextInputBridge? = null
     private var mediaControls: MediaControls? = null
     private var exoPlayer: ExoPlayerBridge? = null
@@ -557,6 +559,68 @@ class MainActivity : FlutterActivity() {
                                 result.success(null)
                             }
                         }
+                        "openNativePlayback" -> {
+                            val url = call.argument<String>("url").orEmpty()
+                            if (url.isEmpty()) {
+                                result.error("invalid_url", "播放地址为空", null)
+                            } else if (televisionPlayback != null) {
+                                result.error("playback_busy", "原生播放页正在运行", null)
+                            } else {
+                                val headers = Bundle()
+                                call.argument<Map<*, *>>("headers")?.forEach { (key, value) ->
+                                    if (key != null && value != null) {
+                                        headers.putString(key.toString(), value.toString())
+                                    }
+                                }
+                                val nextHeaders = Bundle()
+                                call.argument<Map<*, *>>("nextHeaders")?.forEach { (key, value) ->
+                                    if (key != null && value != null) {
+                                        nextHeaders.putString(key.toString(), value.toString())
+                                    }
+                                }
+                                val playback = Intent(this, NativePlaybackActivity::class.java).apply {
+                                    putExtra(NativePlaybackActivity.EXTRA_URL, url)
+                                    putExtra(
+                                        NativePlaybackActivity.EXTRA_TITLE,
+                                        call.argument<String>("title").orEmpty()
+                                    )
+                                    putExtra(
+                                        NativePlaybackActivity.EXTRA_POSITION_MS,
+                                        call.argument<Number>("positionMs")?.toLong() ?: 0L
+                                    )
+                                    putExtra(
+                                        NativePlaybackActivity.EXTRA_BUFFER_LEVEL,
+                                        (call.argument<Number>("bufferLevel")?.toInt() ?: 3)
+                                            .coerceIn(1, 5)
+                                    )
+                                    putExtra(NativePlaybackActivity.EXTRA_HEADERS, headers)
+                                    putExtra(
+                                        NativePlaybackActivity.EXTRA_TUNNEL,
+                                        call.argument<Boolean>("tunnel") == true
+                                    )
+                                    putExtra(
+                                        NativePlaybackActivity.EXTRA_NEXT_URL,
+                                        call.argument<String>("nextUrl").orEmpty()
+                                    )
+                                    putExtra(
+                                        NativePlaybackActivity.EXTRA_NEXT_TITLE,
+                                        call.argument<String>("nextTitle").orEmpty()
+                                    )
+                                    putExtra(NativePlaybackActivity.EXTRA_NEXT_HEADERS, nextHeaders)
+                                }
+                                televisionPlayback = result
+                                try {
+                                    startActivityForResult(playback, TV_PLAYBACK_REQUEST)
+                                } catch (e: Exception) {
+                                    televisionPlayback = null
+                                    result.error(
+                                        "native_playback_failed",
+                                        "无法打开原生播放页: ${e.message}",
+                                        null
+                                    )
+                                }
+                            }
+                        }
                         "openExternalPlayer" -> {
                             val url = call.argument<String>("url")
                             val title = call.argument<String>("title") ?: "短剧"
@@ -789,6 +853,29 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == TV_PLAYBACK_REQUEST) {
+            val pending = televisionPlayback
+            televisionPlayback = null
+            pending?.success(
+                if (resultCode == RESULT_OK && data != null) {
+                    mapOf(
+                        "positionMs" to data.getLongExtra(
+                            NativePlaybackActivity.RESULT_POSITION_MS, 0L
+                        ),
+                        "durationMs" to data.getLongExtra(
+                            NativePlaybackActivity.RESULT_DURATION_MS, 0L
+                        ),
+                        "completed" to data.getBooleanExtra(
+                            NativePlaybackActivity.RESULT_COMPLETED, false
+                        ),
+                        "episodeOffset" to data.getIntExtra(
+                            NativePlaybackActivity.RESULT_EPISODE_OFFSET, 0
+                        ),
+                    )
+                } else null
+            )
+            return
+        }
         if (requestCode != CREATE_DOCUMENT_REQUEST) {
             return super.onActivityResult(requestCode, resultCode, data)
         }
@@ -806,6 +893,7 @@ class MainActivity : FlutterActivity() {
         mediaControls = null
         deviceChannel?.setMethodCallHandler(null)
         deviceChannel = null
+        televisionPlayback = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

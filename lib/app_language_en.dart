@@ -941,6 +941,9 @@ const englishTexts = <String, String>{
   '指定清晰度不可用时，使用源站可用画质':
       'If the chosen quality isn\'t available, the source\'s available quality is used',
   '自动（优先高清）': 'Auto (prefer HD)',
+  '缓冲强度': 'Buffering',
+  '网络视频提前缓冲的时长倍率；4K 或网络不稳定时可调高，数值越大起播越慢但更不容易卡顿。下次打开视频时生效':
+      'How far ahead online video is buffered. Increase for 4K or unstable networks: higher values take longer to start but are less likely to stutter. Takes effect next time a video opens',
   '播放内核': 'Player engine',
   'ExoPlayer 占用更低、支持单实例无感连播；播放失败会自动改用 mpv，也可手动切换，下次打开视频时生效':
       'ExoPlayer uses fewer resources and supports seamless single-instance playback; it falls back to mpv automatically on failure, or you can switch manually. Takes effect next time a video opens',
@@ -949,6 +952,15 @@ const englishTexts = <String, String>{
       'Default and hardware passthrough support picture-in-picture. Switch to a compatible mode if playback has problems. Takes effect next time a video opens',
   '硬解失败会自动回退系统软解，画面异常时可手动切换软解。下次打开视频时生效':
       'Hardware decoding falls back to software automatically on failure; switch to software manually if the picture looks wrong. Takes effect next time a video opens',
+  '电视端 4K 直通输出': 'TV 4K passthrough output',
+  '开启后使用 SurfaceView（Android 10+）保留 4K 画质，可能影响弹幕叠加；关闭时以 1080P 纹理渲染优先保证流畅。下次打开视频时生效':
+      'Uses SurfaceView (Android 10+) to keep 4K quality, which may affect danmaku overlay; when off, 1080P texture rendering prioritizes smoothness. Takes effect next time a video opens',
+  '电视端原生播放页': 'TV native playback page',
+  '电视端直通隧道': 'TV tunneled playback',
+  '把音视频交给硬件通路一起输出（tunneling），降低 CPU 占用并改善音画同步；需配合 SurfaceView 直通，开启后会自动启用直通输出。部分机型开启后可能黑屏或有声无画，关闭即可恢复。下次打开视频时生效':
+      'Sends video and audio through the hardware path together (tunneling) to cut CPU load and improve A/V sync. It needs SurfaceView passthrough and switches it on automatically. Some TVs may show a black screen or lose picture while keeping sound; turn it off to recover. Takes effect next time a video opens',
+  '实验功能：播放交给原生全屏页面，视频经 SurfaceView 直通，不再参与 Flutter 合成，4K 更稳定；该页面暂不显示弹幕，退出时进度会同步回播放器。下次打开视频时生效':
+      'Experimental: playback runs on a native full-screen page where video goes through SurfaceView and skips Flutter compositing, making 4K steadier. Danmaku is not shown there yet and progress syncs back when you exit. Takes effect next time a video opens',
   '有声音没画面或卡顿时可换兼容方式，下次打开视频时生效':
       'If there\'s sound but no picture, or playback stutters, try a compatible mode. Takes effect next time a video opens',
   '预开下一集': 'Preopen next episode',

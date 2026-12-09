@@ -35,6 +35,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -82,7 +83,13 @@ class ExoPlayerBridge(
                 val id = nextId++
                 val software = call.argument<Boolean>("software") == true
                 val lowMemory = call.argument<Boolean>("lowMemory") == true || isLowMemoryDevice()
-                val useSurfaceView = false
+                val bufferLevel = (call.argument<Number>("bufferLevel")?.toInt() ?: 1).coerceIn(1, 5)
+                val surfaceView = call.argument<Boolean>("surfaceView") == true
+                val maxTextureHeight = (call.argument<Number>("maxTextureHeight")?.toInt() ?: 0)
+                    .coerceAtLeast(0)
+                val useSurfaceView =
+                    surfaceView && !software && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                val tunnel = call.argument<Boolean>("tunnel") == true && useSurfaceView
                 val instance = ExoPlayerInstance(
                     id = id,
                     context = appContext,
@@ -90,6 +97,9 @@ class ExoPlayerBridge(
                     handler = mainHandler,
                     software = software,
                     lowMemory = lowMemory,
+                    bufferLevel = bufferLevel,
+                    maxTextureHeight = maxTextureHeight,
+                    tunnel = tunnel,
                     useSurfaceView = useSurfaceView,
                     useImageReader = software && shouldUseImageReaderSurface(),
                     emit = ::emitEvent,
@@ -250,6 +260,9 @@ private class ExoPlayerInstance(
     private val handler: Handler,
     private val software: Boolean,
     private val lowMemory: Boolean,
+    private val bufferLevel: Int,
+    private val maxTextureHeight: Int,
+    private val tunnel: Boolean,
     val useSurfaceView: Boolean,
     useImageReader: Boolean,
     private val emit: (Int, MutableMap<String, Any?>) -> Unit,
@@ -273,6 +286,7 @@ private class ExoPlayerInstance(
             )
         }
     val textureId: Long? = surfaceHost?.textureId
+    private val displayMetrics = context.resources.displayMetrics
 
     private val bytesTransferred = AtomicLong(0L)
     private var lastBytes = 0L
@@ -356,25 +370,38 @@ private class ExoPlayerInstance(
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .forceEnableMediaCodecAsynchronousQueueing()
+        if (!software && !lowMemory) {
+            renderersFactory.experimentalSetEnableMediaCodecVideoRendererPrewarming(true)
+        }
         if (software) {
             renderersFactory.setMediaCodecSelector(SoftwarePreferredCodecSelector)
         }
+        val level = if (lowMemory) minOf(bufferLevel, 2) else bufferLevel
+        val minBufferMs = minOf((if (lowMemory) 8_000 else 15_000) * level, 60_000)
+        val maxBufferMs = minOf((if (lowMemory) 20_000 else 35_000) * level, 120_000)
+        val targetBufferBytes = if (lowMemory) {
+            12 * 1024 * 1024 * level
+        } else {
+            minOf(32 * 1024 * 1024 * level, 128 * 1024 * 1024)
+        }
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                if (lowMemory) 8_000 else 15_000,
-                if (lowMemory) 20_000 else 35_000,
-                500,
-                1_500,
-            )
-            .setTargetBufferBytes(if (lowMemory) 12 * 1024 * 1024 else 32 * 1024 * 1024)
+            .setBufferDurationsMsForStreaming(minBufferMs, maxBufferMs, 500, 1_500)
+            .setTargetBufferBytes(targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        player = ExoPlayer.Builder(context, renderersFactory)
+        val builder = ExoPlayer.Builder(context, renderersFactory)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
-            .build()
+        if (tunnel) {
+            builder.setTrackSelector(
+                DefaultTrackSelector(context).apply {
+                    setParameters(buildUponParameters().setTunnelingEnabled(true))
+                },
+            )
+        }
+        player = builder.build()
 
         val initialSurface = surfaceHost?.surface
         if (initialSurface != null) {
@@ -715,6 +742,25 @@ private class ExoPlayerInstance(
         )
     }
 
+    private fun surfaceSize(width: Int, height: Int): Pair<Int, Int> {
+        val maxWidth = maxOf(1, displayMetrics.widthPixels)
+        val heightLimit = if (maxTextureHeight > 0) {
+            minOf(displayMetrics.heightPixels, maxTextureHeight)
+        } else {
+            displayMetrics.heightPixels
+        }
+        val maxHeight = maxOf(1, heightLimit)
+        val scale = minOf(
+            1f,
+            maxWidth.toFloat() / width.toFloat(),
+            maxHeight.toFloat() / height.toFloat(),
+        )
+        return Pair(
+            maxOf(1, (width * scale).roundToInt()),
+            maxOf(1, (height * scale).roundToInt()),
+        )
+    }
+
     private fun emitVideoSize(size: VideoSize) {
         if (disposed) return
         val rawWidth = size.width
@@ -733,7 +779,8 @@ private class ExoPlayerInstance(
         } else {
             0
         }
-        surfaceHost?.setSize(rawWidth, rawHeight)
+        val (surfaceWidth, surfaceHeight) = surfaceSize(rawWidth, rawHeight)
+        surfaceHost?.setSize(surfaceWidth, surfaceHeight)
         if (width == lastVideoWidth && height == lastVideoHeight && rotation == lastVideoRotation) {
             return
         }

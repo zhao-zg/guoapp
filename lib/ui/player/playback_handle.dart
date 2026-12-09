@@ -32,10 +32,15 @@ void ensureMediaKitInitialized() {
   );
 }
 
-Player _mpvPlayer() {
+int _playbackBufferSize(int level) =>
+    (32 * 1024 * 1024 * level)
+        .clamp(32 * 1024 * 1024, 128 * 1024 * 1024)
+        .toInt();
+
+Player _mpvPlayer({required int bufferLevel}) {
   ensureMediaKitInitialized();
   final configuration = PlayerConfiguration(
-    bufferSize: 32 * 1024 * 1024,
+    bufferSize: _playbackBufferSize(bufferLevel),
     logLevel: Platform.isIOS && !kReleaseMode
         ? MPVLogLevel.v
         : MPVLogLevel.error,
@@ -48,14 +53,27 @@ Player _mpvPlayer() {
   );
 }
 
-Player _exoPlayer({required bool software, required bool lowMemory}) {
-  final configuration = const PlayerConfiguration();
+Player _exoPlayer({
+  required bool software,
+  required bool lowMemory,
+  required int bufferLevel,
+  required bool surfaceView,
+  required int maxTextureHeight,
+  required bool tunnel,
+}) {
+  final configuration = PlayerConfiguration(
+    bufferSize: _playbackBufferSize(bufferLevel),
+  );
   return Player(
     configuration: configuration,
     platformPlayer: AndroidExoPlayer(
       configuration: configuration,
       software: software,
       lowMemory: lowMemory,
+      bufferLevel: bufferLevel,
+      surfaceView: surfaceView,
+      maxTextureHeight: maxTextureHeight,
+      tunnel: tunnel,
     ),
   );
 }
@@ -73,20 +91,26 @@ class PlaybackHandle {
   }) {
     final preferences = store.playbackPreferences;
     final decoder = preferences.televisionDecoder;
+    final bufferLevel = preferences.bufferLevel;
     final useExoPlayer =
         Platform.isAndroid &&
         preferences.androidEngine == AndroidPlayerEngine.exoplayer;
     final Player main;
     final Player? standby;
     if (useExoPlayer) {
+      final tunnel = television && preferences.televisionTunnel;
       main = _exoPlayer(
         software: decoder == TelevisionDecoder.software,
-        lowMemory: television,
+        lowMemory: false,
+        bufferLevel: bufferLevel,
+        surfaceView: television && (preferences.televisionSurfaceView || tunnel),
+        maxTextureHeight: television ? 1080 : 0,
+        tunnel: tunnel,
       );
       standby = null;
     } else {
-      main = _mpv(decoder);
-      standby = preopen && !Platform.isIOS ? _mpv(decoder) : null;
+      main = _mpv(decoder, bufferLevel);
+      standby = preopen && !Platform.isIOS ? _mpv(decoder, bufferLevel) : null;
     }
     session = PlaybackSession(
       repository: repository,
@@ -94,7 +118,7 @@ class PlaybackHandle {
       detail: detail,
       player: main,
       standby: standby,
-      nativeFallback: useExoPlayer ? () => _mpv(decoder) : null,
+      nativeFallback: useExoPlayer ? () => _mpv(decoder, bufferLevel) : null,
       index: index,
       position: position,
       autoplay: autoplay,
@@ -108,8 +132,8 @@ class PlaybackHandle {
 
   VideoController? video(Player player) => _videos[player];
 
-  Player _mpv(TelevisionDecoder decoder) {
-    final player = _mpvPlayer();
+  Player _mpv(TelevisionDecoder decoder, int bufferLevel) {
+    final player = _mpvPlayer(bufferLevel: bufferLevel);
     final configuration =
         Platform.isAndroid && decoder == TelevisionDecoder.hardwareDirect
         ? const VideoControllerConfiguration(

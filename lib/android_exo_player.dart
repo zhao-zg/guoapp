@@ -24,6 +24,10 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
     required super.configuration,
     this.software = false,
     this.lowMemory = false,
+    this.bufferLevel = 1,
+    this.surfaceView = false,
+    this.maxTextureHeight = 0,
+    this.tunnel = false,
   }) {
     _ensureHandler();
     unawaited(_initialize());
@@ -48,6 +52,10 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
 
   final bool software;
   final bool lowMemory;
+  final int bufferLevel;
+  final bool surfaceView;
+  final int maxTextureHeight;
+  final bool tunnel;
   final ValueNotifier<int?> textureId = ValueNotifier<int?>(null);
   final ValueNotifier<int?> surfaceViewId = ValueNotifier<int?>(null);
   final ValueNotifier<Rect> videoCrop = ValueNotifier<Rect>(
@@ -101,6 +109,10 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
       final result = await _channel.invokeMapMethod<String, dynamic>('create', {
         'software': software,
         'lowMemory': lowMemory,
+        'bufferLevel': bufferLevel,
+        'surfaceView': surfaceView,
+        'maxTextureHeight': maxTextureHeight,
+        'tunnel': tunnel,
       });
       if (_disposed) {
         final createdId = result?['id'];

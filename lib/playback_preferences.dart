@@ -7,6 +7,8 @@ import 'desktop_player_bindings.dart';
 
 const playbackSpeeds = [.5, .75, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0];
 const boostSpeeds = [1.5, 2.0, 2.5, 3.0, 4.0];
+const playbackBufferLevels = [1, 2, 3, 4, 5];
+const defaultPlaybackBufferLevel = 3;
 const danmakuColors = [
   0xFFFFFFFF,
   0xFFFFE066,
@@ -100,6 +102,7 @@ class PlaybackPreferences {
     this.speed = 1,
     this.boostSpeed = 2,
     this.quality = 0,
+    this.bufferLevel = defaultPlaybackBufferLevel,
     this.autoAdvance = true,
     this.danmaku = true,
     this.danmakuScale = 1,
@@ -115,6 +118,9 @@ class PlaybackPreferences {
     this.preload = true,
     this.androidEngine = AndroidPlayerEngine.exoplayer,
     this.televisionDecoder = TelevisionDecoder.optimized,
+    this.televisionSurfaceView = false,
+    this.nativeTelevisionPage = false,
+    this.televisionTunnel = false,
     this.preopen,
     this.doubleTapSeek = true,
     this.swipeLevels = true,
@@ -135,6 +141,7 @@ class PlaybackPreferences {
 
   final double speed;
   final int quality;
+  final int bufferLevel;
   final bool autoAdvance;
   final bool danmaku;
   final double danmakuScale;
@@ -154,6 +161,9 @@ class PlaybackPreferences {
   final bool preload;
   final AndroidPlayerEngine androidEngine;
   final TelevisionDecoder televisionDecoder;
+  final bool televisionSurfaceView;
+  final bool nativeTelevisionPage;
+  final bool televisionTunnel;
   final bool? preopen;
   final bool doubleTapSeek;
   final bool swipeLevels;
@@ -176,6 +186,7 @@ class PlaybackPreferences {
   PlaybackPreferences copyWith({
     double? speed,
     int? quality,
+    int? bufferLevel,
     bool? autoAdvance,
     bool? danmaku,
     double? danmakuScale,
@@ -192,6 +203,9 @@ class PlaybackPreferences {
     bool? preload,
     AndroidPlayerEngine? androidEngine,
     TelevisionDecoder? televisionDecoder,
+    bool? televisionSurfaceView,
+    bool? nativeTelevisionPage,
+    bool? televisionTunnel,
     bool? preopen,
     bool? doubleTapSeek,
     bool? swipeLevels,
@@ -211,6 +225,7 @@ class PlaybackPreferences {
   }) => PlaybackPreferences(
     speed: speed ?? this.speed,
     quality: quality ?? this.quality,
+    bufferLevel: bufferLevel ?? this.bufferLevel,
     autoAdvance: autoAdvance ?? this.autoAdvance,
     danmaku: danmaku ?? this.danmaku,
     danmakuScale: danmakuScale ?? this.danmakuScale,
@@ -227,6 +242,10 @@ class PlaybackPreferences {
     preload: preload ?? this.preload,
     androidEngine: androidEngine ?? this.androidEngine,
     televisionDecoder: televisionDecoder ?? this.televisionDecoder,
+    televisionSurfaceView:
+        televisionSurfaceView ?? this.televisionSurfaceView,
+    nativeTelevisionPage: nativeTelevisionPage ?? this.nativeTelevisionPage,
+    televisionTunnel: televisionTunnel ?? this.televisionTunnel,
     preopen: preopen ?? this.preopen,
     doubleTapSeek: doubleTapSeek ?? this.doubleTapSeek,
     swipeLevels: swipeLevels ?? this.swipeLevels,
@@ -248,6 +267,7 @@ class PlaybackPreferences {
   Map<String, dynamic> toJson() => {
     'speed': speed,
     'quality': quality,
+    if (bufferLevel != defaultPlaybackBufferLevel) 'bufferLevel': bufferLevel,
     'autoAdvance': autoAdvance,
     'danmaku': danmaku,
     'danmakuScale': danmakuScale,
@@ -265,6 +285,9 @@ class PlaybackPreferences {
     if (androidEngine != AndroidPlayerEngine.exoplayer)
       'androidEngine': androidEngine.name,
     'televisionDecoder': televisionDecoder.name,
+    if (televisionSurfaceView) 'televisionSurfaceView': true,
+    if (nativeTelevisionPage) 'nativeTelevisionPage': true,
+    if (televisionTunnel) 'televisionTunnel': true,
     if (preopen != null) 'preopen': preopen,
     'doubleTapSeek': doubleTapSeek,
     'swipeLevels': swipeLevels,
@@ -287,6 +310,8 @@ class PlaybackPreferences {
     final speed = (value['speed'] as num? ?? 1).toDouble();
     final quality = value['quality'] as int? ?? 0;
     final boostSpeed = (value['boostSpeed'] as num? ?? 2).toDouble();
+    final bufferLevel =
+        (value['bufferLevel'] as num?)?.toInt() ?? defaultPlaybackBufferLevel;
     final autoAdvance = value['autoAdvance'] as bool? ?? true;
     final danmaku = value['danmaku'] as bool? ?? true;
     final preload = value['preload'] as bool? ?? true;
@@ -299,6 +324,9 @@ class PlaybackPreferences {
       speed: speed,
       boostSpeed: boostSpeeds.contains(boostSpeed) ? boostSpeed : 2,
       quality: quality,
+      bufferLevel: playbackBufferLevels.contains(bufferLevel)
+          ? bufferLevel
+          : defaultPlaybackBufferLevel,
       autoAdvance: autoAdvance,
       danmaku: danmaku,
       danmakuScale: danmakuScale.clamp(danmakuScaleMin, danmakuScaleMax),
@@ -336,6 +364,9 @@ class PlaybackPreferences {
       televisionDecoder:
           TelevisionDecoder.values.asNameMap()[value['televisionDecoder']] ??
           TelevisionDecoder.optimized,
+      televisionSurfaceView: value['televisionSurfaceView'] as bool? ?? false,
+      nativeTelevisionPage: value['nativeTelevisionPage'] as bool? ?? false,
+      televisionTunnel: value['televisionTunnel'] as bool? ?? false,
       preopen: value['preopen'] as bool?,
       doubleTapSeek: value['doubleTapSeek'] as bool? ?? true,
       swipeLevels: value['swipeLevels'] as bool? ?? true,

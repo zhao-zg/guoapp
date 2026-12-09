@@ -37,6 +37,12 @@ class PlaybackPreloader extends ChangeNotifier {
 
   bool get ready => _ready != null && _now().isBefore(_expires);
 
+  PlaybackPlan? get readyPlan {
+    if (!ready) return null;
+    final plan = _ready!;
+    return plan.url.isEmpty ? null : plan;
+  }
+
   String get status {
     if (_ready != null && _now().isBefore(_expires)) {
       final bytes = _ready!.prefetchedBytes;

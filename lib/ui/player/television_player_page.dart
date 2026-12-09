@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../../app_language.dart';
+import '../../native_playback.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
 import '../app_scope.dart';
@@ -68,6 +69,7 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   Duration _seekFrom = Duration.zero;
   int _seekOffset = 0;
   bool _seekShown = false;
+  bool _nativeLaunched = false;
 
   PlaybackSession get _session => widget.handle.session;
 
@@ -80,6 +82,7 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     _scheduleHide();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _play.requestFocus();
+      unawaited(_launchNativeTelevision());
     });
   }
 
@@ -129,6 +132,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
         setState(() {});
       });
     }
+    if (!_nativeLaunched && _session.plan != null && _session.error == null) {
+      unawaited(_launchNativeTelevision());
+    }
     final failed = _session.error != null;
     if (failed == _failed) return;
     _failed = failed;
@@ -141,6 +147,54 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
         _reveal(force: true);
       }
     });
+  }
+
+  Future<void> _launchNativeTelevision() async {
+    if (_nativeLaunched) return;
+    final preferences = _session.store.playbackPreferences;
+    if (!NativePlayback.supported || !preferences.nativeTelevisionPage) return;
+    final plan = _session.plan;
+    if (plan == null || plan.url.isEmpty || _session.error != null) return;
+    _nativeLaunched = true;
+    final position = _session.player.state.position;
+    final next = _session.nextPlan;
+    unawaited(_session.player.pause());
+    _session.setForeground(false);
+    NativePlaybackResult? result;
+    try {
+      result = await NativePlayback.open(
+        url: plan.url,
+        title: _session.episode.title,
+        position: position,
+        bufferLevel: preferences.bufferLevel,
+        headers: plan.headers,
+        tunnel: preferences.televisionTunnel,
+        nextUrl: next?.url ?? '',
+        nextTitle: next == null || !_session.hasNext
+            ? ''
+            : _session.detail.episodes[_session.index + 1].title,
+        nextHeaders: next?.headers ?? const {},
+      );
+    } catch (_) {
+      result = null;
+    } finally {
+      _session.setForeground(true);
+    }
+    if (!mounted || result == null) return;
+    if (result.episodeOffset > 0) {
+      var advanced = false;
+      try {
+        advanced = await _session.next();
+      } catch (_) {
+        advanced = false;
+      }
+      if (!advanced || !mounted) return;
+    }
+    if (result.completed) {
+      _episode(1);
+      return;
+    }
+    unawaited(_session.seekTo(result.position));
   }
 
   void _scheduleHide() {

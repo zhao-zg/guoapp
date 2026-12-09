@@ -453,6 +453,8 @@ class PlaybackSession extends ChangeNotifier {
   bool get sleepAtEpisodeEnd => _sleepAtEpisodeEnd;
   int get quality => _quality;
   bool get local => _plan?.local == true;
+  PlaybackPlan? get plan => _plan;
+  PlaybackPlan? get nextPlan => _queuedPlan ?? _preloader.readyPlan;
   List<int> get qualities => _plan?.qualities ?? const [];
   bool get danmakuSupported =>
       _plan?.hasDanmaku == true || SourceSite.byId(detail.drama.source).danmaku;
@@ -1079,7 +1081,7 @@ class PlaybackSession extends ChangeNotifier {
     if (Platform.isAndroid) {
       await platform.setProperty('hwdec-codecs', 'all');
       await platform.setProperty('vd-lavc-skiploopfilter', 'nonkey');
-      await platform.setProperty('vd-lavc-threads', '4');
+      await platform.setProperty('vd-lavc-threads', '0');
       await platform.setProperty('vd-lavc-fast', 'yes');
       await platform.setProperty('video-sync', 'audio');
       await platform.setProperty('framedrop', 'vo');
