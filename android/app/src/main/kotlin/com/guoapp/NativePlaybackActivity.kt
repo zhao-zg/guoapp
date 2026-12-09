@@ -65,7 +65,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var surfaceView: SurfaceView
-    private lateinit var overlay: LinearLayout
+    private lateinit var overlayView: LinearLayout
     private lateinit var titleView: TextView
     private lateinit var statusView: TextView
     private var player: ExoPlayer? = null
@@ -86,7 +86,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
     private val requestPrefetch = Runnable { openPrefetch() }
 
     private val hideStatus = Runnable {
-        overlay.visibility = View.INVISIBLE
+        overlayView.visibility = View.INVISIBLE
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,7 +134,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setShadowLayer(4f, 0f, 2f, Color.BLACK)
         }
-        overlay = LinearLayout(this).apply {
+        overlayView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.BOTTOM or Gravity.START
             setPadding(dp(48f), dp(24f), dp(48f), dp(36f))
@@ -151,7 +151,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surfaceView)
-            addView(overlay)
+            addView(overlayView)
         }
         return root
     }
@@ -301,7 +301,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
 
     private fun revealStatus() {
         updateStatus()
-        overlay.visibility = View.VISIBLE
+        overlayView.visibility = View.VISIBLE
         handler.removeCallbacks(hideStatus)
         if (errorMessage == null) handler.postDelayed(hideStatus, STATUS_HIDE_MS)
     }
