@@ -688,6 +688,14 @@ class MainActivity : FlutterActivity() {
                                         call.argument<Boolean>("tunnel") == true
                                     )
                                     putExtra(
+                                        NativePlaybackActivity.EXTRA_DOLBY_VISION,
+                                        call.argument<String>("dolbyVisionPolicy").orEmpty()
+                                    )
+                                    putExtra(
+                                        NativePlaybackActivity.EXTRA_AUDIO_PASSTHROUGH,
+                                        call.argument<String>("audioPassthrough").orEmpty()
+                                    )
+                                    putExtra(
                                         NativePlaybackActivity.EXTRA_NEXT_URL,
                                         call.argument<String>("nextUrl").orEmpty()
                                     )

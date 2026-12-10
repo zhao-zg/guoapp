@@ -174,6 +174,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
         bufferLevel: preferences.bufferLevel,
         headers: plan.headers,
         tunnel: preferences.televisionTunnel,
+        dolbyVisionPolicy: preferences.dolbyVisionPolicy.wire,
+        audioPassthrough: preferences.audioPassthrough.wire,
         nextUrl: next?.url ?? '',
         nextTitle: next == null || !_session.hasNext
             ? ''

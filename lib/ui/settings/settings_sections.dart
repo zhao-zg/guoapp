@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../android_exo_player.dart';
 import '../../app_build.dart';
 import '../../app_device.dart';
 import '../../app_language.dart';
@@ -259,31 +261,6 @@ class SettingsSection extends StatelessWidget {
               onChanged: (height) =>
                   savePreferences(preferences.copyWith(maxTextureHeight: height)),
             ),
-          if (Platform.isAndroid && preferences.androidEngine == AndroidPlayerEngine.exoplayer)
-            ValueTile<DolbyVisionPolicy>(
-              title: tr('杜比视界'),
-              subtitle: tr(
-                '自动让系统判断电视是否支持杜比视界；强制支持可提升兼容但可能画面异常；强制不支持会降级为 HDR10。下次打开视频时生效',
-              ),
-              options: {
-                DolbyVisionPolicy.auto: tr('自动'),
-                DolbyVisionPolicy.assumeSupported: tr('强制支持'),
-                DolbyVisionPolicy.assumeUnsupported: tr('强制不支持'),
-              },
-              value: preferences.dolbyVisionPolicy,
-              onChanged: (policy) =>
-                  savePreferences(preferences.copyWith(dolbyVisionPolicy: policy)),
-            ),
-          if (Platform.isAndroid && preferences.androidEngine == AndroidPlayerEngine.exoplayer)
-            SwitchTile(
-              title: tr('音频直通'),
-              subtitle: tr(
-                '杜比全景声、DTS 等编码格式直接输出到电视/功放，不经 App 转码为 PCM。电视支持全景声时建议开启。下次打开视频时生效',
-              ),
-              value: preferences.audioPassthrough,
-              onChanged: (enabled) =>
-                  savePreferences(preferences.copyWith(audioPassthrough: enabled)),
-            ),
         ],
       ),
       SettingsCard(
@@ -403,6 +380,8 @@ class SettingsSection extends StatelessWidget {
             ),
         ],
       ),
+      if (Platform.isAndroid)
+        _OutputSettings(preferences: preferences, save: savePreferences),
       if ((Platform.isAndroid || Platform.isIOS) && !television)
         SettingsCard(
           children: [
@@ -1117,4 +1096,80 @@ class _ProxyDialogState extends State<_ProxyDialog> {
       ),
     ],
   );
+}
+
+class _OutputSettings extends StatefulWidget {
+  const _OutputSettings({required this.preferences, required this.save});
+
+  final PlaybackPreferences preferences;
+  final ValueChanged<PlaybackPreferences> save;
+
+  @override
+  State<_OutputSettings> createState() => _OutputSettingsState();
+}
+
+class _OutputSettingsState extends State<_OutputSettings> {
+  Map<String, Object?>? capabilities;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadCapabilities());
+  }
+
+  Future<void> _loadCapabilities() async {
+    try {
+      final value = await AndroidExoPlayer.fetchOutputCapabilities();
+      if (!mounted || value == null) return;
+      setState(() => capabilities = value);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preferences = widget.preferences;
+    final codecDolbyVision = capabilities?['codecDolbyVision'] == true;
+    final displayDolbyVision = capabilities?['displayDolbyVision'] == true;
+    final encodings = (capabilities?['audioEncodings'] as List?)?.length ?? 0;
+    return SettingsCard(
+      children: [
+        ValueTile<DolbyVisionPolicy>(
+          title: tr('杜比视界输出'),
+          subtitle: capabilities == null
+              ? tr('正在检测显示与解码能力')
+              : !codecDolbyVision
+              ? tr('未检测到杜比视界解码器，将输出 HDR10/SDR；下次打开视频时生效')
+              : displayDolbyVision
+              ? tr('已检测到杜比视界显示与解码器，自动模式按系统上报输出；下次打开视频时生效')
+              : tr('解码器可用，但当前显示未上报杜比视界；强制开启可能偏色，下次打开视频时生效'),
+          options: {
+            DolbyVisionPolicy.auto: tr('自动（推荐）'),
+            DolbyVisionPolicy.assumeSupported: tr('强制开启'),
+            DolbyVisionPolicy.assumeUnsupported: tr('强制关闭'),
+          },
+          value: preferences.dolbyVisionPolicy,
+          onChanged: (value) =>
+              widget.save(preferences.copyWith(dolbyVisionPolicy: value)),
+        ),
+        ValueTile<AudioOutputPolicy>(
+          title: tr('音频直通'),
+          subtitle: capabilities == null
+              ? tr('正在检测音频输出能力')
+              : encodings > 0
+              ? tr('检测到 {0} 种音频输出编码；直通模式改用 mpv 内核输出原始比特流，下次打开视频时生效', [
+                  encodings,
+                ])
+              : tr('未检测到可直通的音频格式，直通模式会回退为 PCM'),
+          options: {
+            AudioOutputPolicy.auto: tr('自动（推荐）'),
+            AudioOutputPolicy.passthrough: tr('直通'),
+            AudioOutputPolicy.pcm: tr('解码为 PCM'),
+          },
+          value: preferences.audioPassthrough,
+          onChanged: (value) =>
+              widget.save(preferences.copyWith(audioPassthrough: value)),
+        ),
+      ],
+    );
+  }
 }

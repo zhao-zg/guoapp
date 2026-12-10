@@ -28,8 +28,8 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
     this.surfaceView = false,
     this.maxTextureHeight = 0,
     this.tunnel = false,
-    this.dolbyVisionPolicy = 0,
-    this.audioPassthrough = true,
+    this.dolbyVisionPolicy = 'auto',
+    this.audioPassthrough = 'auto',
   }) {
     _ensureHandler();
     unawaited(_initialize());
@@ -58,10 +58,14 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
   final bool surfaceView;
   final int maxTextureHeight;
   final bool tunnel;
-  final int dolbyVisionPolicy;
-  final bool audioPassthrough;
+  final String dolbyVisionPolicy;
+  final String audioPassthrough;
   final ValueNotifier<int?> textureId = ValueNotifier<int?>(null);
   final ValueNotifier<int?> surfaceViewId = ValueNotifier<int?>(null);
+  final ValueNotifier<Map<String, Object?>?> output = ValueNotifier(null);
+  final ValueNotifier<Map<String, Object?>?> capabilities = ValueNotifier(
+    null,
+  );
   final ValueNotifier<Rect> videoCrop = ValueNotifier<Rect>(
     const Rect.fromLTRB(0, 0, 1, 1),
   );
@@ -75,6 +79,11 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
   Object? _initError;
   int _progressConsumers = 0;
   int _appliedIntervalMs = 500;
+  final _outputFallbackController =
+      StreamController<Map<String, Object?>>.broadcast();
+
+  Stream<Map<String, Object?>> get onOutputFallback =>
+      _outputFallbackController.stream;
 
   List<Map<String, Object?>> _audioTracks = [];
   List<Map<String, Object?>> _subtitleTracks = [];
@@ -150,6 +159,8 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
       _id = id;
       _useSurfaceView = useSurfaceView;
       _instances[id] = this;
+      final reported = result?['capabilities'];
+      if (reported is Map) capabilities.value = Map<String, Object?>.from(reported);
       if (useSurfaceView) {
         textureId.value = null;
         surfaceViewId.value = id;
@@ -366,7 +377,34 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
       case 'error':
         final message = event['message'] as String? ?? tr('播放出错');
         errorController.add(message);
+      case 'outputState':
+        output.value = Map<String, Object?>.from(event);
+      case 'outputFallback':
+        _outputFallbackController.add(Map<String, Object?>.from(event));
     }
+  }
+
+  static Future<Map<String, Object?>?> fetchOutputCapabilities() =>
+      _channel.invokeMapMethod<String, Object?>('capabilities');
+
+  Future<bool> updateOutputProfile({
+    required String dolbyVisionPolicy,
+    required String audioPassthrough,
+  }) async {
+    final id = await _requireId();
+    if (id == null) return false;
+    final result = await _channel.invokeMapMethod<String, dynamic>(
+      'updateOutput',
+      {
+        'id': id,
+        'dolbyVisionPolicy': dolbyVisionPolicy,
+        'audioPassthrough': audioPassthrough,
+        'tunnel': tunnel,
+        'surfaceView': useSurfaceView,
+        'maxTextureHeight': maxTextureHeight,
+      },
+    );
+    return result?['requiresRestart'] == true;
   }
 
   @override
@@ -580,8 +618,11 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
     _useSurfaceView = false;
     surfaceViewId.value = null;
     textureId.value = null;
+    output.value = null;
+    capabilities.value = null;
     videoCrop.value = const Rect.fromLTRB(0, 0, 1, 1);
     await _transitionController.close();
+    await _outputFallbackController.close();
     await super.dispose();
   }
 }

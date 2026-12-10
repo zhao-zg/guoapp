@@ -205,6 +205,10 @@ class PlaybackSession extends ChangeNotifier {
         _notify();
         unawaited(_logVideoOutput(parameters));
       }),
+      if (player.platform is AndroidExoPlayer)
+        (player.platform as AndroidExoPlayer).onOutputFallback.listen(
+          _handleOutputFallback,
+        ),
     ]);
   }
 
@@ -280,7 +284,11 @@ class PlaybackSession extends ChangeNotifier {
           'rendered=${info['renderedFrames']} '
           'dropped=${info['droppedFrames']} '
           'colorTransfer=${info['colorTransfer']} colorSpace=${info['colorSpace']} '
-          'isHdr=${info['isHdr']} dolbyVisionType=${info['dolbyVisionType']}',
+          'isHdr=${info['isHdr']} dolbyVisionType=${info['dolbyVisionType']} '
+          'dolbyVisionPolicy=${info['dolbyVisionPolicy']} '
+          'dolbyVisionApplied=${info['dolbyVisionApplied']} '
+          'audioPassthroughPolicy=${info['audioPassthroughPolicy']} '
+          'audioMode=${info['audioMode']} tunnel=${info['tunnelActive']}',
         );
       }
       return;
@@ -1615,6 +1623,22 @@ class PlaybackSession extends ChangeNotifier {
       return;
     }
     await platform.setProperty('aid', enabled ? 'auto' : 'no');
+  }
+
+  Future<void> _handleOutputFallback(Map<String, Object?> event) async {
+    if (_closed) return;
+    final kind = event['kind'];
+    final reason = event['reason'];
+    final preferences = store.playbackPreferences;
+    if (kind == 'dolbyVision' &&
+        preferences.dolbyVisionPolicy != DolbyVisionPolicy.auto) {
+      await store.setPlaybackPreferences(
+        preferences.copyWith(dolbyVisionPolicy: DolbyVisionPolicy.auto),
+      );
+    }
+    if (_closed) return;
+    _diary('[Play] 输出策略回退（$kind/$reason），本次会话改用兼容输出');
+    if (_canFallbackEngine) await _fallbackEngine('output_$kind');
   }
 
   Future<void> _fallbackEngine(String reason) async {

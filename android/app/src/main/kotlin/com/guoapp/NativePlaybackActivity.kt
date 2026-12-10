@@ -20,7 +20,6 @@ import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.DolbyVisionOutputPolicy
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -30,7 +29,9 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
+import com.guoapp.player.render.ExoRenderersFactory
+import com.guoapp.player.OutputPolicy
+import com.guoapp.player.PlaybackOutputProfile
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -46,6 +47,8 @@ class NativePlaybackActivity : Activity(), Player.Listener {
         const val EXTRA_POSITION_MS = "positionMs"
         const val EXTRA_BUFFER_LEVEL = "bufferLevel"
         const val EXTRA_TUNNEL = "tunnel"
+        const val EXTRA_DOLBY_VISION = "dolbyVisionPolicy"
+        const val EXTRA_AUDIO_PASSTHROUGH = "audioPassthrough"
         const val EXTRA_HEADERS = "headers"
         const val EXTRA_NEXT_URL = "nextUrl"
         const val EXTRA_NEXT_TITLE = "nextTitle"
@@ -169,6 +172,12 @@ class NativePlaybackActivity : Activity(), Player.Listener {
         val startMs = (intent?.getLongExtra(EXTRA_POSITION_MS, 0L) ?: 0L).coerceAtLeast(0L)
         val bufferLevel = (intent?.getIntExtra(EXTRA_BUFFER_LEVEL, 3) ?: 3).coerceIn(1, 5)
         val tunnel = intent?.getBooleanExtra(EXTRA_TUNNEL, false) == true
+        val profile = PlaybackOutputProfile(
+            dolbyVision = OutputPolicy.fromWire(intent?.getStringExtra(EXTRA_DOLBY_VISION)),
+            audioPassthrough = OutputPolicy.fromWire(intent?.getStringExtra(EXTRA_AUDIO_PASSTHROUGH)),
+            tunnel = tunnel,
+            surfaceView = true,
+        )
         val headers = readHeaders(intent?.getBundleExtra(EXTRA_HEADERS))
         nextTitle = intent?.getStringExtra(EXTRA_NEXT_TITLE).orEmpty()
         prefetchUrl = intent?.getStringExtra(EXTRA_NEXT_URL).orEmpty()
@@ -176,7 +185,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
         prefetching = false
         handler.removeCallbacks(requestPrefetch)
         applyHeaders(headers)
-        val current = player ?: createPlayer(bufferLevel, tunnel).also { player = it }
+        val current = player ?: createPlayer(bufferLevel, tunnel, profile).also { player = it }
         current.setMediaItem(mediaItem(url))
         if (prefetchUrl.isNotEmpty() && prefetchUrl != url) {
             current.addMediaItem(mediaItem(prefetchUrl))
@@ -206,14 +215,12 @@ class NativePlaybackActivity : Activity(), Player.Listener {
         return MediaItem.Builder().setUri(uri).build()
     }
 
-    private fun createPlayer(bufferLevel: Int, tunnel: Boolean): ExoPlayer {
-        val renderers = DefaultRenderersFactory(this)
-            .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            .forceEnableMediaCodecAsynchronousQueueing()
-            .setAudioPassthroughEnabled(true)
-            .setDolbyVisionOutputPolicy(DolbyVisionOutputPolicy.AUTO)
-            .experimentalSetEnableMediaCodecVideoRendererPrewarming(true)
+    private fun createPlayer(
+        bufferLevel: Int,
+        tunnel: Boolean,
+        profile: PlaybackOutputProfile,
+    ): ExoPlayer {
+        val renderers = ExoRenderersFactory(this, profile, false, true)
         val minBufferMs = minOf(15_000 * bufferLevel, 60_000)
         val maxBufferMs = minOf(35_000 * bufferLevel, 120_000)
         val loadControl = DefaultLoadControl.Builder()

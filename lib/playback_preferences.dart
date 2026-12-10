@@ -21,7 +21,29 @@ enum AndroidPlayerEngine { exoplayer, mpv }
 
 enum TelevisionDecoder { optimized, hardware, software, hardwareDirect }
 
-enum DolbyVisionPolicy { auto, assumeSupported, assumeUnsupported }
+enum DolbyVisionPolicy {
+  auto,
+  assumeSupported,
+  assumeUnsupported;
+
+  String get wire => switch (this) {
+    auto => 'auto',
+    assumeSupported => 'forceOn',
+    assumeUnsupported => 'forceOff',
+  };
+}
+
+enum AudioOutputPolicy {
+  auto,
+  passthrough,
+  pcm;
+
+  String get wire => switch (this) {
+    auto => 'auto',
+    passthrough => 'forceOn',
+    pcm => 'forceOff',
+  };
+}
 
 enum DanmakuCoverage {
   quarter(.25, '顶部四分之一'),
@@ -122,7 +144,7 @@ class PlaybackPreferences {
     this.androidEngine = AndroidPlayerEngine.exoplayer,
     this.televisionDecoder = TelevisionDecoder.optimized,
     this.dolbyVisionPolicy = DolbyVisionPolicy.auto,
-    this.audioPassthrough = true,
+    this.audioPassthrough = AudioOutputPolicy.auto,
     this.televisionSurfaceView = true,
     this.nativeTelevisionPage = false,
     this.televisionTunnel = false,
@@ -168,7 +190,7 @@ class PlaybackPreferences {
   final AndroidPlayerEngine androidEngine;
   final TelevisionDecoder televisionDecoder;
   final DolbyVisionPolicy dolbyVisionPolicy;
-  final bool audioPassthrough;
+  final AudioOutputPolicy audioPassthrough;
   final bool televisionSurfaceView;
   final bool nativeTelevisionPage;
   final bool televisionTunnel;
@@ -213,7 +235,7 @@ class PlaybackPreferences {
     AndroidPlayerEngine? androidEngine,
     TelevisionDecoder? televisionDecoder,
     DolbyVisionPolicy? dolbyVisionPolicy,
-    bool? audioPassthrough,
+    AudioOutputPolicy? audioPassthrough,
     bool? televisionSurfaceView,
     bool? nativeTelevisionPage,
     bool? televisionTunnel,
@@ -302,7 +324,8 @@ class PlaybackPreferences {
     'televisionDecoder': televisionDecoder.name,
     if (dolbyVisionPolicy != DolbyVisionPolicy.auto)
       'dolbyVisionPolicy': dolbyVisionPolicy.name,
-    if (!audioPassthrough) 'audioPassthrough': false,
+    if (audioPassthrough != AudioOutputPolicy.auto)
+      'audioOutputPolicy': audioPassthrough.name,
     if (televisionSurfaceView) 'televisionSurfaceView': true,
     if (nativeTelevisionPage) 'nativeTelevisionPage': true,
     if (televisionTunnel) 'televisionTunnel': true,
@@ -388,8 +411,13 @@ class PlaybackPreferences {
       dolbyVisionPolicy:
           DolbyVisionPolicy.values.asNameMap()[value['dolbyVisionPolicy']] ??
           DolbyVisionPolicy.auto,
-      audioPassthrough: value['audioPassthrough'] as bool? ?? true,
-      televisionSurfaceView: value['televisionSurfaceView'] as bool? ?? false,
+      audioPassthrough:
+          AudioOutputPolicy.values.asNameMap()[value['audioOutputPolicy']] ??
+          (value['audioPassthrough'] == false
+              ? AudioOutputPolicy.pcm
+              : AudioOutputPolicy.auto),
+      televisionSurfaceView:
+          value['televisionSurfaceView'] as bool? ?? true,
       nativeTelevisionPage: value['nativeTelevisionPage'] as bool? ?? false,
       televisionTunnel: value['televisionTunnel'] as bool? ?? false,
       preopen: value['preopen'] as bool?,

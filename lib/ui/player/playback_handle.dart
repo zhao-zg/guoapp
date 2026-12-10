@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -37,7 +38,7 @@ int _playbackBufferSize(int level) =>
         .clamp(32 * 1024 * 1024, 128 * 1024 * 1024)
         .toInt();
 
-Player _mpvPlayer({required int bufferLevel}) {
+Player _mpvPlayer({required int bufferLevel, bool audioPassthrough = false}) {
   ensureMediaKitInitialized();
   final configuration = PlayerConfiguration(
     bufferSize: _playbackBufferSize(bufferLevel),
@@ -45,12 +46,24 @@ Player _mpvPlayer({required int bufferLevel}) {
         ? MPVLogLevel.v
         : MPVLogLevel.error,
   );
-  return Player(
+  final player = Player(
     configuration: configuration,
     platformPlayer: Platform.isIOS
         ? IOSMpvQueuePlayer(configuration: configuration)
         : null,
   );
+  if (audioPassthrough && Platform.isAndroid) {
+    final platform = player.platform;
+    if (platform is NativePlayer) {
+      unawaited(
+        platform.setProperty(
+          'audio-spdif',
+          'ac3,eac3,dts,dts-hd,truehd',
+        ),
+      );
+    }
+  }
+  return player;
 }
 
 Player _exoPlayer({
@@ -60,8 +73,8 @@ Player _exoPlayer({
   required bool surfaceView,
   required int maxTextureHeight,
   required bool tunnel,
-  required int dolbyVisionPolicy,
-  required bool audioPassthrough,
+  required String dolbyVisionPolicy,
+  required String audioPassthrough,
 }) {
   final configuration = PlayerConfiguration(
     bufferSize: _playbackBufferSize(bufferLevel),
@@ -96,9 +109,12 @@ class PlaybackHandle {
     final preferences = store.playbackPreferences;
     final decoder = preferences.televisionDecoder;
     final bufferLevel = preferences.bufferLevel;
+    final passthrough =
+        preferences.audioPassthrough == AudioOutputPolicy.passthrough;
     final useExoPlayer =
         Platform.isAndroid &&
-        preferences.androidEngine == AndroidPlayerEngine.exoplayer;
+        preferences.androidEngine == AndroidPlayerEngine.exoplayer &&
+        !passthrough;
     final Player main;
     final Player? standby;
     if (useExoPlayer) {
@@ -110,13 +126,15 @@ class PlaybackHandle {
         surfaceView: television && (preferences.televisionSurfaceView || tunnel),
         maxTextureHeight: preferences.maxTextureHeight,
         tunnel: tunnel,
-        dolbyVisionPolicy: preferences.dolbyVisionPolicy.index,
-        audioPassthrough: preferences.audioPassthrough,
+        dolbyVisionPolicy: preferences.dolbyVisionPolicy.wire,
+        audioPassthrough: preferences.audioPassthrough.wire,
       );
       standby = null;
     } else {
-      main = _mpv(decoder, bufferLevel);
-      standby = preopen && !Platform.isIOS ? _mpv(decoder, bufferLevel) : null;
+      main = _mpv(decoder, bufferLevel, passthrough: passthrough);
+      standby = preopen && !Platform.isIOS
+          ? _mpv(decoder, bufferLevel, passthrough: passthrough)
+          : null;
     }
     session = PlaybackSession(
       repository: repository,
@@ -124,7 +142,9 @@ class PlaybackHandle {
       detail: detail,
       player: main,
       standby: standby,
-      nativeFallback: useExoPlayer ? () => _mpv(decoder, bufferLevel) : null,
+      nativeFallback: useExoPlayer
+          ? () => _mpv(decoder, bufferLevel, passthrough: passthrough)
+          : null,
       index: index,
       position: position,
       autoplay: autoplay,
@@ -138,8 +158,15 @@ class PlaybackHandle {
 
   VideoController? video(Player player) => _videos[player];
 
-  Player _mpv(TelevisionDecoder decoder, int bufferLevel) {
-    final player = _mpvPlayer(bufferLevel: bufferLevel);
+  Player _mpv(
+    TelevisionDecoder decoder,
+    int bufferLevel, {
+    bool passthrough = false,
+  }) {
+    final player = _mpvPlayer(
+      bufferLevel: bufferLevel,
+      audioPassthrough: passthrough,
+    );
     final configuration =
         Platform.isAndroid && decoder == TelevisionDecoder.hardwareDirect
         ? const VideoControllerConfiguration(
