@@ -452,7 +452,8 @@ class _DetailPageState extends State<DetailPage> {
       }
       if (!mounted) return true;
     }
-    if (AppScope.of(context).television) _focusWatched(details);
+    // 换源后 _details 已经换成新源的条目，聚焦要用新的那份。
+    if (AppScope.of(context).television) _focusWatched(_details!);
     return true;
   }
 
