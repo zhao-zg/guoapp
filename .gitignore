@@ -52,7 +52,6 @@ desktop.ini
 
 /native/core/bundled/*
 !/native/core/bundled/.gitkeep
-!/native/core/bundled/*/
 /bundled-modules/
 # Widget Preview related
 .widget_preview/
