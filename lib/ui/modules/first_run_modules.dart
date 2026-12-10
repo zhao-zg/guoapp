@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../core_bridge.dart';
+import '../../diary_service.dart';
 import '../../local_store.dart';
 import '../../source_modules.dart';
 import '../app_scope.dart';
@@ -14,7 +15,11 @@ Future<void> offerFirstRunModules(
   BuildContext context,
   LocalStore store,
 ) async {
-  if (_offered || !store.freshInstall || store.locked || !store.profile.admin) {
+  if (_offered || !store.freshInstall) return;
+  if (store.locked || !store.profile.admin) {
+    DiaryService.add(
+      '[模块] 首次启动提示暂不可用：locked=${store.locked} admin=${store.profile.admin}',
+    );
     return;
   }
   final repository = AppScope.of(context).repository;
@@ -26,12 +31,16 @@ Future<void> offerFirstRunModules(
       (await repository.moduleIndex()).entries,
       installed,
     );
-  } catch (_) {
-    // 读不到模块索引时不再打扰，用户可以稍后在「模块」页手动安装。
+  } catch (failure) {
+    DiaryService.add('[模块] 首次启动提示读取仓库失败：$failure');
     return;
   }
   _offered = true;
-  if (candidates.isEmpty || !context.mounted) return;
+  if (candidates.isEmpty || !context.mounted) {
+    DiaryService.add('[模块] 首次启动提示跳过：候选 ${candidates.length} 个');
+    return;
+  }
+  DiaryService.add('[模块] 首次启动提示：候选 ${candidates.length} 个');
   final epoch = store.profileEpoch;
   final message = await showDialog<String>(
     context: context,
@@ -149,7 +158,7 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
     }
   }
 
-  Widget _picker(ThemeData theme, ColorScheme colors) {
+  Widget _picker(ThemeData theme, ColorScheme colors, double listHeight) {
     final error = _error;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -186,7 +195,7 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
           ),
         Flexible(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 380),
+            constraints: BoxConstraints(maxHeight: listHeight),
             child: SingleChildScrollView(
               padding: const EdgeInsets.only(bottom: 4),
               child: Column(
@@ -314,15 +323,27 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final pending = _pending;
+    final television = AppScope.of(context).television;
+    final media = MediaQuery.sizeOf(context);
+    final width = television
+        ? (media.width - televisionInset * 2).clamp(360.0, 760.0).toDouble()
+        : 520.0;
+    final listHeight = (media.height * (television ? 0.44 : 0.5))
+        .clamp(160.0, 380.0)
+        .toDouble();
     return PopScope(
       canPop: !_installing,
       child: AlertDialog(
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: television ? televisionInset : 40,
+          vertical: 24,
+        ),
         title: Text(tr('选择要下载的站源')),
         content: SizedBox(
-          width: 520,
+          width: width,
           child: _installing
               ? _progress(theme, colors)
-              : _picker(theme, colors),
+              : _picker(theme, colors, listHeight),
         ),
         actions: _installing
             ? null

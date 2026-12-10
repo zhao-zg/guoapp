@@ -242,6 +242,21 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _visitedTabs.add(tab);
     setState(() => _tab = tab);
     if (tab == AppTab.follow) _followUpdater?.trigger();
+    if (AppScope.of(context).television) _restoreTabFocus();
+  }
+
+  void _restoreTabFocus() {
+    final tab = _tab;
+    void restore() {
+      if (!mounted || _tab != tab) return;
+      final focused = FocusManager.instance.primaryFocus;
+      if (focused != null && focused is! FocusScopeNode) return;
+      final node = _tabFocus[tab.index];
+      if (node.context?.mounted ?? false) node.requestFocus();
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => restore());
+    Timer(const Duration(milliseconds: 150), restore);
   }
 
   bool _scrolled(ScrollNotification notification) {
