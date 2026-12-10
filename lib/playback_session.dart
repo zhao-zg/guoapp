@@ -101,6 +101,7 @@ class PlaybackSession extends ChangeNotifier {
       ..setEnabled(_danmakuEnabled)
       ..setMergeWindow(preferences.danmakuMerge)
       ..setBlockedWords(preferences.danmakuWords);
+    _syncDanmakuOptions();
     store.addListener(_accessChanged);
     store.addListener(_syncDanmakuOptions);
     store.addListener(_syncMedia);
@@ -277,7 +278,9 @@ class PlaybackSession extends ChangeNotifier {
           'video=${info['videoCodec']} audio=${info['audioCodec']} '
           'fps=${info['fps']} size=${info['width']}x${info['height']} '
           'rendered=${info['renderedFrames']} '
-          'dropped=${info['droppedFrames']}',
+          'dropped=${info['droppedFrames']} '
+          'colorTransfer=${info['colorTransfer']} colorSpace=${info['colorSpace']} '
+          'isHdr=${info['isHdr']} dolbyVisionType=${info['dolbyVisionType']}',
         );
       }
       return;
@@ -456,6 +459,20 @@ class PlaybackSession extends ChangeNotifier {
   PlaybackPlan? get plan => _plan;
   PlaybackPlan? get nextPlan => _queuedPlan ?? _preloader.readyPlan;
   List<int> get qualities => _plan?.qualities ?? const [];
+  List<Map<String, Object?>> get audioTracks => _player.platform is AndroidExoPlayer
+      ? (_player.platform as AndroidExoPlayer).audioTracks
+      : const [];
+  List<Map<String, Object?>> get subtitleTracks => _player.platform is AndroidExoPlayer
+      ? (_player.platform as AndroidExoPlayer).subtitleTracks
+      : const [];
+  int get selectedAudioIndex => _player.platform is AndroidExoPlayer
+      ? (_player.platform as AndroidExoPlayer).selectedAudioIndex
+      : -1;
+  int get selectedSubtitleIndex => _player.platform is AndroidExoPlayer
+      ? (_player.platform as AndroidExoPlayer).selectedSubtitleIndex
+      : -1;
+  bool get hasMultipleAudio => audioTracks.length > 1;
+  bool get hasSubtitleTracks => subtitleTracks.isNotEmpty;
   bool get danmakuSupported =>
       _plan?.hasDanmaku == true || SourceSite.byId(detail.drama.source).danmaku;
   bool get danmakuEnabled => _danmakuEnabled;
@@ -601,6 +618,28 @@ class PlaybackSession extends ChangeNotifier {
     final preferences = store.playbackPreferences;
     danmaku.setMergeWindow(preferences.danmakuMerge);
     danmaku.setBlockedWords(preferences.danmakuWords);
+    final exoPlatform = player.platform;
+    final useSurfaceView = exoPlatform is AndroidExoPlayer && exoPlatform.useSurfaceView;
+    danmaku.setSurfaceViewMode(useSurfaceView);
+    if (useSurfaceView) {
+      final style = DanmakuStyle.of(preferences);
+      danmaku.setStyle(
+        scale: style.scale,
+        color: style.color.toARGB32(),
+        opacity: style.opacity,
+        bold: style.bold,
+        stroke: style.stroke,
+        shadow: style.shadow,
+        coverage: style.coverage.fraction,
+        speed: style.speed,
+      );
+      final videoSize = _videoSize;
+      danmaku.setGeometry(
+        videoWidth: videoSize?.width.round() ?? 0,
+        videoHeight: videoSize?.height.round() ?? 0,
+        fit: _videoFit.name,
+      );
+    }
   }
 
   void _sync() {
@@ -2075,6 +2114,39 @@ class PlaybackSession extends ChangeNotifier {
       position: currentPosition,
       playWhenReady: _error != null || player.state.playing,
     );
+  }
+
+  Future<void> setAudioTrack(int index) async {
+    final platform = _player.platform;
+    if (platform is AndroidExoPlayer) {
+      await platform.setAudioTrack(AudioTrack(index.toString(), null, null));
+      return;
+    }
+    if (platform is! NativePlayer) return;
+    if (Platform.isIOS || Platform.isLinux) {
+      await platform.setProperty('aid', index >= 0 ? index.toString() : 'no');
+    }
+  }
+
+  Future<void> setSubtitleTrack(int index) async {
+    final platform = _player.platform;
+    if (platform is AndroidExoPlayer) {
+      if (index < 0) {
+        await platform.setSubtitleTrack(SubtitleTrack.no());
+      } else {
+        await platform.setSubtitleTrack(
+          SubtitleTrack(index.toString(), null, null),
+        );
+      }
+      return;
+    }
+    if (platform is! NativePlayer) return;
+    if (Platform.isIOS || Platform.isLinux) {
+      await platform.setProperty(
+        'sid',
+        index >= 0 ? index.toString() : 'no',
+      );
+    }
   }
 
   Future<void> toggleDanmaku() async {

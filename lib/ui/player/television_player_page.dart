@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../../app_language.dart';
+import '../../android_exo_player.dart';
 import '../../native_playback.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
@@ -19,7 +20,7 @@ import 'player_status.dart';
 import 'player_surface.dart';
 import 'player_video.dart';
 
-enum _Menu { speed, quality, fit }
+enum _Menu { speed, quality, fit, audio, subtitle }
 
 final _arrows = {
   LogicalKeyboardKey.arrowUp,
@@ -54,6 +55,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   final _speed = FocusNode();
   final _quality = FocusNode();
   final _fit = FocusNode();
+  final _audio = FocusNode();
+  final _subtitle = FocusNode();
   final _retry = FocusNode();
   final _options = <FocusNode>[];
   final _links = {for (final menu in _Menu.values) menu: LayerLink()};
@@ -104,6 +107,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
       _speed,
       _quality,
       _fit,
+      _audio,
+      _subtitle,
       _retry,
       ..._options,
     ]) {
@@ -346,6 +351,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     if (_session.danmakuSupported) _danmaku,
     _speed,
     _quality,
+    if (_session.hasMultipleAudio) _audio,
+    if (_session.hasSubtitleTracks) _subtitle,
     if (!_session.audio) _fit,
   ];
 
@@ -354,6 +361,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
       node == _next && _session.hasNext ||
       node == _speed && _session.ready ||
       node == _quality && _session.ready && !_session.local ||
+      node == _audio && _session.ready && _session.hasMultipleAudio ||
+      node == _subtitle && _session.ready && _session.hasSubtitleTracks ||
       node == _play ||
       node == _fit ||
       node == _danmaku;
@@ -373,18 +382,30 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     _Menu.speed => playbackSpeeds.reversed.toList(),
     _Menu.quality => [..._session.qualities, 0],
     _Menu.fit => VideoFit.values,
+    _Menu.audio => [
+      -1,
+      ..._session.audioTracks.map((t) => t['index'] as int),
+    ],
+    _Menu.subtitle => [
+      -1,
+      ..._session.subtitleTracks.map((t) => t['index'] as int),
+    ],
   };
 
   Object _selected(_Menu menu) => switch (menu) {
     _Menu.speed => _session.speed,
     _Menu.quality => _session.quality,
     _Menu.fit => _session.videoFit,
+    _Menu.audio => _session.selectedAudioIndex,
+    _Menu.subtitle => _session.selectedSubtitleIndex,
   };
 
   FocusNode _button(_Menu menu) => switch (menu) {
     _Menu.speed => _speed,
     _Menu.quality => _quality,
     _Menu.fit => _fit,
+    _Menu.audio => _audio,
+    _Menu.subtitle => _subtitle,
   };
 
   void _openMenu(_Menu menu) {
@@ -418,6 +439,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
           _Menu.speed => _session.setSpeed(value as double),
           _Menu.quality => _session.setQuality(value as int),
           _Menu.fit => _session.setVideoFit(value as VideoFit),
+          _Menu.audio => _session.setAudioTrack(value as int),
+          _Menu.subtitle => _session.setSubtitleTrack(value as int),
         },
       ),
     );
@@ -545,6 +568,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
                       video: _session.videoSize,
                       fit: _session.videoFit,
                       style: _session.danmakuStyle,
+                      surfaceViewActive: _session.player.platform is AndroidExoPlayer &&
+                          (_session.player.platform as AndroidExoPlayer).useSurfaceView,
                     ),
                     Positioned.fill(
                       child: GestureDetector(
@@ -702,6 +727,32 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
                   () => _openMenu(_Menu.quality),
                 ),
               ),
+              if (_session.hasMultipleAudio)
+                CompositedTransformTarget(
+                  link: _links[_Menu.audio]!,
+                  child: _pill(
+                    _audio,
+                    _audioTrackLabel(),
+                    tr('音轨'),
+                    () => _openMenu(_Menu.audio),
+                    color: _session.selectedAudioIndex > 0
+                        ? colors.primary
+                        : null,
+                  ),
+                ),
+              if (_session.hasSubtitleTracks)
+                CompositedTransformTarget(
+                  link: _links[_Menu.subtitle]!,
+                  child: _pill(
+                    _subtitle,
+                    _subtitleTrackLabel(),
+                    tr('字幕'),
+                    () => _openMenu(_Menu.subtitle),
+                    color: _session.selectedSubtitleIndex >= 0
+                        ? colors.primary
+                        : null,
+                  ),
+                ),
               if (!_session.audio)
                 CompositedTransformTarget(
                   link: _links[_Menu.fit]!,
@@ -1088,6 +1139,22 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     );
   }
 
+  String _audioTrackLabel() {
+    final tracks = _session.audioTracks;
+    if (tracks.isEmpty) return tr('自动');
+    final selected = _session.selectedAudioIndex;
+    if (selected < 0 || selected >= tracks.length) return tr('自动');
+    return tracks[selected]['label'] as String? ?? tr('音轨 {0}', [selected + 1]);
+  }
+
+  String _subtitleTrackLabel() {
+    final tracks = _session.subtitleTracks;
+    if (tracks.isEmpty) return tr('关闭');
+    final selected = _session.selectedSubtitleIndex;
+    if (selected < 0) return tr('关闭');
+    return tracks[selected]['label'] as String? ?? tr('字幕 {0}', [selected + 1]);
+  }
+
   Widget _menuBody(_Menu menu) {
     final colors = Theme.of(context).colorScheme;
     final values = _values(menu);
@@ -1096,6 +1163,18 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
       _Menu.speed => '${value}x',
       _Menu.quality => value == 0 ? tr('自动') : '${value}P',
       _Menu.fit => (value as VideoFit).label,
+      _Menu.audio => switch (value as int) {
+        -1 => tr('自动'),
+        final index when index >= 0 && index < _session.audioTracks.length =>
+          _session.audioTracks[index]['label'] as String? ?? tr('音轨 {0}', [index + 1]),
+        final index => tr('音轨 {0}', [index + 1]),
+      },
+      _Menu.subtitle => switch (value as int) {
+        -1 => tr('关闭'),
+        final index when index >= 0 && index < _session.subtitleTracks.length =>
+          _session.subtitleTracks[index]['label'] as String? ?? tr('字幕 {0}', [index + 1]),
+        final index => tr('字幕 {0}', [index + 1]),
+      },
     };
     return Container(
       padding: const EdgeInsets.all(8),

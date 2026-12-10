@@ -28,6 +28,8 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
     this.surfaceView = false,
     this.maxTextureHeight = 0,
     this.tunnel = false,
+    this.dolbyVisionPolicy = 0,
+    this.audioPassthrough = true,
   }) {
     _ensureHandler();
     unawaited(_initialize());
@@ -56,6 +58,8 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
   final bool surfaceView;
   final int maxTextureHeight;
   final bool tunnel;
+  final int dolbyVisionPolicy;
+  final bool audioPassthrough;
   final ValueNotifier<int?> textureId = ValueNotifier<int?>(null);
   final ValueNotifier<int?> surfaceViewId = ValueNotifier<int?>(null);
   final ValueNotifier<Rect> videoCrop = ValueNotifier<Rect>(
@@ -72,7 +76,17 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
   int _progressConsumers = 0;
   int _appliedIntervalMs = 500;
 
+  List<Map<String, Object?>> _audioTracks = [];
+  List<Map<String, Object?>> _subtitleTracks = [];
+  int _selectedAudioIndex = -1;
+  int _selectedSubtitleIndex = -1;
+
   bool get useSurfaceView => _useSurfaceView;
+
+  List<Map<String, Object?>> get audioTracks => _audioTracks;
+  List<Map<String, Object?>> get subtitleTracks => _subtitleTracks;
+  int get selectedAudioIndex => _selectedAudioIndex;
+  int get selectedSubtitleIndex => _selectedSubtitleIndex;
 
   void addProgressConsumer() {
     _progressConsumers++;
@@ -113,6 +127,8 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
         'surfaceView': surfaceView,
         'maxTextureHeight': maxTextureHeight,
         'tunnel': tunnel,
+        'dolbyVisionPolicy': dolbyVisionPolicy,
+        'audioPassthrough': audioPassthrough,
       });
       if (_disposed) {
         final createdId = result?['id'];
@@ -289,6 +305,37 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
         );
         state = state.copyWith(tracks: tracks);
         tracksController.add(tracks);
+      case 'trackInfo':
+        final info = event['info'];
+        if (info is Map) {
+          _audioTracks = (info['audioTracks'] as List?)
+                  ?.cast<Map<String, Object?>>() ??
+              [];
+          _subtitleTracks = (info['subtitleTracks'] as List?)
+                  ?.cast<Map<String, Object?>>() ??
+              [];
+          _selectedAudioIndex = (info['audioSelected'] as num?)?.toInt() ?? -1;
+          _selectedSubtitleIndex =
+              (info['subtitleSelected'] as num?)?.toInt() ?? -1;
+        }
+      case 'audioTrack':
+        final index = (event['index'] as num?)?.toInt() ?? -1;
+        _selectedAudioIndex = index;
+        _audioTracks = _audioTracks.map((track) {
+          return {
+            ...track,
+            'selected': track['index'] == index,
+          };
+        }).toList();
+      case 'subtitleTrack':
+        final index = (event['index'] as num?)?.toInt() ?? -1;
+        _selectedSubtitleIndex = index;
+        _subtitleTracks = _subtitleTracks.map((track) {
+          return {
+            ...track,
+            'selected': track['index'] == index,
+          };
+        }).toList();
       case 'rate':
         final rate = (event['rate'] as num? ?? 1.0).toDouble();
         if (rate == state.rate) return;
@@ -477,10 +524,43 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
   Future<void> setVideoTrack(VideoTrack track) async {}
 
   @override
-  Future<void> setAudioTrack(AudioTrack track) async {}
+  Future<void> setAudioTrack(AudioTrack track) async {
+    final id = await _requireId();
+    if (id == null) return;
+    if (track.id == 'auto' || track.id == 'no') return;
+    final index = int.tryParse(track.id);
+    if (index == null) return;
+    await _channel.invokeMethod<void>('setAudioTrack', {
+      'id': id,
+      'index': index,
+    });
+  }
 
   @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async {}
+  Future<void> setSubtitleTrack(SubtitleTrack track) async {
+    final id = await _requireId();
+    if (id == null) return;
+    if (track.id == 'auto') return;
+    if (track.id == 'no') {
+      await _channel.invokeMethod<void>('setSubtitleTrack', {
+        'id': id,
+        'index': -1,
+      });
+      return;
+    }
+    final index = int.tryParse(track.id);
+    if (index == null) return;
+    await _channel.invokeMethod<void>('setSubtitleTrack', {
+      'id': id,
+      'index': index,
+    });
+  }
+
+  Future<Map<String, Object?>?> getTracksInfo() async {
+    final id = await _requireId();
+    if (id == null) return null;
+    return _channel.invokeMapMethod<String, Object?>('getTracks', {'id': id});
+  }
 
   @override
   Future<int> get handle async => (await _requireId()) ?? 0;

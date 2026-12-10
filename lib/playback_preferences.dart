@@ -21,6 +21,8 @@ enum AndroidPlayerEngine { exoplayer, mpv }
 
 enum TelevisionDecoder { optimized, hardware, software, hardwareDirect }
 
+enum DolbyVisionPolicy { auto, assumeSupported, assumeUnsupported }
+
 enum DanmakuCoverage {
   quarter(.25, '顶部四分之一'),
   half(.5, '顶部一半'),
@@ -103,6 +105,7 @@ class PlaybackPreferences {
     this.boostSpeed = 2,
     this.quality = 0,
     this.bufferLevel = defaultPlaybackBufferLevel,
+    this.maxTextureHeight = 0,
     this.autoAdvance = true,
     this.danmaku = true,
     this.danmakuScale = 1,
@@ -118,7 +121,9 @@ class PlaybackPreferences {
     this.preload = true,
     this.androidEngine = AndroidPlayerEngine.exoplayer,
     this.televisionDecoder = TelevisionDecoder.optimized,
-    this.televisionSurfaceView = false,
+    this.dolbyVisionPolicy = DolbyVisionPolicy.auto,
+    this.audioPassthrough = true,
+    this.televisionSurfaceView = true,
     this.nativeTelevisionPage = false,
     this.televisionTunnel = false,
     this.preopen,
@@ -142,6 +147,7 @@ class PlaybackPreferences {
   final double speed;
   final int quality;
   final int bufferLevel;
+  final int maxTextureHeight;
   final bool autoAdvance;
   final bool danmaku;
   final double danmakuScale;
@@ -161,6 +167,8 @@ class PlaybackPreferences {
   final bool preload;
   final AndroidPlayerEngine androidEngine;
   final TelevisionDecoder televisionDecoder;
+  final DolbyVisionPolicy dolbyVisionPolicy;
+  final bool audioPassthrough;
   final bool televisionSurfaceView;
   final bool nativeTelevisionPage;
   final bool televisionTunnel;
@@ -187,6 +195,7 @@ class PlaybackPreferences {
     double? speed,
     int? quality,
     int? bufferLevel,
+    int? maxTextureHeight,
     bool? autoAdvance,
     bool? danmaku,
     double? danmakuScale,
@@ -203,6 +212,8 @@ class PlaybackPreferences {
     bool? preload,
     AndroidPlayerEngine? androidEngine,
     TelevisionDecoder? televisionDecoder,
+    DolbyVisionPolicy? dolbyVisionPolicy,
+    bool? audioPassthrough,
     bool? televisionSurfaceView,
     bool? nativeTelevisionPage,
     bool? televisionTunnel,
@@ -226,6 +237,7 @@ class PlaybackPreferences {
     speed: speed ?? this.speed,
     quality: quality ?? this.quality,
     bufferLevel: bufferLevel ?? this.bufferLevel,
+    maxTextureHeight: maxTextureHeight ?? this.maxTextureHeight,
     autoAdvance: autoAdvance ?? this.autoAdvance,
     danmaku: danmaku ?? this.danmaku,
     danmakuScale: danmakuScale ?? this.danmakuScale,
@@ -242,6 +254,8 @@ class PlaybackPreferences {
     preload: preload ?? this.preload,
     androidEngine: androidEngine ?? this.androidEngine,
     televisionDecoder: televisionDecoder ?? this.televisionDecoder,
+    dolbyVisionPolicy: dolbyVisionPolicy ?? this.dolbyVisionPolicy,
+    audioPassthrough: audioPassthrough ?? this.audioPassthrough,
     televisionSurfaceView:
         televisionSurfaceView ?? this.televisionSurfaceView,
     nativeTelevisionPage: nativeTelevisionPage ?? this.nativeTelevisionPage,
@@ -268,6 +282,7 @@ class PlaybackPreferences {
     'speed': speed,
     'quality': quality,
     if (bufferLevel != defaultPlaybackBufferLevel) 'bufferLevel': bufferLevel,
+    if (maxTextureHeight > 0) 'maxTextureHeight': maxTextureHeight,
     'autoAdvance': autoAdvance,
     'danmaku': danmaku,
     'danmakuScale': danmakuScale,
@@ -285,6 +300,9 @@ class PlaybackPreferences {
     if (androidEngine != AndroidPlayerEngine.exoplayer)
       'androidEngine': androidEngine.name,
     'televisionDecoder': televisionDecoder.name,
+    if (dolbyVisionPolicy != DolbyVisionPolicy.auto)
+      'dolbyVisionPolicy': dolbyVisionPolicy.name,
+    if (!audioPassthrough) 'audioPassthrough': false,
     if (televisionSurfaceView) 'televisionSurfaceView': true,
     if (nativeTelevisionPage) 'nativeTelevisionPage': true,
     if (televisionTunnel) 'televisionTunnel': true,
@@ -312,6 +330,8 @@ class PlaybackPreferences {
     final boostSpeed = (value['boostSpeed'] as num? ?? 2).toDouble();
     final bufferLevel =
         (value['bufferLevel'] as num?)?.toInt() ?? defaultPlaybackBufferLevel;
+    final maxTextureHeight =
+        (value['maxTextureHeight'] as num?)?.toInt() ?? 0;
     final autoAdvance = value['autoAdvance'] as bool? ?? true;
     final danmaku = value['danmaku'] as bool? ?? true;
     final preload = value['preload'] as bool? ?? true;
@@ -327,6 +347,7 @@ class PlaybackPreferences {
       bufferLevel: playbackBufferLevels.contains(bufferLevel)
           ? bufferLevel
           : defaultPlaybackBufferLevel,
+      maxTextureHeight: maxTextureHeight.clamp(0, 4320),
       autoAdvance: autoAdvance,
       danmaku: danmaku,
       danmakuScale: danmakuScale.clamp(danmakuScaleMin, danmakuScaleMax),
@@ -364,6 +385,10 @@ class PlaybackPreferences {
       televisionDecoder:
           TelevisionDecoder.values.asNameMap()[value['televisionDecoder']] ??
           TelevisionDecoder.optimized,
+      dolbyVisionPolicy:
+          DolbyVisionPolicy.values.asNameMap()[value['dolbyVisionPolicy']] ??
+          DolbyVisionPolicy.auto,
+      audioPassthrough: value['audioPassthrough'] as bool? ?? true,
       televisionSurfaceView: value['televisionSurfaceView'] as bool? ?? false,
       nativeTelevisionPage: value['nativeTelevisionPage'] as bool? ?? false,
       televisionTunnel: value['televisionTunnel'] as bool? ?? false,

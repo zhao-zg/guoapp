@@ -1,0 +1,30 @@
+{
+  "id": "ai2048",
+  "name": "2048AI",
+  "version": "1.0.1",
+  "description": "2048AI短剧。v1.0.7 播放：与官网一致走 decode 取新鲜签名分片；补全 jpe/jpb/jpc/jpf/spg 路径；去掉硬编码 720；播放时再解析地址。封面：cover 回退保留。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "baseUrl": "https://2048ai.vip",
+  "hosts": [
+    "2048ai.vip",
+    "*.2048ai.vip",
+    "mdaiapi.2346dv1m.work",
+    "*.2346dv1m.work",
+    "madou.ymkizv84.work",
+    "img.ymkizv84.work",
+    "acfan.ymkizv84.work",
+    "cdn.ymkizv84.work",
+    "*.ymkizv84.work",
+    "gwbe.jw5cqzrc.work",
+    "*.jw5cqzrc.work",
+    "h5.w0f50nmh.work",
+    "*.w0f50nmh.work"
+  ],
+  "capabilities": [
+    "search",
+    "cover"
+  ],
+  "allowEmptyCatalog": false
+}

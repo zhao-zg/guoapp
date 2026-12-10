@@ -86,6 +86,7 @@ class MainActivity : FlutterActivity() {
     private var thermalHeadroom: Double? = null
     private var deviceChannel: MethodChannel? = null
     private var updateChannel: MethodChannel? = null
+    private var danmakuChannel: MethodChannel? = null
     private var pendingInstall: File? = null
     private var installResult: MethodChannel.Result? = null
     private val installExecutor = Executors.newSingleThreadExecutor()
@@ -416,6 +417,66 @@ class MainActivity : FlutterActivity() {
             ExoSurfaceViewFactory.VIEW_TYPE,
             ExoSurfaceViewFactory { exoPlayer },
         )
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            DanmakuPlatformViewFactory.VIEW_TYPE,
+            DanmakuPlatformViewFactory(),
+        )
+        danmakuChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "duanju/danmaku")
+            .also { channel ->
+                channel.setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "update" -> {
+                            val items = call.argument<List<*>?>("items")
+                            val styleMap = call.argument<Map<*, *>?>("style")
+                            val geoMap = call.argument<Map<*, *>?>("geometry")
+                            val rate = (call.argument<Number>("rate")?.toFloat() ?: 1f)
+                            if (items != null && styleMap != null && geoMap != null) {
+                                DanmakuOverlayViewHolder.view?.updateDanmaku(
+                                    items.mapNotNull { row ->
+                                        row as? Map<*, *> ?: return@mapNotNull null
+                                        DanmakuItemKt(
+                                            id = (row["id"] as? String).orEmpty(),
+                                            text = (row["text"] as? String).orEmpty(),
+                                            timeMs = (row["timeMs"] as? Number)?.toLong() ?: 0L,
+                                            count = (row["count"] as? Number)?.toInt() ?: 1,
+                                        )
+                                    },
+                                    DanmakuStyleKt(
+                                        scale = (styleMap["scale"] as? Number)?.toFloat() ?: 1f,
+                                        color = (styleMap["color"] as? Number)?.toInt() ?: 0xFFFFFFFF.toInt(),
+                                        opacity = (styleMap["opacity"] as? Number)?.toFloat() ?: 1f,
+                                        bold = styleMap["bold"] as? Boolean ?: true,
+                                        stroke = (styleMap["stroke"] as? Number)?.toFloat() ?: 0f,
+                                        shadow = (styleMap["shadow"] as? Number)?.toFloat() ?: 3f,
+                                        coverage = (styleMap["coverage"] as? Number)?.toFloat() ?: 0.5f,
+                                        speed = (styleMap["speed"] as? Number)?.toFloat() ?: 1f,
+                                    ),
+                                    DanmakuGeometry(
+                                        videoWidth = (geoMap["videoWidth"] as? Number)?.toInt() ?: 0,
+                                        videoHeight = (geoMap["videoHeight"] as? Number)?.toInt() ?: 0,
+                                        fit = (geoMap["fit"] as? String) ?: "auto",
+                                    ),
+                                    rate,
+                                )
+                                result.success(null)
+                            } else {
+                                result.error("invalid_args", "弹幕数据不完整", null)
+                            }
+                        }
+                        "position" -> {
+                            val pos = (call.argument<Number>("positionMs")?.toLong() ?: 0L)
+                            DanmakuOverlayViewHolder.view?.updatePosition(pos)
+                            result.success(null)
+                        }
+                        "dispose" -> {
+                            DanmakuOverlayViewHolder.view?.dispose()
+                            DanmakuOverlayViewHolder.view = null
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
+            }
         updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "duanju/update")
             .also { channel ->
                 channel.setMethodCallHandler { call, result ->
@@ -992,6 +1053,9 @@ class MainActivity : FlutterActivity() {
         deviceChannel = null
         updateChannel?.setMethodCallHandler(null)
         updateChannel = null
+        danmakuChannel?.setMethodCallHandler(null)
+        danmakuChannel = null
+        DanmakuOverlayViewHolder.view = null
         televisionPlayback = null
         pendingInstall = null
         installResult = null

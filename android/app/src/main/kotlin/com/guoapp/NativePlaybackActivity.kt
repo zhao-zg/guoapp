@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.DolbyVisionOutputPolicy
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -208,8 +209,10 @@ class NativePlaybackActivity : Activity(), Player.Listener {
     private fun createPlayer(bufferLevel: Int, tunnel: Boolean): ExoPlayer {
         val renderers = DefaultRenderersFactory(this)
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .forceEnableMediaCodecAsynchronousQueueing()
+            .setAudioPassthroughEnabled(true)
+            .setDolbyVisionOutputPolicy(DolbyVisionOutputPolicy.AUTO)
             .experimentalSetEnableMediaCodecVideoRendererPrewarming(true)
         val minBufferMs = minOf(15_000 * bufferLevel, 60_000)
         val maxBufferMs = minOf(35_000 * bufferLevel, 120_000)

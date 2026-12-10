@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 
 import '../../app_device.dart';
 import '../../app_language.dart';
+import '../../android_exo_player.dart';
 import '../../desktop_player_bindings.dart';
 import '../../local_store.dart';
 import '../../models.dart';
@@ -524,6 +525,8 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
           video: session.videoSize,
           fit: session.videoFit,
           style: session.danmakuStyle,
+          surfaceViewActive: session.player.platform is AndroidExoPlayer &&
+              (session.player.platform as AndroidExoPlayer).useSurfaceView,
         ),
         SwipeControls(
           session: session,

@@ -35,7 +35,7 @@ String formatClock(Duration value) {
   return seconds >= 3600 ? '${seconds ~/ 3600}:$clock' : clock;
 }
 
-enum _Popup { quality, speed, fit, sleep, volume }
+enum _Popup { quality, speed, fit, sleep, volume, audio, subtitle }
 
 class PlayerSurface extends StatefulWidget {
   const PlayerSurface({
@@ -468,6 +468,8 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
               video: _session.videoSize,
               fit: _session.videoFit,
               style: _session.danmakuStyle,
+              surfaceViewActive: _session.player.platform is AndroidExoPlayer &&
+                  (_session.player.platform as AndroidExoPlayer).useSurfaceView,
             ),
             if (widget.touch)
               Listener(
@@ -942,6 +944,32 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
               () => unawaited(_openDanmakuSettings()),
             ),
         ],
+        if (_session.hasMultipleAudio) ...[
+          const SizedBox(width: 4),
+          _popupTarget(
+            _Popup.audio,
+            _icon(
+              Icons.audio_file_rounded,
+              tr('音轨 · {0}', [_audioTrackLabel()]),
+              ready ? () => _open(_Popup.audio) : null,
+              color: _session.selectedAudioIndex > 0 ? colors.primary : null,
+            ),
+          ),
+        ],
+        if (_session.hasSubtitleTracks) ...[
+          const SizedBox(width: 4),
+          _popupTarget(
+            _Popup.subtitle,
+            _icon(
+              Icons.translate_rounded,
+              tr('字幕 · {0}', [_subtitleTrackLabel()]),
+              ready ? () => _open(_Popup.subtitle) : null,
+              color: _session.selectedSubtitleIndex >= 0
+                  ? colors.primary
+                  : null,
+            ),
+          ),
+        ],
         const Spacer(),
         if (showQuality)
           _popupTarget(
@@ -1112,6 +1140,22 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
     );
   }
 
+  String _audioTrackLabel() {
+    final tracks = _session.audioTracks;
+    if (tracks.isEmpty) return tr('自动');
+    final selected = _session.selectedAudioIndex;
+    if (selected < 0 || selected >= tracks.length) return tr('自动');
+    return tracks[selected]['label'] as String? ?? tr('音轨 {0}', [selected + 1]);
+  }
+
+  String _subtitleTrackLabel() {
+    final tracks = _session.subtitleTracks;
+    if (tracks.isEmpty) return tr('关闭');
+    final selected = _session.selectedSubtitleIndex;
+    if (selected < 0) return tr('关闭');
+    return tracks[selected]['label'] as String? ?? tr('字幕 {0}', [selected + 1]);
+  }
+
   Widget _popupBody(BuildContext context, _Popup popup) {
     final body = switch (popup) {
       _Popup.volume => _volume(context),
@@ -1140,6 +1184,21 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
         ),
         label: (value) => value.label,
         onSelected: (value) => _change(() async => value.apply(_session)),
+      ),
+      _Popup.audio => _trackOptions<int>(
+        tracks: _session.audioTracks,
+        selected: _session.selectedAudioIndex,
+        firstOptionLabel: tr('自动'),
+        label: (track) => (track['label'] as String?) ??
+            tr('音轨 {0}', [(track['index'] as int? ?? 0) + 1]),
+        onSelected: (index) => _change(() => _session.setAudioTrack(index)),
+      ),
+      _Popup.subtitle => _trackOptions<int>(
+        tracks: _session.subtitleTracks,
+        selected: _session.selectedSubtitleIndex,
+        label: (track) => (track['label'] as String?) ??
+            tr('字幕 {0}', [(track['index'] as int? ?? 0) + 1]),
+        onSelected: (index) => _change(() => _session.setSubtitleTrack(index)),
       ),
     };
     return Material(
@@ -1179,6 +1238,67 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
                         ? FontWeight.w700
                         : FontWeight.w500,
                     color: value == selected ? colors.primary : Colors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _trackOptions<T>({
+    required List<Map<String, Object?>> tracks,
+    required int selected,
+    required String Function(Map<String, Object?>) label,
+    required void Function(T) onSelected,
+    String firstOptionLabel = '',
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return IntrinsicWidth(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            hoverColor: Colors.white.withValues(alpha: .14),
+            onTap: () => onSelected(-1 as T),
+            child: Container(
+              height: 36,
+              constraints: const BoxConstraints(minWidth: 72),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              child: Text(
+                firstOptionLabel.isEmpty ? tr('关闭') : firstOptionLabel,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: selected == -1 ? FontWeight.w700 : FontWeight.w500,
+                  color: selected == -1 ? colors.primary : Colors.white,
+                ),
+              ),
+            ),
+          ),
+          for (final track in tracks)
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              hoverColor: Colors.white.withValues(alpha: .14),
+              onTap: () => onSelected(track['index'] as T),
+              child: Container(
+                height: 36,
+                constraints: const BoxConstraints(minWidth: 72),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                child: Text(
+                  label(track),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: selected == (track['index'] as int)
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: selected == (track['index'] as int)
+                        ? colors.primary
+                        : Colors.white,
                   ),
                 ),
               ),

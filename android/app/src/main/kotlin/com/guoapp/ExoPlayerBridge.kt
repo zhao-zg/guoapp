@@ -16,6 +16,7 @@ import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
 import androidx.media3.common.C
+import androidx.media3.common.DolbyVisionOutputPolicy
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -87,6 +88,12 @@ class ExoPlayerBridge(
                 val surfaceView = call.argument<Boolean>("surfaceView") == true
                 val maxTextureHeight = (call.argument<Number>("maxTextureHeight")?.toInt() ?: 0)
                     .coerceAtLeast(0)
+                val dolbyVisionPolicy = when (call.argument<Number>("dolbyVisionPolicy")?.toInt() ?: 0) {
+                    1 -> DolbyVisionOutputPolicy.ASSUME_SUPPORTED
+                    2 -> DolbyVisionOutputPolicy.ASSUME_UNSUPPORTED
+                    else -> DolbyVisionOutputPolicy.AUTO
+                }
+                val audioPassthrough = call.argument<Boolean>("audioPassthrough") != false
                 val useSurfaceView =
                     surfaceView && !software && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 val tunnel = call.argument<Boolean>("tunnel") == true && useSurfaceView
@@ -102,6 +109,8 @@ class ExoPlayerBridge(
                     tunnel = tunnel,
                     useSurfaceView = useSurfaceView,
                     useImageReader = software && shouldUseImageReaderSurface(),
+                    dolbyVisionPolicy = dolbyVisionPolicy,
+                    audioPassthrough = audioPassthrough,
                     emit = ::emitEvent,
                 )
                 instances.put(id, instance)
@@ -184,6 +193,19 @@ class ExoPlayerBridge(
             "diagnostics" -> withInstance(call, result) { instance ->
                 result.success(instance.diagnostics())
             }
+            "getTracks" -> withInstance(call, result) { instance ->
+                result.success(instance.getTracksInfo())
+            }
+            "setAudioTrack" -> withInstance(call, result) { instance ->
+                val index = (call.argument<Number>("index")?.toInt() ?: -1)
+                instance.setAudioTrack(index)
+                result.success(null)
+            }
+            "setSubtitleTrack" -> withInstance(call, result) { instance ->
+                val index = (call.argument<Number>("index")?.toInt() ?: -1)
+                instance.setSubtitleTrack(index)
+                result.success(null)
+            }
             "dispose" -> {
                 val id = call.argument<Int>("id")
                 if (id != null) {
@@ -265,6 +287,8 @@ private class ExoPlayerInstance(
     private val tunnel: Boolean,
     val useSurfaceView: Boolean,
     useImageReader: Boolean,
+    private val dolbyVisionPolicy: androidx.media3.common.DolbyVisionOutputPolicy,
+    private val audioPassthrough: Boolean,
     private val emit: (Int, MutableMap<String, Any?>) -> Unit,
 ) : Player.Listener {
 
@@ -318,6 +342,10 @@ private class ExoPlayerInstance(
     private val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
         .setTransferListener(transferListener)
 
+    private val trackSelector = DefaultTrackSelector(context).apply {
+        if (tunnel) setParameters(buildUponParameters().setTunnelingEnabled(true))
+    }
+
     private val player: ExoPlayer
     private var activeSurface: Surface? = null
     private var needsSurface = true
@@ -368,8 +396,10 @@ private class ExoPlayerInstance(
     init {
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .forceEnableMediaCodecAsynchronousQueueing()
+            .setAudioPassthroughEnabled(audioPassthrough)
+            .setDolbyVisionOutputPolicy(dolbyVisionPolicy)
         if (!software && !lowMemory) {
             renderersFactory.experimentalSetEnableMediaCodecVideoRendererPrewarming(true)
         }
@@ -394,13 +424,7 @@ private class ExoPlayerInstance(
             .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
-        if (tunnel) {
-            builder.setTrackSelector(
-                DefaultTrackSelector(context).apply {
-                    setParameters(buildUponParameters().setTunnelingEnabled(true))
-                },
-            )
-        }
+            .setTrackSelector(trackSelector)
         player = builder.build()
 
         val initialSurface = surfaceHost?.surface
@@ -585,6 +609,7 @@ private class ExoPlayerInstance(
         val video = player.videoFormat
         val audio = player.audioFormat
         val decoder = player.videoDecoderCounters
+        val colorInfo = video?.colorInfo
         return mapOf(
             "backend" to "exoplayer",
             "software" to software,
@@ -596,6 +621,118 @@ private class ExoPlayerInstance(
             "height" to lastVideoHeight,
             "droppedFrames" to (decoder?.droppedBufferCount ?: 0),
             "renderedFrames" to (decoder?.renderedOutputBufferCount ?: 0),
+            "colorTransfer" to (colorInfo?.colorTransfer ?: 0),
+            "colorSpace" to (colorInfo?.colorSpace ?: 0),
+            "colorRange" to (colorInfo?.colorRange ?: 0),
+            "isHdr" to (colorInfo?.isHdr() ?: false),
+            "dolbyVisionType" to (video?.dolbyVisionType ?: 0),
+        )
+    }
+
+    fun getTracksInfo(): Map<String, Any?> {
+        val tracks = player.currentTracks
+        return buildTrackInfo(tracks)
+    }
+
+    fun setAudioTrack(index: Int) {
+        if (disposed) return
+        val tracks = player.currentTracks
+        val audioGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO }
+        if (audioGroup == null || audioGroup.length == 0) return
+        if (index < 0 || index >= audioGroup.length) return
+        val format = audioGroup.getTrackFormat(index)
+        val language = format.language ?: ""
+        trackSelector.setParameters(
+            trackSelector.buildUponParameters()
+                .setPreferredAudioLanguage(language),
+        )
+        emit(id, hashMapOf("type" to "audioTrack", "index" to index, "language" to language))
+    }
+
+    fun setSubtitleTrack(index: Int) {
+        if (disposed) return
+        val tracks = player.currentTracks
+        val textGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT }
+        if (textGroup == null || textGroup.length == 0) return
+        if (index < 0) {
+            trackSelector.setParameters(
+                trackSelector.buildUponParameters()
+                    .setPreferredTextLanguage("__none__"),
+            )
+            emit(id, hashMapOf("type" to "subtitleTrack", "index" to -1, "language" to ""))
+            return
+        }
+        if (index >= textGroup.length) return
+        val format = textGroup.getTrackFormat(index)
+        val language = format.language ?: ""
+        trackSelector.setParameters(
+            trackSelector.buildUponParameters()
+                .setPreferredTextLanguage(language),
+        )
+        emit(id, hashMapOf("type" to "subtitleTrack", "index" to index, "language" to language))
+    }
+
+    private fun emitTrackInfo(tracks: Tracks) {
+        val info = buildTrackInfo(tracks)
+        emit(id, hashMapOf("type" to "trackInfo", "info" to info))
+    }
+
+    private fun buildTrackInfo(tracks: Tracks): Map<String, Any?> {
+        val audioTracks = mutableListOf<Map<String, Any?>>()
+        val subtitleTracks = mutableListOf<Map<String, Object?>>()
+        var audioSelectedIndex = -1
+        var subtitleSelectedIndex = -1
+
+        for (group in tracks.groups) {
+            when (group.type) {
+                C.TRACK_TYPE_AUDIO -> {
+                    val groupSelected = group.isSelected
+                    for (i in 0 until group.length) {
+                        val format = group.getTrackFormat(i)
+                        val idx = audioTracks.size
+                        val language = format.language ?: ""
+                        val label = format.label ?: language.ifEmpty { "Audio $idx" }
+                        val selected = groupSelected && audioSelectedIndex < 0
+                        if (selected) audioSelectedIndex = idx
+                        audioTracks.add(
+                            mapOf(
+                                "index" to idx,
+                                "language" to language,
+                                "label" to label,
+                                "sampleMime" to (format.sampleMimeType ?: ""),
+                                "channels" to format.channelCount,
+                                "selected" to selected,
+                            ),
+                        )
+                    }
+                }
+                C.TRACK_TYPE_TEXT -> {
+                    val groupSelected = group.isSelected
+                    for (i in 0 until group.length) {
+                        val format = group.getTrackFormat(i)
+                        val idx = subtitleTracks.size
+                        val language = format.language ?: ""
+                        val label = format.label ?: language.ifEmpty { "Subtitle $idx" }
+                        val selected = groupSelected && subtitleSelectedIndex < 0
+                        if (selected) subtitleSelectedIndex = idx
+                        subtitleTracks.add(
+                            mapOf(
+                                "index" to idx,
+                                "language" to language,
+                                "label" to label,
+                                "sampleMime" to (format.sampleMimeType ?: ""),
+                                "selected" to selected,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        return mapOf(
+            "audioTracks" to audioTracks,
+            "subtitleTracks" to subtitleTracks,
+            "audioSelected" to audioSelectedIndex,
+            "subtitleSelected" to subtitleSelectedIndex,
         )
     }
 
@@ -890,6 +1027,7 @@ private class ExoPlayerInstance(
                 "hasAudio" to hasAudio,
             ),
         )
+        emitTrackInfo(tracks)
         emitVideoSize(player.videoSize)
         updateFirstFrameWatchdog()
     }

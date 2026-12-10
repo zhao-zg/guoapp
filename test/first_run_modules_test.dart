@@ -16,32 +16,36 @@ ModuleIndexEntry entry(
 );
 
 void main() {
-  test('first-run download list only offers non-restricted sources', () {
-    final candidates = firstRunModuleCandidates([
-      entry('hongguo', '红果'),
-      entry('restricted', '限制站', adult: true),
-      entry('bundled', '内置站', bundled: true),
-      entry('installed', '已装站'),
-      entry('', '缺少标识'),
-    ], {'installed'});
+  test('first-run list keeps built-in sources and downloadable ones', () {
+    final candidates = firstRunModuleCandidates(
+      [
+        entry('4kvm', '4K影视'),
+        entry('bundled', '内置站', bundled: true),
+        entry('restricted', '限制站', adult: true),
+        entry('installed', '已装站'),
+        entry('', '缺少标识'),
+      ],
+      {'installed', 'bundled'},
+    );
 
-    expect([for (final item in candidates) item.id], ['hongguo']);
+    expect([for (final item in candidates) item.id], ['bundled', '4kvm']);
+    expect(candidates.first.bundled, isTrue);
   });
 
-  test('hongguo is checked by default', () {
+  test('built-in sources are locked and checked by default', () {
+    final builtin = entry('hongguo', '红果短剧', bundled: true);
+
+    expect(isLockedFirstRunEntry(builtin), isTrue);
+    expect(isLockedFirstRunEntry(entry('4kvm', '4K影视')), isFalse);
+    // 红果已内置：默认勾选走内置逻辑，在线同名站源不额外默认勾选。
     expect(
       defaultFirstRunSelection([
+        builtin,
         entry('4kvm', '4K影视'),
-        entry('hongguo', '红果短剧'),
+        entry('onlineHongguo', '红果'),
       ]),
       {'hongguo'},
     );
     expect(defaultFirstRunSelection([entry('4kvm', '4K影视')]), isEmpty);
-  });
-
-  test('hongguo is recognized by name when the id differs', () {
-    expect(isHongguoModule(entry('hg', '红果')), isTrue);
-    expect(isHongguoModule(entry('hongguo', 'Other')), isTrue);
-    expect(isHongguoModule(entry('4kvm', '4K影视')), isFalse);
   });
 }

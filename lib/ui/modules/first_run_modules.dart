@@ -18,11 +18,10 @@ Future<void> offerFirstRunModules(
     return;
   }
   final repository = AppScope.of(context).repository;
+  final Set<String> installed;
   final List<ModuleIndexEntry> candidates;
   try {
-    final installed = {
-      for (final module in await repository.modules()) module.id,
-    };
+    installed = {for (final module in await repository.modules()) module.id};
     candidates = firstRunModuleCandidates(
       (await repository.moduleIndex()).entries,
       installed,
@@ -41,14 +40,13 @@ Future<void> offerFirstRunModules(
       repository: repository,
       store: store,
       entries: candidates,
+      installed: installed,
       initial: defaultFirstRunSelection(candidates),
     ),
   );
   if (message == null || message.isEmpty || !context.mounted) return;
   if (store.profileEpoch != epoch) return;
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
 class _FirstRunModulesDialog extends StatefulWidget {
@@ -56,11 +54,13 @@ class _FirstRunModulesDialog extends StatefulWidget {
     required this.repository,
     required this.store,
     required this.entries,
+    required this.installed,
     required this.initial,
   });
   final AppRepository repository;
   final LocalStore store;
   final List<ModuleIndexEntry> entries;
+  final Set<String> installed;
   final Set<String> initial;
 
   @override
@@ -75,26 +75,44 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
   var _current = '';
   String? _error;
 
-  bool get _allSelected => _selected.length == widget.entries.length;
+  /// 可以取消勾选的站源；内置站源固定勾选。
+  List<ModuleIndexEntry> get _selectable => [
+    for (final entry in widget.entries)
+      if (!isLockedFirstRunEntry(entry)) entry,
+  ];
 
-  void _toggle(String id) => setState(() {
-    if (!_selected.remove(id)) _selected.add(id);
+  /// 确认时要安装的站源：内置的已经装好，跳过。
+  List<ModuleIndexEntry> get _pending => [
+    for (final entry in widget.entries)
+      if (_selected.contains(entry.id) && !widget.installed.contains(entry.id))
+        entry,
+  ];
+
+  bool get _allSelected =>
+      _selectable.isNotEmpty &&
+      _selectable.every((entry) => _selected.contains(entry.id));
+
+  void _toggle(ModuleIndexEntry entry) => setState(() {
+    if (isLockedFirstRunEntry(entry)) return;
+    if (!_selected.remove(entry.id)) _selected.add(entry.id);
   });
 
   void _toggleAll() => setState(() {
     if (_allSelected) {
-      _selected.clear();
+      for (final entry in _selectable) {
+        _selected.remove(entry.id);
+      }
     } else {
-      _selected.addAll([for (final entry in widget.entries) entry.id]);
+      _selected.addAll([for (final entry in _selectable) entry.id]);
     }
   });
 
   Future<void> _install() async {
-    final chosen = [
-      for (final entry in widget.entries)
-        if (_selected.contains(entry.id)) entry,
-    ];
-    if (chosen.isEmpty) return;
+    final chosen = _pending;
+    if (chosen.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
     final epoch = widget.store.profileEpoch;
     setState(() {
       _installing = true;
@@ -138,7 +156,9 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          tr('首次打开可以从在线仓库下载站源，这里只列出非限制级站源，之后可在 我的 › 模块 里继续安装。'),
+          tr(
+            '首次打开可以从在线仓库下载站源，这里只列出非限制级站源；标为「已内置」的站源随安装包提供，不能取消。之后可在 我的 › 模块 里继续安装。',
+          ),
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.onSurfaceVariant,
             height: 1.5,
@@ -148,21 +168,22 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
           const SizedBox(height: 8),
           Text(error, style: TextStyle(color: colors.error)),
         ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FocusRing(
-            radius: 20,
-            child: TextButton.icon(
-              onPressed: _toggleAll,
-              icon: Icon(
-                _allSelected
-                    ? Icons.check_box_outline_blank_rounded
-                    : Icons.select_all_rounded,
+        if (_selectable.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FocusRing(
+              radius: 20,
+              child: TextButton.icon(
+                onPressed: _toggleAll,
+                icon: Icon(
+                  _allSelected
+                      ? Icons.check_box_outline_blank_rounded
+                      : Icons.select_all_rounded,
+                ),
+                label: Text(_allSelected ? tr('取消全选') : tr('全选')),
               ),
-              label: Text(_allSelected ? tr('取消全选') : tr('全选')),
             ),
           ),
-        ),
         Flexible(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 380),
@@ -182,18 +203,15 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
     );
   }
 
-  Widget _row(
-    ModuleIndexEntry entry,
-    ThemeData theme,
-    ColorScheme colors,
-  ) {
-    final checked = _selected.contains(entry.id);
+  Widget _row(ModuleIndexEntry entry, ThemeData theme, ColorScheme colors) {
+    final locked = isLockedFirstRunEntry(entry);
+    final checked = locked || _selected.contains(entry.id);
     return FocusRing(
       radius: 12,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         focusColor: Colors.transparent,
-        onTap: () => _toggle(entry.id),
+        onTap: locked ? null : () => _toggle(entry),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
           child: Row(
@@ -202,7 +220,8 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
               ExcludeFocus(
                 child: Checkbox(
                   value: checked,
-                  onChanged: (_) => _toggle(entry.id),
+                  // 内置站源固定勾选：保持勾选颜色，点击不能取消。
+                  onChanged: locked ? (_) {} : (_) => _toggle(entry),
                 ),
               ),
               const SizedBox(width: 4),
@@ -210,11 +229,37 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      entry.version.isEmpty
-                          ? entry.name
-                          : '${entry.name} · ${entry.version}',
-                      style: theme.textTheme.titleSmall,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            entry.version.isEmpty
+                                ? entry.name
+                                : '${entry.name} · ${entry.version}',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ),
+                        if (locked) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              tr('已内置'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     if (entry.description.isNotEmpty)
                       Text(
@@ -268,6 +313,7 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final pending = _pending;
     return PopScope(
       canPop: !_installing,
       child: AlertDialog(
@@ -281,22 +327,23 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
         actions: _installing
             ? null
             : [
-                FocusRing(
-                  radius: 20,
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(tr('跳过')),
+                if (pending.isNotEmpty)
+                  FocusRing(
+                    radius: 20,
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(tr('跳过')),
+                    ),
                   ),
-                ),
                 FocusRing(
                   radius: 20,
                   child: FilledButton(
                     autofocus: true,
-                    onPressed: _selected.isEmpty ? null : _install,
+                    onPressed: _install,
                     child: Text(
-                      _selected.isEmpty
-                          ? tr('下载并安装')
-                          : tr('下载并安装 {0} 个站源', [_selected.length]),
+                      pending.isEmpty
+                          ? tr('完成')
+                          : tr('下载并安装 {0} 个站源', [pending.length]),
                     ),
                   ),
                 ),

@@ -1,5 +1,4 @@
 import 'app_language.dart';
-import 'models.dart';
 
 class DynamicHostPolicy {
   const DynamicHostPolicy({
@@ -158,26 +157,33 @@ class ModuleStore {
   final String warning;
 }
 
-/// 首次打开时可以下载的站源：在线仓库里尚未安装、且不是限制级的模块。
+/// 随安装包提供的站源：列表里固定勾选，不能取消。
+bool isLockedFirstRunEntry(ModuleIndexEntry entry) => entry.bundled;
+
+/// 首次打开时列出的站源：内置站源总是显示（随安装包提供），
+/// 在线仓库里的站源只列尚未安装的非限制级模块。
 List<ModuleIndexEntry> firstRunModuleCandidates(
   List<ModuleIndexEntry> entries,
   Set<String> installed,
-) => [
-  for (final entry in entries)
-    if (!entry.bundled &&
-        !entry.adult &&
-        entry.id.isNotEmpty &&
-        !installed.contains(entry.id))
-      entry,
-];
+) {
+  final builtin = <ModuleIndexEntry>[];
+  final online = <ModuleIndexEntry>[];
+  for (final entry in entries) {
+    if (entry.id.isEmpty || entry.adult) continue;
+    if (entry.bundled) {
+      builtin.add(entry);
+    } else if (!installed.contains(entry.id)) {
+      online.add(entry);
+    }
+  }
+  return [...builtin, ...online];
+}
 
-bool isHongguoModule(ModuleIndexEntry entry) =>
-    entry.id == hongguoSourceId || entry.name.contains('红果');
-
-/// 首次打开默认勾选红果，其余站源由用户自行选择。
+/// 首次打开默认勾选内置站源（红果已内置，随安装包提供），
+/// 在线站源由用户自行选择。
 Set<String> defaultFirstRunSelection(List<ModuleIndexEntry> entries) => {
   for (final entry in entries)
-    if (isHongguoModule(entry)) entry.id,
+    if (isLockedFirstRunEntry(entry)) entry.id,
 };
 
 bool isNewerModuleVersion(String latest, String installed) {

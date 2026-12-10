@@ -501,8 +501,7 @@ const englishTexts = <String, String>{
   '已停止，发现 {0} 部有更新': 'Stopped. Found updates for {0} follows',
   '已停止检查更新': 'Stopped checking for updates',
   '当前追剧无需检查更新': 'No followed dramas need checking',
-  '发现 {0} 部有更新，{1} 部检查失败':
-      'Found updates for {0} follows ({1} failed)',
+  '发现 {0} 部有更新，{1} 部检查失败': 'Found updates for {0} follows ({1} failed)',
   '发现 {0} 部追剧有更新': 'Found updates for {0} follows',
   '暂无更新，{0} 部检查失败': 'No updates found ({0} failed)',
   '已检查 {0} 部追剧，暂无更新': 'Checked {0} follows; no updates',
@@ -610,8 +609,9 @@ const englishTexts = <String, String>{
   '内置模块都已安装。': 'All built-in modules are installed.',
   '仓库里的模块都已安装。': 'All repository modules are installed.',
   '选择要下载的站源': 'Choose sources to download',
-  '首次打开可以从在线仓库下载站源，这里只列出非限制级站源，之后可在 我的 › 模块 里继续安装。':
-      'You can download sources from the online repository on first launch. Only non-restricted sources are listed here; install more later under Mine › Modules.',
+  '首次打开可以从在线仓库下载站源，这里只列出非限制级站源；标为「已内置」的站源随安装包提供，不能取消。之后可在 我的 › 模块 里继续安装。':
+      'You can download sources from the online repository on first launch. Only non-restricted sources are listed here; sources marked "Built in" ship with the package and cannot be deselected. Install more later under Mine › Modules.',
+  '已内置': 'Built in',
   '跳过': 'Skip',
   '下载并安装': 'Download and install',
   '下载并安装 {0} 个站源': 'Download and install {0} sources',
@@ -1204,8 +1204,7 @@ const englishTexts = <String, String>{
   '打开发布页': 'Open release page',
   '正在下载 {0}': 'Downloading {0}',
   '已下载 {0} / {1}（{2}%）': 'Downloaded {0} / {1} ({2}%)',
-  '已开始安装，请在系统弹窗里确认':
-      'Installation started. Confirm it in the system dialog.',
+  '已开始安装，请在系统弹窗里确认': 'Installation started. Confirm it in the system dialog.',
   '请允许安装未知应用，返回后会自动继续安装':
       'Allow installing unknown apps, then come back to continue automatically.',
   '未获得安装权限，已改为打开发布页':

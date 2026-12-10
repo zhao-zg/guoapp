@@ -167,69 +167,94 @@ class DanmakuOverlay extends StatelessWidget {
     this.fit = VideoFit.auto,
     this.style = const DanmakuStyle(),
     this.topLimit,
+    this.surfaceViewActive = false,
   });
   final DanmakuController controller;
   final Size? video;
   final VideoFit fit;
   final DanmakuStyle style;
   final double? topLimit;
+  final bool surfaceViewActive;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (!constraints.hasBoundedWidth ||
-              !constraints.hasBoundedHeight ||
-              constraints.maxWidth <= 0 ||
-              constraints.maxHeight <= 0) {
-            return const SizedBox.shrink();
-          }
-          final dpr = MediaQuery.devicePixelRatioOf(context);
-          final box = constraints.biggest;
-          final shown = (video == null ? VideoFit.auto : fit).size(
-            box,
-            video ?? const Size(9, 16),
-            dpr,
-          );
-          final width = math.min(box.width, shown.width);
-          final videoHeight = math.min(box.height, shown.height);
-          final videoTop = (box.height - videoHeight) / 2;
-          final top = switch (topLimit) {
-            final limit? => math.min(limit, videoTop),
-            null => videoTop,
-          };
-          final height = videoTop + videoHeight - top;
-          final fontSize = (width < 600 ? 16.0 : 20.0) * style.scale;
-          final scaler = MediaQuery.textScalerOf(context);
-          final rowHeight = scaler.scale(fontSize) * 1.5;
-          final rows = ((height * style.coverage.fraction - 8) / rowHeight)
-              .floor()
-              .clamp(0, danmakuMaxRows);
-          return Align(
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: EdgeInsets.only(top: top),
-              child: SizedBox(
-                width: width,
-                height: height,
-                child: _DanmakuLayer(
-                  controller: controller,
+  Widget build(BuildContext context) {
+    if (surfaceViewActive) {
+      return IgnorePointer(
+        child: ExcludeSemantics(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (!constraints.hasBoundedWidth ||
+                  !constraints.hasBoundedHeight ||
+                  constraints.maxWidth <= 0 ||
+                  constraints.maxHeight <= 0) {
+                return const SizedBox.shrink();
+              }
+              return const SizedBox.expand(
+                child: AndroidView(
+                  viewType: 'duanju/danmaku_overlay',
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (!constraints.hasBoundedWidth ||
+                !constraints.hasBoundedHeight ||
+                constraints.maxWidth <= 0 ||
+                constraints.maxHeight <= 0) {
+              return const SizedBox.shrink();
+            }
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            final box = constraints.biggest;
+            final shown = (video == null ? VideoFit.auto : fit).size(
+              box,
+              video ?? const Size(9, 16),
+              dpr,
+            );
+            final width = math.min(box.width, shown.width);
+            final videoHeight = math.min(box.height, shown.height);
+            final videoTop = (box.height - videoHeight) / 2;
+            final top = switch (topLimit) {
+              final limit? => math.min(limit, videoTop),
+              null => videoTop,
+            };
+            final height = videoTop + videoHeight - top;
+            final fontSize = (width < 600 ? 16.0 : 20.0) * style.scale;
+            final scaler = MediaQuery.textScalerOf(context);
+            final rowHeight = scaler.scale(fontSize) * 1.5;
+            final rows = ((height * style.coverage.fraction - 8) / rowHeight)
+                .floor()
+                .clamp(0, danmakuMaxRows);
+            return Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: EdgeInsets.only(top: top),
+                child: SizedBox(
                   width: width,
-                  rows: rows,
-                  rowHeight: rowHeight,
-                  fontSize: fontSize,
-                  style: style,
-                  scaler: scaler,
-                  dpr: dpr.isFinite && dpr > 0 ? math.min(dpr, 2.5) : 1.0,
+                  height: height,
+                  child: _DanmakuLayer(
+                    controller: controller,
+                    width: width,
+                    rows: rows,
+                    rowHeight: rowHeight,
+                    fontSize: fontSize,
+                    style: style,
+                    scaler: scaler,
+                    dpr: dpr.isFinite && dpr > 0 ? math.min(dpr, 2.5) : 1.0,
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _DanmakuLayer extends StatefulWidget {

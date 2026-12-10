@@ -2,6 +2,21 @@
 
 每个版本一节，标题为 `pubspec.yaml` 中的完整版本号。发布工作流会把对应一节写入 GitHub Release 说明。
 
+## 开发快照
+
+- **弹幕 SurfaceView 路径重构**：SurfaceView 渲染路径下弹幕改用 Android 原生 PlatformView 覆盖层渲染（Canvas + Choreographer vsync 驱动），解决 SurfaceView 下 Flutter 弹幕层被 PlatformView 遮挡的问题。Texture 路径保持现有 Flutter RenderBox 不变，两条路径自动切换、用户无感知。电视模式默认 SurfaceView 现在弹幕也能正常显示。
+- 新增音轨切换：Android ExoPlayer 播放多音轨视频时可在播放控件中选择原声/配音等音轨，mpv 引擎同步支持（设置 › 播放新增「音轨」入口，仅多音轨时显示）。
+- 新增字幕轨切换：Android ExoPlayer 播放带字幕的视频时可选择字幕语言或关闭字幕，mpv 引擎同步支持（设置 › 播放新增「字幕」入口，仅检测到字幕轨时显示）。
+- 新增杜比视界输出策略：ExoPlayer 渲染器工厂启用 `DolbyVisionOutputPolicy`，设置 › 播放新增「杜比视界」三档选择（自动/强制支持/强制不支持），自动模式让系统判断电视是否支持杜比视界，强制支持可提升 DV Profile 5/8 兼容性，强制不支持会降级为 HDR10。
+- 新增音频直通：ExoPlayer 渲染器工厂启用 `AudioPassthroughEnabled`，杜比全景声、DTS 等编码格式直接输出到电视/功放不经 App 转码为 PCM，设置 › 播放新增「音频直通」开关（默认开启）。
+- 启用 FFmpeg 扩展渲染器：ExoPlayer 渲染器工厂从 `EXTENSION_RENDERER_MODE_OFF` 改为 `ON`，作为不支持的 HDR/视频格式的软解兜底。
+- 电视模式不再强制 1080P 纹理限制：`maxTextureHeight` 改为尊重用户设置（默认 0=自动跟随屏幕），4K 电视可全分辨率渲染；低端设备仍可手动设为 1080 降低 GPU 负载。电视端 4K 直通输出默认开启。
+- 诊断日志新增 HDR 元数据：`colorTransfer`/`colorSpace`/`isHdr`/`dolbyVisionType` 上报到播放调试日记，便于排查 HDR/杜比视界播放问题。
+
+## 2.0.7+122
+
+- 首次打开新增站源下载选择：安装后第一次启动会列出随安装包内置的站源（标为「已内置」，默认勾选且不能取消；红果已内置）和在线仓库里尚未安装的非限制级站源（默认不勾，由用户选择），支持一键全选后批量下载并自动启用；限制级站源不出现在这一步，选「跳过」也不算失败，之后仍可在 我的 › 模块 里安装。
+
 ## 2.0.7+121
 
 - 修复检查更新偶发 403：更新检查优先读 github.com 的发布页跳转与 `releases.atom` 订阅源，不再消耗 `api.github.com` 未认证的每小时 60 次配额，GitHub API 只在两者都失败时兜底；撞限流时改为提示「请求过于频繁」而不是直接报 HTTP 403。
@@ -516,3 +531,5 @@
 - 升级后原密码锁设置不迁移，敏感站源回到默认关闭；站源开关不包含在备份中。
 - 修复站源管理页黄果分组内显示错误信息时页面构建失败的问题。
 - 站源全部关闭时，发现页隐藏切换站源按钮，排序与筛选、多选下载、搜索按钮置灰。
+
+> AI生成

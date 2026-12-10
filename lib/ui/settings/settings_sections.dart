@@ -242,6 +242,48 @@ class SettingsSection extends StatelessWidget {
             onChanged: (level) =>
                 savePreferences(preferences.copyWith(bufferLevel: level)),
           ),
+          if (Platform.isAndroid && preferences.androidEngine == AndroidPlayerEngine.exoplayer)
+            ValueTile<int>(
+              title: tr('渲染分辨率上限'),
+              subtitle: tr(
+                '限制视频渲染的最大高度，0 为自动跟随屏幕。4K 电视保持自动即可；低端设备播放 4K 视频时可设为 1080 降低 GPU 负载。下次打开视频时生效',
+              ),
+              options: const {
+                0: '自动',
+                720: '720P',
+                1080: '1080P',
+                1440: '1440P',
+                2160: '2160P',
+              },
+              value: preferences.maxTextureHeight,
+              onChanged: (height) =>
+                  savePreferences(preferences.copyWith(maxTextureHeight: height)),
+            ),
+          if (Platform.isAndroid && preferences.androidEngine == AndroidPlayerEngine.exoplayer)
+            ValueTile<DolbyVisionPolicy>(
+              title: tr('杜比视界'),
+              subtitle: tr(
+                '自动让系统判断电视是否支持杜比视界；强制支持可提升兼容但可能画面异常；强制不支持会降级为 HDR10。下次打开视频时生效',
+              ),
+              options: {
+                DolbyVisionPolicy.auto: tr('自动'),
+                DolbyVisionPolicy.assumeSupported: tr('强制支持'),
+                DolbyVisionPolicy.assumeUnsupported: tr('强制不支持'),
+              },
+              value: preferences.dolbyVisionPolicy,
+              onChanged: (policy) =>
+                  savePreferences(preferences.copyWith(dolbyVisionPolicy: policy)),
+            ),
+          if (Platform.isAndroid && preferences.androidEngine == AndroidPlayerEngine.exoplayer)
+            SwitchTile(
+              title: tr('音频直通'),
+              subtitle: tr(
+                '杜比全景声、DTS 等编码格式直接输出到电视/功放，不经 App 转码为 PCM。电视支持全景声时建议开启。下次打开视频时生效',
+              ),
+              value: preferences.audioPassthrough,
+              onChanged: (enabled) =>
+                  savePreferences(preferences.copyWith(audioPassthrough: enabled)),
+            ),
         ],
       ),
       SettingsCard(

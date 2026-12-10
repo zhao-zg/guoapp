@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../../app_language.dart';
+import '../../android_exo_player.dart';
 import '../../desktop_player_bindings.dart';
 import '../../local_store.dart';
 import '../../models.dart';
@@ -614,6 +615,8 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
               topLimit: (session.videoSize?.aspectRatio ?? 0) > 1
                   ? math.max(_bars.top, MediaQuery.paddingOf(context).top) + 56
                   : null,
+              surfaceViewActive: session.player.platform is AndroidExoPlayer &&
+                  (session.player.platform as AndroidExoPlayer).useSurfaceView,
             ),
             SwipeControls(
               key: const ValueKey('gestures'),

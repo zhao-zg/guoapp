@@ -1,0 +1,24 @@
+{
+  "adult": true,
+  "aliases": [],
+  "api": 1,
+  "baseUrl": "https://18mh.net",
+  "capabilities": [
+    "search",
+    "recommendations",
+    "cover"
+  ],
+  "description": "禁漫天堂 18mh.net 视频。v1.0.2 封面：.bnc 密文按 jpg/png/webp/jpeg 顺序回退探测明文图。",
+  "hosts": [
+    "18mh.net",
+    "www.18mh.net",
+    "*.imkrq.com",
+    "xi.imkrq.com",
+    "xv.imkrq.com"
+  ],
+  "id": "mh18",
+  "name": "禁漫天堂",
+  "noHostRotation": true,
+  "runtime": "js",
+  "version": "1.0.2"
+}

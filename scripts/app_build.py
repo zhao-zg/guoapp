@@ -62,13 +62,16 @@ app = AppBuild()
 
 def prepare_bundled_modules(extra=()):
     BUNDLED_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    for child in BUNDLED_DIRECTORY.iterdir():
-        if child.name != '.gitkeep':
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-    for item in [*os.environ.get('BUNDLED_MODULES', '').split(','), *extra]:
+    sources = [item.strip() for item in [*os.environ.get('BUNDLED_MODULES', '').split(','), *extra] if item.strip()]
+    if sources:
+        # 外部指定了模块源时，清空后用外部源重建（允许覆盖已提交的模块）
+        for child in BUNDLED_DIRECTORY.iterdir():
+            if child.name != '.gitkeep':
+                if child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+    for item in sources:
         if not item.strip():
             continue
         source = Path(item.strip())

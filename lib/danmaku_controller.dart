@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'app_language.dart';
 import 'catalog_sort.dart';
@@ -27,6 +28,9 @@ class DanmakuController extends ChangeNotifier {
   bool _playing = false;
   bool _buffering = false;
   bool _seeking = false;
+  bool _surfaceViewMode = false;
+  static const _channel = MethodChannel('duanju/danmaku');
+  int _positionSendCounter = 0;
   int positionMs = 0;
   int durationMs = 0;
   double rate = 1;
@@ -120,6 +124,103 @@ class DanmakuController extends ChangeNotifier {
     _rebuildItems();
     _resetMotion();
     notifyListeners();
+  }
+
+  void setSurfaceViewMode(bool enabled) {
+    if (_closed || _surfaceViewMode == enabled) return;
+    _surfaceViewMode = enabled;
+    if (enabled) {
+      _sendToSurfaceView();
+    } else {
+      _channel.invokeMethod<void>('dispose');
+    }
+  }
+
+  void _sendToSurfaceView() {
+    if (!_surfaceViewMode || _closed) return;
+    try {
+      _channel.invokeMethod<void>('update', {
+        'items': items
+            .map((item) => {
+                  'id': item.id,
+                  'text': item.text,
+                  'timeMs': item.timeMs,
+                  'count': item.count,
+                })
+            .toList(),
+        'style': {
+          'scale': _styleScale,
+          'color': _styleColor,
+          'opacity': _styleOpacity,
+          'bold': _styleBold,
+          'stroke': _styleStroke,
+          'shadow': _styleShadow,
+          'coverage': _styleCoverage,
+          'speed': _styleSpeed,
+        },
+        'geometry': {
+          'videoWidth': _videoWidth,
+          'videoHeight': _videoHeight,
+          'fit': _videoFit,
+        },
+        'rate': rate,
+      });
+    } catch (_) {}
+  }
+
+  void _sendPosition() {
+    if (!_surfaceViewMode || _closed) return;
+    _positionSendCounter++;
+    if (_positionSendCounter % 4 != 0) return;
+    try {
+      _channel.invokeMethod<void>('position', {
+        'positionMs': positionMs,
+      });
+    } catch (_) {}
+  }
+
+  double _styleScale = 1;
+  int _styleColor = 0xFFFFFFFF;
+  double _styleOpacity = 1;
+  bool _styleBold = true;
+  double _styleStroke = 0;
+  double _styleShadow = 3;
+  double _styleCoverage = 0.5;
+  double _styleSpeed = 1;
+  int _videoWidth = 0;
+  int _videoHeight = 0;
+  String _videoFit = 'auto';
+
+  void setStyle({
+    required double scale,
+    required int color,
+    required double opacity,
+    required bool bold,
+    required double stroke,
+    required double shadow,
+    required double coverage,
+    required double speed,
+  }) {
+    _styleScale = scale;
+    _styleColor = color;
+    _styleOpacity = opacity;
+    _styleBold = bold;
+    _styleStroke = stroke;
+    _styleShadow = shadow;
+    _styleCoverage = coverage;
+    _styleSpeed = speed;
+    if (_surfaceViewMode) _sendToSurfaceView();
+  }
+
+  void setGeometry({
+    required int videoWidth,
+    required int videoHeight,
+    required String fit,
+  }) {
+    _videoWidth = videoWidth;
+    _videoHeight = videoHeight;
+    _videoFit = fit;
+    if (_surfaceViewMode) _sendToSurfaceView();
   }
 
   void update({
@@ -216,6 +317,7 @@ class DanmakuController extends ChangeNotifier {
       notifyListeners();
     }
     _ensureWindow();
+    _sendPosition();
   }
 
   void beginSeek() {
@@ -360,6 +462,7 @@ class DanmakuController extends ChangeNotifier {
     _blocked = blocked;
     items = List.unmodifiable(_mergeItems(kept));
     dataRevision++;
+    if (_surfaceViewMode) _sendToSurfaceView();
   }
 
   List<DanmakuItem> _mergeItems(List<DanmakuItem> source) {

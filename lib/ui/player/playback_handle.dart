@@ -60,6 +60,8 @@ Player _exoPlayer({
   required bool surfaceView,
   required int maxTextureHeight,
   required bool tunnel,
+  required int dolbyVisionPolicy,
+  required bool audioPassthrough,
 }) {
   final configuration = PlayerConfiguration(
     bufferSize: _playbackBufferSize(bufferLevel),
@@ -74,6 +76,8 @@ Player _exoPlayer({
       surfaceView: surfaceView,
       maxTextureHeight: maxTextureHeight,
       tunnel: tunnel,
+      dolbyVisionPolicy: dolbyVisionPolicy,
+      audioPassthrough: audioPassthrough,
     ),
   );
 }
@@ -104,8 +108,10 @@ class PlaybackHandle {
         lowMemory: false,
         bufferLevel: bufferLevel,
         surfaceView: television && (preferences.televisionSurfaceView || tunnel),
-        maxTextureHeight: television ? 1080 : 0,
+        maxTextureHeight: preferences.maxTextureHeight,
         tunnel: tunnel,
+        dolbyVisionPolicy: preferences.dolbyVisionPolicy.index,
+        audioPassthrough: preferences.audioPassthrough,
       );
       standby = null;
     } else {

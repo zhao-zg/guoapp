@@ -1,0 +1,19 @@
+{
+  "id": "lvguo-duanju",
+  "name": "绿果短剧",
+  "version": "1.0.1",
+  "description": "绿果短剧站源：推荐、最新、最热、新上架、魔创、魔改、午夜、漫剧，支持搜索、详情、分集与播放。优化版：详情单请求、列表分页加大。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "hosts": [
+    "lvguodj.com",
+    "www.lvguodj.com",
+    "cdn.lvguodj.com",
+    "*.lvguodj.com"
+  ],
+  "capabilities": [
+    "search"
+  ],
+  "allowEmptyCatalog": true
+}
