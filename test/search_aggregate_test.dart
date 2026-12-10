@@ -27,4 +27,38 @@ void main() {
     expect(aggregateTitleKey('   '), '');
     expect(aggregateTitleKey('(),.'), '');
   });
+
+  test('联想词按名次轮流合并，同名只留先到的', () {
+    expect(
+      mergeSuggestions([
+        ['a', 'b', 'c'],
+        ['x', 'y'],
+      ]),
+      ['a', 'x', 'b', 'y', 'c'],
+    );
+    expect(
+      mergeSuggestions([
+        ['庆余年 第二季'],
+        ['庆余年第二季', '庆余年'],
+      ]),
+      ['庆余年 第二季', '庆余年'],
+    );
+  });
+
+  test('联想词合并跳过空串并封顶', () {
+    expect(
+      mergeSuggestions([
+        ['', 'a'],
+        ['b', '  '],
+      ]),
+      ['b', 'a'],
+    );
+    expect(
+      mergeSuggestions([
+        for (var i = 0; i < 20; i++) ['词$i'],
+      ], limit: 5).length,
+      5,
+    );
+    expect(mergeSuggestions([const [], const []]), isEmpty);
+  });
 }

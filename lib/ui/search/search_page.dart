@@ -55,6 +55,8 @@ class _SearchPageState extends State<SearchPage> {
   final _shownSuggestions = <Object>{};
   bool _ready = false;
 
+  static const _suggestionTimeout = Duration(seconds: 6);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -126,19 +128,46 @@ class _SearchPageState extends State<SearchPage> {
     _debounce?.cancel();
     final query = text.trim();
     final generation = ++_suggestion;
-    final site = widget.source;
-    if (site == null || !site.searchSuggestions || query.isEmpty) {
+    if (query.isEmpty || _suggestSites().isEmpty) {
       setState(() => _suggestions = const []);
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 250), () async {
       try {
-        final items = await _repository.suggestions(site.id, query);
+        final items = await _suggestAll(query);
         if (mounted && generation == _suggestion) {
           setState(() => _suggestions = items);
         }
       } catch (_) {}
     });
+  }
+
+  /// 参与联想词的站源：单源页面只有它自己，「全部站源」页面是所有支持
+  /// 联想词的已启用站源。
+  List<SourceSite> _suggestSites() {
+    final site = widget.source;
+    if (site != null) return site.searchSuggestions ? [site] : const [];
+    return [
+      for (final item in widget.store.sources)
+        if (item.available && item.searchSuggestions) item,
+    ];
+  }
+
+  /// 多源联想词：并发问一遍，按名次轮流合并。单源时直接透传。
+  Future<List<String>> _suggestAll(String query) async {
+    final sites = _suggestSites();
+    if (sites.isEmpty) return const [];
+    if (sites.length == 1) {
+      return _repository.suggestions(sites.first.id, query);
+    }
+    final lists = await Future.wait([
+      for (final site in sites)
+        _repository
+            .suggestions(site.id, query)
+            .timeout(_suggestionTimeout, onTimeout: () => const <String>[])
+            .catchError((Object _) => const <String>[]),
+    ]);
+    return mergeSuggestions(lists);
   }
 
   void _open(Drama drama) => openPage<void>(
@@ -180,9 +209,7 @@ class _SearchPageState extends State<SearchPage> {
       onChanged: _changed,
       onSubmitted: _submit,
       letterKeyboard: widget.store.televisionKeyboard,
-      matches: site != null && site.searchSuggestions
-          ? (query) => _repository.suggestions(site.id, query)
-          : null,
+      matches: _suggestSites().isEmpty ? null : _suggestAll,
     );
     final scope = IconButton(
       icon: Icon(

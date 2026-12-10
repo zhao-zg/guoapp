@@ -32,6 +32,34 @@ String aggregateTitleKey(String title) {
   return buffer.toString();
 }
 
+/// 多路联想词合并：按名次轮流取（各源第一条先上），同名只留先到的那个。
+///
+/// 联想词量少、时效短，没有「谁更准」的绝对标准，轮流取至少保证每个站源的
+/// 首选词都能出现在前面，而不是被第一个返回的源整屏占满。
+List<String> mergeSuggestions(
+  List<List<String>> lists, {
+  int limit = 10,
+}) {
+  final seen = <String>{};
+  final merged = <String>[];
+  var longest = 0;
+  for (final list in lists) {
+    if (list.length > longest) longest = list.length;
+  }
+  for (var rank = 0; rank < longest; rank += 1) {
+    for (final list in lists) {
+      if (rank >= list.length) continue;
+      final text = list[rank].trim();
+      if (text.isEmpty) continue;
+      final key = aggregateTitleKey(text);
+      if (key.isEmpty || !seen.add(key)) continue;
+      merged.add(text);
+      if (merged.length >= limit) return merged;
+    }
+  }
+  return merged;
+}
+
 /// 单个站源在一次聚合搜索里的状态。
 class AggregateSourceResult {
   AggregateSourceResult(this.source);

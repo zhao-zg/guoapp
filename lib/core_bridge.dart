@@ -673,7 +673,9 @@ class NativeRepository extends AppRepository {
   @override
   Future<List<String>> suggestions(String source, String query) async {
     _authorize(source, browse: true);
-    final result = await _read('suggestions', {
+    // 每个站源一个 scope：聚合搜索会同时向多个源要联想词，共用一个 scope 时
+    // `_activeReads` 只会记住最后一次调用，取消就会漏掉其它还在跑的请求。
+    final result = await _read('suggestions-$source', {
       'action': 'suggestions',
       'source': source,
       'query': query,

@@ -1667,6 +1667,44 @@ class PlaybackSession extends ChangeNotifier {
     return retry();
   }
 
+  /// 手动换源：把这部剧换成另一个站源的同名条目，接着播当前这一集。
+  ///
+  /// 只替换 [detail]，播放器实例不动，所以不会重建视频面、闪一下黑屏。
+  /// 集数按「第几集」对齐，目标源没有这一集时退回按位置对齐。
+  Future<void> switchSource(
+    DramaDetail next, {
+    bool playWhenReady = true,
+  }) async {
+    if (!_usable || next.episodes.isEmpty) return;
+    if (next.drama.id == detail.drama.id &&
+        identical(next.episodes, detail.episodes)) {
+      return;
+    }
+    // 先按旧条目把进度记下来再换，否则 play() 里的 saveProgress 会把旧集数的
+    // 位置记到新条目头上。
+    await saveProgress(quiet: true);
+    _openedIndex = -1;
+    final current = _index >= 0 && _index < detail.episodes.length
+        ? detail.episodes[_index]
+        : null;
+    var target = current == null
+        ? -1
+        : next.episodes.indexWhere((item) => item.number == current.number);
+    if (target < 0) {
+      target = _index < next.episodes.length
+          ? _index
+          : next.episodes.length - 1;
+    }
+    detail = next;
+    _online = false;
+    _localFailure = false;
+    _loginRequired = false;
+    _recovery.reset();
+    _preloader.clear();
+    _notify();
+    await play(target, playWhenReady: playWhenReady);
+  }
+
   Future<bool> next() async {
     if (!hasNext) return false;
     await play(_index + 1);

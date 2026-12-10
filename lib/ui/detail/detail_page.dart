@@ -444,11 +444,34 @@ class _DetailPageState extends State<DetailPage> {
       final season = details.seasons
           .where((season) => season.drama.id == played)
           .firstOrNull;
-      if (season != null) await details.selectSeason(season);
+      if (season != null) {
+        await details.selectSeason(season);
+      } else {
+        // 播放页里手动换过站源：详情页跟着换成新源的同一部剧。
+        await _adopt(handle.session.detail.drama);
+      }
       if (!mounted) return true;
     }
     if (AppScope.of(context).television) _focusWatched(details);
     return true;
+  }
+
+  /// 播放时换过站源，把详情页也换成新源的同名条目。
+  Future<void> _adopt(Drama drama) async {
+    final previous = _details;
+    if (previous == null || previous.drama.id == drama.id) return;
+    _handle?.dispose();
+    _handle = null;
+    previous.removeListener(_detailsChanged);
+    previous.dispose();
+    final details = _details = DramaDetails(
+      AppScope.of(context).repository,
+      widget.store,
+      drama,
+    )..addListener(_detailsChanged);
+    _currentEpisode = GlobalKey();
+    setState(() {});
+    await details.load();
   }
 
   void _focusWatched(DramaDetails details) {

@@ -25,6 +25,7 @@ import 'playback_sheets.dart';
 import 'player_lock.dart';
 import 'player_status.dart';
 import 'player_video.dart';
+import 'source_switch_sheet.dart';
 import 'swipe_controls.dart';
 
 String formatClock(Duration value) {
@@ -1505,8 +1506,17 @@ class PlaybackFailure extends StatelessWidget {
                       focusNode: retryFocus,
                       onPressed: session.retry,
                       child: Text(
-                        session.localFailure ? tr('重试本地播放') : tr('重试'),
+                        session.localFailure
+                            ? tr('重试本地播放')
+                            : tr('刷新重试'),
                       ),
+                    ),
+                  if (!session.loginRequired)
+                    TextButton(
+                      onPressed: () => unawaited(
+                        showSourceSwitchSheet(context, session: session),
+                      ),
+                      child: Text(tr('换源')),
                     ),
                   if (!session.loginRequired && session.currentPosition > 0)
                     TextButton(
