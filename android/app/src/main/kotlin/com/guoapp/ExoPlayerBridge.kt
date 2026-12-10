@@ -624,8 +624,9 @@ private class ExoPlayerInstance(
             "colorTransfer" to (colorInfo?.colorTransfer ?: 0),
             "colorSpace" to (colorInfo?.colorSpace ?: 0),
             "colorRange" to (colorInfo?.colorRange ?: 0),
-            "isHdr" to (colorInfo?.isHdr() ?: false),
-            "dolbyVisionType" to (video?.dolbyVisionType ?: 0),
+            "isHdr" to (colorInfo?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_ST2084 ||
+                        colorInfo?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_HLG),
+            "dolbyVisionType" to 0,
         )
     }
 
@@ -716,7 +717,7 @@ private class ExoPlayerInstance(
                         val selected = groupSelected && subtitleSelectedIndex < 0
                         if (selected) subtitleSelectedIndex = idx
                         subtitleTracks.add(
-                            mapOf(
+                            mapOf<String, Any?>(
                                 "index" to idx,
                                 "language" to language,
                                 "label" to label,

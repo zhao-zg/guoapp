@@ -103,8 +103,8 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
     fun updatePosition(positionMs: Long) {
         if (disposed || items.isEmpty()) return
         val expected = anchorPositionMs + if (anchorMoving) {
-            (System.nanoTime() - anchorTimeMs) * anchorRate / 1_000_000
-        } else 0
+            (System.nanoTime() - anchorTimeMs) * anchorRate / 1_000_000f
+        } else 0f
         val drift = abs(positionMs - expected) > 600
         if (drift) {
             anchorTimeMs = System.nanoTime()
@@ -304,7 +304,7 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
     private fun currentPositionMs(): Long {
         if (anchorTimeMs == 0L) return anchorPositionMs
         val elapsed = if (anchorMoving) {
-            (System.nanoTime() - anchorTimeMs) * anchorRate / 1_000_000
+            ((System.nanoTime() - anchorTimeMs) * anchorRate / 1_000_000f).toLong()
         } else 0L
         return (anchorPositionMs + elapsed).coerceAtLeast(0L)
     }
