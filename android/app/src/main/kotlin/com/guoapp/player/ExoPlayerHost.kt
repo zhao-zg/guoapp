@@ -173,7 +173,8 @@ internal class ExoPlayerHost(
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMsForStreaming(minBufferMs, maxBufferMs, 500, 1_500)
             .setTargetBufferBytes(targetBufferBytes)
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(if (lowMemory) 5_000 else 10_000, true)
             .build()
 
         val builder = ExoPlayer.Builder(context, renderersFactory)

@@ -447,40 +447,37 @@ class _SearchPageState extends State<SearchPage> {
     return ListenableBuilder(
       key: ValueKey(('results', _submitted)),
       listenable: widget.store,
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, constraints) => AutoLoadMore(
-          feed: results,
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  inset,
-                  television ? 16 : 8,
-                  inset,
-                  0,
-                ),
-                sliver: DramaSliverGrid(
-                  width: constraints.maxWidth - inset * 2,
-                  items: results.items,
-                  watchedOf: (drama) => widget.store.watched(drama.id) != null,
-                  autofocus: television,
-                  showScore: true,
-                  showQuality: true,
-                  onOpen: _open,
-                  onMore: (drama) => quickFollow(context, widget.store, drama),
-                ),
+      builder: (context, _) => AutoLoadMore(
+        feed: results,
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                inset,
+                television ? 16 : 8,
+                inset,
+                0,
               ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  inset,
-                  8,
-                  inset,
-                  television ? 27 : 16,
-                ),
-                sliver: SliverToBoxAdapter(child: FeedFooter(feed: results)),
+              sliver: DramaSliverGrid(
+                items: results.items,
+                watchedOf: (drama) => widget.store.watched(drama.id) != null,
+                autofocus: television,
+                showScore: true,
+                showQuality: true,
+                onOpen: _open,
+                onMore: (drama) => quickFollow(context, widget.store, drama),
               ),
-            ],
-          ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                inset,
+                8,
+                inset,
+                television ? 27 : 16,
+              ),
+              sliver: SliverToBoxAdapter(child: FeedFooter(feed: results)),
+            ),
+          ],
         ),
       ),
     );
@@ -578,38 +575,35 @@ class _SearchPageState extends State<SearchPage> {
       );
     }
     final inset = _inset(context);
-    return LayoutBuilder(
-      builder: (context, constraints) => CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, television ? 16 : 8, inset, 0),
-            sliver: DramaSliverGrid(
-              width: constraints.maxWidth - inset * 2,
-              items: items,
-              watchedOf: (drama) => widget.store.watched(drama.id) != null,
-              subtitleOf: _originLabel,
-              // 电视端没有指针，副标题点不了，换源走详情页的按钮。
-              subtitleTapOf: television
-                  ? null
-                  : (drama) => search.alternativesOf(drama).length > 1
-                        ? () => unawaited(_pickSource(drama))
-                        : null,
-              autofocus: television,
-              showScore: true,
-              showQuality: true,
-              onOpen: (drama) =>
-                  _open(drama, alternatives: search.alternativesOf(drama)),
-              onMore: (drama) => quickFollow(context, widget.store, drama),
-            ),
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(inset, television ? 16 : 8, inset, 0),
+          sliver: DramaSliverGrid(
+            items: items,
+            watchedOf: (drama) => widget.store.watched(drama.id) != null,
+            subtitleOf: _originLabel,
+            // 电视端没有指针，副标题点不了，换源走详情页的按钮。
+            subtitleTapOf: television
+                ? null
+                : (drama) => search.alternativesOf(drama).length > 1
+                      ? () => unawaited(_pickSource(drama))
+                      : null,
+            autofocus: television,
+            showScore: true,
+            showQuality: true,
+            onOpen: (drama) =>
+                _open(drama, alternatives: search.alternativesOf(drama)),
+            onMore: (drama) => quickFollow(context, widget.store, drama),
           ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, 8, inset, television ? 27 : 16),
-            sliver: SliverToBoxAdapter(
-              child: _aggregateFooter(context, search),
-            ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(inset, 8, inset, television ? 27 : 16),
+          sliver: SliverToBoxAdapter(
+            child: _aggregateFooter(context, search),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

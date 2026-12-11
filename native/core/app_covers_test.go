@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestNativeDecodeCoverSingleByteXOR(t *testing.T) {
@@ -80,5 +83,97 @@ func TestNativeDecodeCoverFixedKeysTakePrecedenceOverSingleByteXOR(t *testing.T)
 	cipher.NewCBCEncrypter(block, []byte("97b60394abc2fbe1")).CryptBlocks(encrypted, jpeg)
 	if got := nativeDecodeCover(encrypted); !bytes.Equal(got, jpeg) {
 		t.Fatalf("expected AES-CBC cover to decode cleanly")
+	}
+}
+
+func TestNativeDecodeCoverECB(t *testing.T) {
+	// 真实站点的 AES-128-ECB 密文头部（无 IV、无填充），解密后应当是 JPEG 头。
+	sample := []byte{
+		0x59, 0x3a, 0xb2, 0xa1, 0x96, 0xed, 0x0a, 0x21, 0x9a, 0x12, 0x79, 0x6b, 0x4a, 0xbf, 0x0b, 0x62,
+		0xc6, 0xb9, 0x66, 0x93, 0x02, 0xf1, 0xd0, 0x72, 0x4a, 0x79, 0x28, 0x30, 0xf3, 0x09, 0xec, 0x06,
+	}
+	snapshot := append([]byte(nil), sample...)
+	decoded := nativeDecodeCover(sample)
+	if !nativeIsCoverImage(decoded) || !bytes.HasPrefix(decoded, []byte{0xff, 0xd8, 0xff}) {
+		t.Fatalf("ECB sample did not decode to JPEG: head=%x", decoded[:min(4, len(decoded))])
+	}
+	if !bytes.Equal(sample, snapshot) {
+		t.Fatalf("nativeDecodeCover mutated ECB input slice")
+	}
+
+	// 大于 256 字节探针窗口的完整密文，覆盖探针命中后的剩余块续解路径。
+	png := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, bytes.Repeat([]byte{0x31, 0x57, 0x9b, 0xdf}, 98)...)
+	block, err := aes.NewCipher([]byte("525202f9149e061d"))
+	if err != nil {
+		t.Fatalf("new ecb cipher: %v", err)
+	}
+	encrypted := make([]byte, len(png))
+	for offset := 0; offset < len(png); offset += aes.BlockSize {
+		block.Encrypt(encrypted[offset:offset+aes.BlockSize], png[offset:offset+aes.BlockSize])
+	}
+	if got := nativeDecodeCover(encrypted); !bytes.Equal(got, png) {
+		t.Fatalf("large ECB payload mismatch: got len %d, want len %d", len(got), len(png))
+	}
+
+	unaligned := append(append([]byte(nil), sample...), 0x00)
+	if got := nativeDecodeCover(unaligned); !bytes.Equal(got, unaligned) {
+		t.Fatalf("expected non-block-aligned payload to fall back unchanged")
+	}
+}
+
+func TestCachedPathsPromotesLegacyHEICAndKeepsMigratedEntry(t *testing.T) {
+	cacheDir := t.TempDir()
+	downloader := &Downloader{}
+	cache := newNativeCoverCache(cacheDir, downloader)
+	if err := os.MkdirAll(cache.directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	drama := LibraryDrama{
+		ID:     "hongguo:1",
+		Source: "hongguo",
+		Cover:  "https://example.com/a.heic",
+	}
+	key, _, _, ok := cache.coverKey(drama)
+	if !ok {
+		t.Fatal("coverKey failed")
+	}
+	heicBytes := append([]byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'h', 'e', 'i', 'c'}, make([]byte, 20)...)
+	imgPath := filepath.Join(cache.directory, key+".img")
+	if err := os.WriteFile(imgPath, heicBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	cache.scanned = true
+	cache.entries[key] = nativeCoverEntry{
+		size:      int64(len(heicBytes)),
+		updatedAt: now,
+		usedAt:    now,
+		heic:      false,
+		heicKnown: false,
+	}
+	cache.size = int64(len(heicBytes))
+
+	if paths := cache.cachedPaths([]LibraryDrama{drama}); len(paths) != 0 {
+		t.Fatalf("HEIC cover should not be returned as direct img path: %v", paths)
+	}
+	if _, err := os.Stat(filepath.Join(cache.directory, key+".heic")); err != nil {
+		t.Fatalf("expected legacy HEIC .img to be renamed to .heic: %v", err)
+	}
+	if entry, exists := cache.entries[key]; !exists || !entry.heic || !entry.heicKnown {
+		t.Fatalf("unexpected entry after promotion: exists=%v entry=%+v", exists, entry)
+	}
+
+	cache.entries[key] = nativeCoverEntry{
+		size:      int64(len(heicBytes)),
+		updatedAt: now,
+		usedAt:    now,
+		heic:      false,
+		heicKnown: false,
+	}
+	if paths := cache.cachedPaths([]LibraryDrama{drama}); len(paths) != 0 {
+		t.Fatalf("migrated HEIC cover should not be returned as img path: %v", paths)
+	}
+	if entry, exists := cache.entries[key]; !exists || !entry.heic || !entry.heicKnown {
+		t.Fatalf("concurrently migrated HEIC entry should not be dropped: exists=%v entry=%+v", exists, entry)
 	}
 }
