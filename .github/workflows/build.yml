@@ -345,7 +345,9 @@ jobs:
   macos:
     needs: prepare
     if: needs.prepare.outputs.should_build == 'true'
-    runs-on: macos-latest
+    # macos-latest 的 arm64 托管机位长期排队，GitHub 会在约 15 分钟后直接取消任务；
+    # 复用 iOS 已验证可用、同样带 Xcode 的 xcode-27 机位，排队失败时再自动重试一次。
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       PACKAGE_VERSION_SUFFIX: ${{ needs.prepare.outputs.suffix }}
@@ -379,6 +381,48 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos
+          path: dist/macos/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos-retry:
+    needs: [prepare, macos]
+    if: always() && needs.prepare.outputs.should_build == 'true' && needs.macos.result != 'success'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    env:
+      PACKAGE_VERSION_SUFFIX: ${{ needs.prepare.outputs.suffix }}
+      BUILD_CHANNEL: ${{ needs.prepare.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - *checkout-hongguo
+      - *prepare-bundled
+      - *setup-python
+      - *setup-go
+      - *setup-flutter
+      - name: Check Xcode and CocoaPods
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-path
+          if ! command -v pod >/dev/null 2>&1; then
+            brew install cocoapods
+          fi
+          pod --version
+          python -m pip install dmgbuild Pillow
+          go version
+          flutter --version
+          flutter precache --macos
+      - name: Build macOS packages
+        run: python scripts/build_macos.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-retry
           path: dist/macos/*
           if-no-files-found: error
           retention-days: 14
@@ -425,7 +469,7 @@ jobs:
           retention-days: 14
 
   release:
-    needs: [checks, prepare, android, windows, ios, macos, linux]
+    needs: [checks, prepare, android, windows, ios, macos, macos-retry, linux]
     # 平台任务偶发被取消（例如 macOS runner 长时间分配不到）时不连坐发布，能出的包先发出去。
     if: always() && needs.prepare.outputs.should_build == 'true' && needs.android.result == 'success'
     runs-on: ubuntu-latest
