@@ -132,7 +132,7 @@ class PlaybackHandle {
       standby = null;
     } else {
       main = _mpv(decoder, bufferLevel, passthrough: passthrough);
-      standby = preopen && !Platform.isIOS
+      standby = preopen && preferences.preload && !Platform.isIOS
           ? _mpv(decoder, bufferLevel, passthrough: passthrough)
           : null;
     }

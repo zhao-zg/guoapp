@@ -190,7 +190,6 @@ class AppearanceSettings extends StatelessWidget {
               onChanged: (value) =>
                   saveSetting(context, () => store.setExploreBanner(value)),
             ),
-            const Divider(indent: 16, endIndent: 16),
             SwitchTile(
               title: tr('在主页显示历史'),
               subtitle: tr('关闭后仍可在「我的」里打开观看记录'),
@@ -198,56 +197,6 @@ class AppearanceSettings extends StatelessWidget {
               onChanged: (value) =>
                   saveSetting(context, () => store.setHistoryTab(value)),
             ),
-            if (!AppScope.of(context).television) ...[
-              const Divider(indent: 16, endIndent: 16),
-              SwitchTile(
-                title: tr('在主页显示模糊封面按钮'),
-                subtitle: tr('发现页站源按钮左边显示眼睛按钮，点一下模糊封面，再点恢复'),
-                value: store.blurCoversButton,
-                onChanged: (value) => saveSetting(
-                  context,
-                  () => store.setBlurCoversButton(value),
-                ),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-              SwitchTile(
-                title: tr('模糊所有界面的封面'),
-                subtitle: store.blurCoversButton
-                    ? tr('关闭后只模糊发现页的封面')
-                    : tr('需先打开在主页显示模糊封面按钮'),
-                value: store.blurCoversButton && store.blurAllCovers,
-                onChanged: store.blurCoversButton
-                    ? (value) => saveSetting(
-                        context,
-                        () => store.setBlurAllCovers(value),
-                      )
-                    : null,
-              ),
-              const Divider(indent: 16, endIndent: 16),
-              SettingsTile(
-                title: tr('开屏自动模糊封面'),
-                subtitle: store.blurCoversButton
-                    ? coverBlurLaunchModes[store.blurCoversLaunch]!
-                    : tr('需先打开在主页显示模糊封面按钮'),
-                enabled: store.blurCoversButton,
-                onTap: store.blurCoversButton
-                    ? () async {
-                        final selection = await showOptionDialog(
-                          context,
-                          title: tr('开屏自动模糊封面'),
-                          options: coverBlurLaunchModes,
-                          selected: store.blurCoversLaunch,
-                        );
-                        if (selection != null && context.mounted) {
-                          await saveSetting(
-                            context,
-                            () => store.setBlurCoversLaunch(selection),
-                          );
-                        }
-                      }
-                    : null,
-              ),
-            ],
             if (AppScope.of(context).television)
               SwitchTile(
                 title: tr('搜索字母键盘'),
