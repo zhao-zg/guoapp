@@ -1,0 +1,71 @@
+name: Sync upstream
+
+# 每天自动把上游 Xanerix/guoapp 合进 main：有新提交就用 --no-ff 合，
+# 合并冲突立即停止、不推送；合并后刷新 docs/upstream-status.md 并做一次
+# Go 核编译冒烟。版本号与 CHANGELOG 仍由人工在提交前决定。
+on:
+  schedule:
+    - cron: '23 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Xanerix/guoapp.git 2>/dev/null || true
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "上游没有新提交，跳过。"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git log --oneline HEAD..upstream/main | tee /tmp/upstream-commits.txt
+          if ! git merge --no-ff --no-edit upstream/main -m "sync: 合入上游 Xanerix/guoapp"; then
+            echo "::error::与上游合并冲突，已中止且未推送。请本地解决冲突后重新运行本工作流。"
+            git merge --abort || true
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Go core
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          cd native
+          go build ./core/
+          go vet ./core/
+
+      - name: Refresh upstream status
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          python3 scripts/upstream_status.py
+          git add docs/upstream-status.md
+          git commit -m "docs: 刷新上游同步状态" || true
+          git push origin main
+          git log --oneline -1
