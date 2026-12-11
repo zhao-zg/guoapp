@@ -7,6 +7,6 @@
   "api": 1,
   "adult": false,
   "hosts": [],
-  "capabilities": ["search"],
+  "capabilities": ["search", "suggestions"],
   "allowEmptyCatalog": true
 }

@@ -48,6 +48,9 @@ Thumbs.db
 desktop.ini
 .claude/settings.local.json
 
+/.temp/
+/.workbuddy/
+
 /guoapp-sources/
 
 /native/core/bundled/*

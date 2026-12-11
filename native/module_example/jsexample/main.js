@@ -57,6 +57,18 @@ module.exports = {
     return dramaPage(page, (index) => "search-" + index);
   },
 
+  suggestions(query) {
+    const keyword = query.trim();
+    if (keyword === "") {
+      return [];
+    }
+    return [
+      "JS 示例短剧 " + keyword + " 一",
+      "JS 示例短剧 " + keyword + " 二",
+      "JS 示例短剧 " + keyword + " 三",
+    ];
+  },
+
   detail(sourceId) {
     if (sourceId.trim() === "") {
       throw new Error("JS 示例模块剧集 ID 为空");

@@ -68,6 +68,8 @@ type LibraryDrama struct {
 	Tags           []string `json:"tags,omitempty"`
 	ReleaseStatus  string   `json:"releaseStatus,omitempty"`
 	Badge          string   `json:"badge,omitempty"`
+	Remark         string   `json:"remark,omitempty"`
+	Quality        string   `json:"quality,omitempty"`
 }
 
 type nativeInput struct {
@@ -233,7 +235,8 @@ func NativeNormalize(drama Drama) LibraryDrama {
 		Description: FirstNonEmpty(drama.Desc, drama.Intro), Cover: cover, Episodes: episodes,
 		Category: nativeDramaCategory(drama), VIP: drama.VIP,
 		Heat: drama.Heat, Views: drama.Views, OnlineDate: ProviderReleaseDate(drama.OnlineDate), Score: NativeDramaScore(drama.Score),
-		Tags: append([]string(nil), drama.Tags...), ReleaseStatus: drama.ReleaseStatus, Badge: drama.Badge}
+		Tags: append([]string(nil), drama.Tags...), ReleaseStatus: drama.ReleaseStatus, Badge: drama.Badge,
+		Remark: drama.Remark, Quality: drama.Quality}
 }
 
 func NativeDramaScore(score string) string {

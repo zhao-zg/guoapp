@@ -554,12 +554,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       televisionLeading: tabs,
       televisionSearch: _TelevisionSearch(
         focusNode: _searchEntry,
-        onTap: () => openSearch(context, store, source),
+        onTap: () => openSearch(context, store),
       ),
       onSwitchSource: (anchor) => pickSource(anchor, store),
-      onOpenSearch: () => openSearch(context, store, source),
-      onSearchSubmitted: (query) =>
-          openSearch(context, store, source, query: query),
+      onOpenSearch: () => openSearch(context, store),
+      onSearchSubmitted: (query) => openSearch(context, store, query: query),
     );
   }
 

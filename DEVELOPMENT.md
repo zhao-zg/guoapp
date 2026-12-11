@@ -90,13 +90,14 @@ Flutter 界面 + Go 原生核心。站源请求、解析、签名、缓存、下
 - 清单：`id`（小写字母、数字、`_`、`-`，最长 32 个字符，须与文件夹同名）、`name`、`version`、`description`、`runtime`（只支持 `js`）、`api`（支持 `1` 或 `2`）、`adult`（必填，是否限制级内容，`true` 或 `false`）、`hosts`（允许请求的静态域名，`*.example.com` 匹配子域名）、`dynamicHosts`（可选，需 `api: 2`，支持 `discovered` 导航页背书模式与 `script` 脚本注册模式：`mode`、`sources`（`discovered` 必填，支持域名、`*.suffix` 或精确 `https://` URL 前缀，且须已被 `hosts` 覆盖）、`max`（默认 `4`，上限 `8`）、`httpsOnly`（默认 `true`）、`includeSubdomains`（默认 `false`））、`capabilities`（可选能力，见下表）、`rankings`（榜单列表，每项 `id`、`name`、`description`）。`mediaAuthPaths`（声明 `mediaAuth` 时必填，见下表）。其余可选字段对应站源描述：`allowEmptyCatalog`、`group`、`groupName`、`entryName`、`skipVipPrompt`、`aliases`、`hostSuffixes`、`baseUrl`、`noHostRotation`、`keepDetailEpisodes`、`continuousFeed`、`browserFingerprint`。
 - 入口：`main.js` 是 CommonJS，用 `module.exports` 导出 `categories(force)`、`catalogPage(page, category)`、`detail(sourceId)`、`resolveMedia(task)`，以及可选的 `validCategory(category)`。`categories` 只取到部分分类时返回 `{ items, incomplete: true }`，应用稍后会重取；`catalogPage` 和 `search` 返回 `{ items, hasMore, warning }`，有剧集又有 `warning` 时作为提示显示。函数必须同步返回，不能是异步函数。需要用户登录时抛出带 `loginRequired = true` 属性的 `Error`。
 - 分集：`detail` 返回的分集可带 `mediaType: "audio"` 标明是音频，播放时显示封面并隐藏画面比例；未声明时，文件只有音轨也按音频处理。多数分集的 `title` 不是「第 N 集」这类序号时，选集改为单列显示标题。
+- 条目字段：`catalogPage`、`search`、`detail` 返回的剧集条目可直接带 `title`、`cover`、`episodes`、`category`、`tags`、`badge`、`remark`、`quality` 等字段。`quality` 是精确画质（如 `4K`、`1080P`），不填时客户端从剧名、备注和标签里识别；`badge` 会显示在封面左下角。
 - 能力：声明后才会调用对应的函数。
 
   | 能力 | 导出函数 |
   | --- | --- |
   | `search` | `search(page, query)` |
   | `account` | `account(command, payload)`：`command` 为空返回 `{ loggedIn, name, hint?, registerUrl?, captcha?, fields? }`（省略 `fields` 时默认 `identifier` + `password`；`fields` 每项含 `key`、`label`、`type`（`text`/`password`/`url`/`multiline`）、`required`、`hint`、`maxLength`；`captcha` 为 `slider` 时走滑块验证并调用 `command: "captcha"`）；`command: "login"` 接收表单字段（滑块模式附带 `captchaId` 与 `track`）并返回 `{ loggedIn, name }`；`command: "logout"` 退出登录并返回 `{ loggedIn: false, name: "" }` |
-  | `suggestions` | `suggestions(query)`，返回字符串数组 |
+  | `suggestions` | `suggestions(query)`，返回剧名或关键词字符串数组，最多 10 条；客户端在输入后 250ms 调用。未声明该能力的站源，客户端只用最近搜索与本机已缓存剧名兜底 |
   | `recommendations` | `validRecommendation(genre, cursor)`（参数无效时抛错）、`recommendations(genre, cursor, seen)`，返回 `{ items, cursor, hasMore }` |
   | `danmaku` | `danmakuIds(task)`，返回 `{ series, video }` 或 `null`；`danmaku(series, video, startMs, durationMs)` |
   | `devices` | `devices(register)`，返回是否就绪 |

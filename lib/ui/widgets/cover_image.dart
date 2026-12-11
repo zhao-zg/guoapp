@@ -46,6 +46,7 @@ class DramaCover extends StatelessWidget {
     this.showScore = false,
     this.exploreBlur = false,
     this.decodeWidth = CoverImage.defaultDecodeWidth,
+    this.quality = '',
   });
   final Drama drama;
   final double radius;
@@ -54,6 +55,7 @@ class DramaCover extends StatelessWidget {
   final bool showScore;
   final int? rank;
   final int decodeWidth;
+  final String quality;
   static const imagesDisabled = bool.fromEnvironment('DISABLE_REMOTE_IMAGES');
 
   @override
@@ -129,6 +131,27 @@ class DramaCover extends StatelessWidget {
                   color: Color(0xFFFFC542),
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          if (quality.isNotEmpty)
+            Positioned(
+              right: 8,
+              top: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  quality,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
+                  ),
                 ),
               ),
             ),

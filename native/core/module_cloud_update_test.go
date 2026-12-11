@@ -26,7 +26,7 @@ func TestManagedModuleCloudUpdateFailoverVerifyAndPreserveState(t *testing.T) {
 	}
 	statefulManifest := strings.Replace(
 		string(baseManifest),
-		`"capabilities": ["search"]`,
+		`"capabilities": ["search", "suggestions"]`,
 		`"capabilities": ["search", "catalogState"]`,
 		1,
 	)

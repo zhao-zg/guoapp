@@ -729,6 +729,7 @@ const englishTexts = <String, String>{
   '全屏': 'Fullscreen',
   '退出全屏': 'Exit fullscreen',
   '清晰度': 'Quality',
+  '画质{0}': 'Quality {0}',
   '画面比例 · {0}': 'Aspect ratio · {0}',
   '关闭弹幕': 'Turn off danmaku',
   '打开弹幕': 'Turn on danmaku',

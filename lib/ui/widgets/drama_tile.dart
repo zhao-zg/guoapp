@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
+import '../../drama_quality.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../theme/motion.dart';
@@ -151,12 +152,14 @@ class DramaTile extends StatelessWidget {
     this.showScore = false,
     this.exploreBlur = false,
     this.watched = false,
+    this.showQuality = false,
   });
   final Drama drama;
   final VoidCallback onTap;
   final bool showScore;
   final bool exploreBlur;
   final bool watched;
+  final bool showQuality;
   final String? subtitle;
   final int? rank;
   final VoidCallback? onMore;
@@ -185,64 +188,69 @@ class DramaTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => _PosterButton(
-    cover: DramaCover(
-      drama: drama,
-      radius: _coverRadius,
-      rank: rank,
-      showScore: showScore,
-      exploreBlur: exploreBlur,
-    ),
-    label: [
-      if (rank != null) tr('第{0}名', [rank]),
-      drama.title,
-      if (watched) tr('已看过'),
-      tr('{0}集', [drama.episodes]),
-      if (drama.vip) 'VIP',
-      if (showScore && drama.score.isNotEmpty) tr('评分{0}', [drama.score]),
-    ].join(tr('，')),
-    onTap: onTap,
-    onMore: onMore,
-    focusNode: focusNode,
-    autofocus: autofocus,
-    caption: [
-      const SizedBox(height: 9),
-      if (subtitle case final subtitle?) ...[
-        _line(context, drama.title, titleStyle(context, watched: watched), 2),
-        const SizedBox(height: 4),
-        _line(context, subtitle, subtitleStyle(context), 1),
-      ] else
-        TranslatedText(
-          drama.title,
-          builder: (translation) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _line(
-                context,
-                drama.title,
-                titleStyle(context, watched: watched),
-                1,
-              ),
-              const SizedBox(height: 4),
-              _line(context, translation, subtitleStyle(context), 2),
-            ],
+  Widget build(BuildContext context) {
+    final quality = showQuality ? qualityLabelOf(drama) : '';
+    return _PosterButton(
+      cover: DramaCover(
+        drama: drama,
+        radius: _coverRadius,
+        rank: rank,
+        showScore: showScore,
+        exploreBlur: exploreBlur,
+        quality: quality,
+      ),
+      label: [
+        if (rank != null) tr('第{0}名', [rank]),
+        drama.title,
+        if (watched) tr('已看过'),
+        tr('{0}集', [drama.episodes]),
+        if (drama.vip) 'VIP',
+        if (showScore && drama.score.isNotEmpty) tr('评分{0}', [drama.score]),
+        if (quality.isNotEmpty) tr('画质{0}', [quality]),
+      ].join(tr('，')),
+      onTap: onTap,
+      onMore: onMore,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      caption: [
+        const SizedBox(height: 9),
+        if (subtitle case final subtitle?) ...[
+          _line(context, drama.title, titleStyle(context, watched: watched), 2),
+          const SizedBox(height: 4),
+          _line(context, subtitle, subtitleStyle(context), 1),
+        ] else
+          TranslatedText(
+            drama.title,
+            builder: (translation) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _line(
+                  context,
+                  drama.title,
+                  titleStyle(context, watched: watched),
+                  1,
+                ),
+                const SizedBox(height: 4),
+                _line(context, translation, subtitleStyle(context), 2),
+              ],
+            ),
+            placeholder: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _line(
+                  context,
+                  drama.title,
+                  titleStyle(context, watched: watched),
+                  2,
+                ),
+                const SizedBox(height: 4),
+                _line(context, drama.category, subtitleStyle(context), 1),
+              ],
+            ),
           ),
-          placeholder: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _line(
-                context,
-                drama.title,
-                titleStyle(context, watched: watched),
-                2,
-              ),
-              const SizedBox(height: 4),
-              _line(context, drama.category, subtitleStyle(context), 1),
-            ],
-          ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class ProgressPoster extends StatelessWidget {

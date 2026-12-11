@@ -152,10 +152,10 @@ class ExplorePageState extends State<ExplorePage> {
     if (value != null) explore.select(value);
   }
 
-  void _searchSubmitted(SourceSite source, String query) {
+  void _searchSubmitted(String query) {
     if (query.trim().isEmpty) return;
     _search.clear();
-    openSearch(context, widget.store, source, query: query);
+    openSearch(context, widget.store, query: query);
   }
 
   void _resetScroll(ExploreFeed explore, {required bool deferred}) {
@@ -249,10 +249,8 @@ class ExplorePageState extends State<ExplorePage> {
                           .catchError((Object _) {}),
                       onSwitchSource: (anchor) =>
                           pickSource(anchor, widget.store),
-                      onOpenSearch: () =>
-                          openSearch(context, widget.store, source),
-                      onSearchSubmitted: (query) =>
-                          _searchSubmitted(source, query),
+                      onOpenSearch: () => openSearch(context, widget.store),
+                      onSearchSubmitted: _searchSubmitted,
                       leading: [
                         if (widget.store.blurCoversButton)
                           if (CoverBlurScope.of(context) case final blur?)

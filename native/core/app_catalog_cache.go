@@ -258,6 +258,12 @@ func MergeNativeDrama(previous, fresh LibraryDrama) LibraryDrama {
 	if fresh.Badge == "" {
 		fresh.Badge = previous.Badge
 	}
+	if fresh.Remark == "" {
+		fresh.Remark = previous.Remark
+	}
+	if fresh.Quality == "" {
+		fresh.Quality = previous.Quality
+	}
 	return fresh
 }
 

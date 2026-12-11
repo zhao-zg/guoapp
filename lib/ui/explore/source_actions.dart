@@ -37,10 +37,11 @@ Future<void> pickSource(BuildContext anchor, LocalStore store) async {
   }
 }
 
+/// 默认搜索全部站源；需要只看某个站源时由搜索页内的范围开关切换。
 Future<void> openSearch(
   BuildContext context,
-  LocalStore store,
-  SourceSite source, {
+  LocalStore store, {
+  SourceSite? source,
   String query = '',
 }) => openPage<void>(
   context,

@@ -46,6 +46,7 @@ type Drama struct {
 	SortNameSnake     string             `json:"sort_name"`
 	Remark            string             `json:"remark,omitempty"`
 	Badge             string             `json:"badge,omitempty"`
+	Quality           string             `json:"quality,omitempty"`
 	Score             string             `json:"score,omitempty"`
 	Views             string             `json:"views,omitempty"`
 	Heat              string             `json:"heat,omitempty"`

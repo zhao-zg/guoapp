@@ -9,6 +9,7 @@ import '../../drama_feed.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../../search_aggregate.dart';
+import '../../search_local.dart';
 import '../../source_catalog.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
@@ -50,6 +51,10 @@ class _SearchPageState extends State<SearchPage> {
   AggregateSearch? _aggregate;
   String _submitted = '';
   List<String> _suggestions = const [];
+  List<String> _remote = const [];
+  final _local = LocalLibrary();
+  bool _localLoadStarted = false;
+  bool _aggregateRemembering = false;
   Timer? _debounce;
   int _suggestion = 0;
   final _shownSuggestions = <Object>{};
@@ -65,6 +70,13 @@ class _SearchPageState extends State<SearchPage> {
     _repository = AppScope.of(context).repository;
     final site = widget.source;
     _catalog = site == null ? null : SourceCatalog(_repository, site);
+    _local.addAll(widget.store.recentSearches);
+    for (final drama in widget.store.favorites) {
+      if (_inScope(drama)) _local.add(drama.title);
+    }
+    for (final entry in widget.store.history) {
+      if (_inScope(entry.drama)) _local.add(entry.drama.title);
+    }
     if (widget.query.trim().isNotEmpty) _submit(widget.query);
   }
 
@@ -92,6 +104,8 @@ class _SearchPageState extends State<SearchPage> {
     _focus.unfocus();
     _debounce?.cancel();
     _suggestion++;
+    _remote = const [];
+    _local.add(query);
     unawaited(
       widget.store
           .rememberSearch(query, source: widget.source?.id ?? '')
@@ -102,9 +116,14 @@ class _SearchPageState extends State<SearchPage> {
     if (widget.aggregate) {
       _runAggregate(query);
     } else {
-      final results = _results = DramaFeed(
+      final results = DramaFeed(
         load: (page, _) => _catalog!.search(query, page: page),
-      )..addListener(() => setState(() {}));
+      );
+      _results = results;
+      results.addListener(() {
+        _rememberDramas(results.items);
+        setState(() {});
+      });
       unawaited(results.reload());
     }
     setState(() {
@@ -121,25 +140,107 @@ class _SearchPageState extends State<SearchPage> {
           if (site.available) site,
       ],
     );
+    if (!_aggregateRemembering) {
+      _aggregateRemembering = true;
+      search.addListener(() => _rememberDramas(search.items));
+    }
     unawaited(search.search(query));
+  }
+
+  void _rememberDramas(Iterable<Drama> dramas) {
+    for (final drama in dramas) {
+      if (_inScope(drama)) _local.add(drama.title);
+    }
   }
 
   void _changed(String text) {
     _debounce?.cancel();
     final query = text.trim();
     final generation = ++_suggestion;
-    if (query.isEmpty || _suggestSites().isEmpty) {
+    _remote = const [];
+    if (query.isEmpty) {
       setState(() => _suggestions = const []);
       return;
     }
+    setState(() => _suggestions = _compose(query));
+    _ensureLocalCatalog();
+    if (_suggestSites().isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 250), () async {
       try {
         final items = await _suggestAll(query);
         if (mounted && generation == _suggestion) {
-          setState(() => _suggestions = items);
+          _remote = items;
+          setState(() => _suggestions = _compose(query));
         }
       } catch (_) {}
     });
+  }
+
+  List<String> _compose(String query) =>
+      composeSuggestions(query, remote: _remote, local: _local.match(query));
+
+  /// 电视字母键盘的候选：本机联想加上站点联想，规则与输入框下拉一致。
+  Future<List<String>> _matches(String query) async {
+    _ensureLocalCatalog();
+    final local = _local.match(query);
+    if (_suggestSites().isEmpty) {
+      return composeSuggestions(query, local: local);
+    }
+    return composeSuggestions(
+      query,
+      remote: await _suggestAll(query),
+      local: local,
+    );
+  }
+
+  bool _inScope(Drama drama) =>
+      widget.source == null || drama.source == widget.source!.id;
+
+  void _ensureLocalCatalog() {
+    if (_localLoadStarted) return;
+    _localLoadStarted = true;
+    unawaited(_loadLocalCatalog());
+  }
+
+  /// 没有联想能力的站源用本机缓存的目录兜底；缓存为空时只是一次空读取。
+  Future<void> _loadLocalCatalog() async {
+    final sites = widget.aggregate
+        ? [
+            for (final site in widget.store.sources)
+              if (site.available && !site.searchSuggestions) site,
+          ]
+        : [
+            if (widget.source!.available && !widget.source!.searchSuggestions)
+              widget.source!,
+          ];
+    var added = false;
+    for (final site in sites) {
+      try {
+        final page = await _repository.cached(site.id);
+        if (!mounted) return;
+        for (final drama in page.items) {
+          if (_inScope(drama)) {
+            _local.add(drama.title);
+            added = true;
+          }
+        }
+      } catch (_) {}
+    }
+    try {
+      final jobs = await _repository.downloads();
+      if (!mounted) return;
+      for (final job in jobs) {
+        if (_inScope(job.drama)) {
+          _local.add(job.drama.title);
+          added = true;
+        }
+      }
+    } catch (_) {}
+    if (!added) return;
+    final query = _controller.text.trim();
+    if (mounted && query.isNotEmpty && query != _submitted) {
+      setState(() => _suggestions = _compose(query));
+    }
   }
 
   /// 参与联想词的站源：单源页面只有它自己，「全部站源」页面是所有支持
@@ -209,7 +310,7 @@ class _SearchPageState extends State<SearchPage> {
       onChanged: _changed,
       onSubmitted: _submit,
       letterKeyboard: widget.store.televisionKeyboard,
-      matches: _suggestSites().isEmpty ? null : _suggestAll,
+      matches: _matches,
     );
     final scope = IconButton(
       icon: Icon(
@@ -295,10 +396,7 @@ class _SearchPageState extends State<SearchPage> {
     }
     if (results.items.isEmpty) {
       if (results.loading) {
-        return StatusView.loading(
-          key: ValueKey('loading'),
-          title: tr('正在搜索'),
-        );
+        return StatusView.loading(key: ValueKey('loading'), title: tr('正在搜索'));
       }
       if (results.error.isNotEmpty) {
         return StatusView(
@@ -341,6 +439,8 @@ class _SearchPageState extends State<SearchPage> {
                   items: results.items,
                   watchedOf: (drama) => widget.store.watched(drama.id) != null,
                   autofocus: television,
+                  showScore: true,
+                  showQuality: true,
                   onOpen: _open,
                   onMore: (drama) => quickFollow(context, widget.store, drama),
                 ),
@@ -465,17 +565,14 @@ class _SearchPageState extends State<SearchPage> {
               watchedOf: (drama) => widget.store.watched(drama.id) != null,
               subtitleOf: _originLabel,
               autofocus: television,
+              showScore: true,
+              showQuality: true,
               onOpen: _open,
               onMore: (drama) => quickFollow(context, widget.store, drama),
             ),
           ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              inset,
-              8,
-              inset,
-              television ? 27 : 16,
-            ),
+            padding: EdgeInsets.fromLTRB(inset, 8, inset, television ? 27 : 16),
             sliver: SliverToBoxAdapter(
               child: _aggregateFooter(context, search),
             ),
@@ -514,10 +611,7 @@ class _SearchPageState extends State<SearchPage> {
       );
     }
     if (search.failedCount > 0) {
-      return Text(
-        tr('{0} 个站源未返回结果', [search.failedCount]),
-        style: style,
-      );
+      return Text(tr('{0} 个站源未返回结果', [search.failedCount]), style: style);
     }
     return Text(tr('已搜索 {0} 个站源', [search.doneCount]), style: style);
   }

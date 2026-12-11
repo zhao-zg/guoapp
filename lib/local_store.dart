@@ -85,6 +85,8 @@ bool _sameDrama(Drama a, Drama b) =>
         a.score == b.score &&
         a.releaseStatus == b.releaseStatus &&
         a.badge == b.badge &&
+        a.remark == b.remark &&
+        a.quality == b.quality &&
         listEquals(a.tags, b.tags);
 
 bool _sameSeriesSeasonNotice(SeriesSeasonNotice a, SeriesSeasonNotice b) =>

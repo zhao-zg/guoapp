@@ -36,7 +36,7 @@ class SourceBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final form = AppScope.formFactorOf(context);
-    final hint = tr('在 {0} 中搜索', [source]);
+    final hint = tr('搜索全部站源');
     final switcher = Builder(
       builder: (anchor) => BarButton(
         icon: Icons.public_rounded,

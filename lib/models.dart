@@ -167,6 +167,8 @@ class Drama {
     this.tags = const [],
     this.releaseStatus = '',
     this.badge = '',
+    this.remark = '',
+    this.quality = '',
   }) : vipStatus = vip;
   final String id;
   final String source;
@@ -185,6 +187,8 @@ class Drama {
   final List<String> tags;
   final String releaseStatus;
   final String badge;
+  final String remark;
+  final String quality;
   String get releaseLabel => switch (releaseStatus) {
     'finished' || 'completed' => tr('已完结'),
     'ongoing' => tr('连载中'),
@@ -214,6 +218,8 @@ class Drama {
     tags: (json['tags'] as List? ?? const []).whereType<String>().toList(),
     releaseStatus: json['releaseStatus'] as String? ?? '',
     badge: json['badge'] as String? ?? '',
+    remark: json['remark'] as String? ?? '',
+    quality: json['quality'] as String? ?? '',
   );
   Map<String, dynamic> toJson() => {
     'metadataSchema': 1,
@@ -233,6 +239,8 @@ class Drama {
     'tags': tags,
     'releaseStatus': releaseStatus,
     'badge': badge,
+    'remark': remark,
+    'quality': quality,
   };
 
   Drama merge(Drama fresh) {
@@ -276,6 +284,8 @@ class Drama {
           ? releaseStatus
           : fresh.releaseStatus,
       badge: fresh.badge.isEmpty ? badge : fresh.badge,
+      remark: fresh.remark.isEmpty ? remark : fresh.remark,
+      quality: fresh.quality.isEmpty ? quality : fresh.quality,
     );
   }
 }
