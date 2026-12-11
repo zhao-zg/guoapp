@@ -832,7 +832,7 @@ const englishTexts = <String, String>{
   '发现页显示横幅卡片': 'Show banner on Discover',
   '关闭后不显示发现页顶部的继续观看与今日推荐横幅':
       'When off, the Continue watching and Today\'s pick banner is hidden on Discover',
-  '在主页底栏显示历史': 'Show History in the bottom bar',
+  '在主页显示历史': 'Show history on home',
   '关闭后仍可在「我的」里打开观看记录': 'When off, watch history is still available in "Mine"',
   '在主页显示模糊封面按钮': 'Show blur covers button on home',
   '发现页站源按钮左边显示眼睛按钮，点一下模糊封面，再点恢复':

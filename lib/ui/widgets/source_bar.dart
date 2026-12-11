@@ -17,6 +17,7 @@ class SourceBar extends StatelessWidget {
     this.recentSearches = const [],
     this.onForgetSearch,
     this.televisionLeading,
+    this.televisionSearch,
     this.leading = const [],
     this.actions = const [],
   });
@@ -29,6 +30,7 @@ class SourceBar extends StatelessWidget {
   final List<String> recentSearches;
   final ValueChanged<String>? onForgetSearch;
   final Widget? televisionLeading;
+  final Widget? televisionSearch;
   final List<Widget> actions;
 
   @override
@@ -76,13 +78,14 @@ class SourceBar extends StatelessWidget {
           spacing: 10,
           children: [
             ?televisionLeading,
+            ?televisionSearch,
             const Spacer(),
             Text(
               source,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             switcher,
-            search,
+            if (televisionSearch == null) search,
             ...actions,
           ],
         ),

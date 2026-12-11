@@ -191,14 +191,14 @@ class AppearanceSettings extends StatelessWidget {
                   saveSetting(context, () => store.setExploreBanner(value)),
             ),
             const Divider(indent: 16, endIndent: 16),
+            SwitchTile(
+              title: tr('在主页显示历史'),
+              subtitle: tr('关闭后仍可在「我的」里打开观看记录'),
+              value: store.historyTab,
+              onChanged: (value) =>
+                  saveSetting(context, () => store.setHistoryTab(value)),
+            ),
             if (!AppScope.of(context).television) ...[
-              SwitchTile(
-                title: tr('在主页底栏显示历史'),
-                subtitle: tr('关闭后仍可在「我的」里打开观看记录'),
-                value: store.historyTab,
-                onChanged: (value) =>
-                    saveSetting(context, () => store.setHistoryTab(value)),
-              ),
               const Divider(indent: 16, endIndent: 16),
               SwitchTile(
                 title: tr('在主页显示模糊封面按钮'),

@@ -112,6 +112,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final _tabScrolls = [for (final _ in AppTab.values) ScrollController()];
   final _followEntry = FocusNode();
   final _mineEntry = FocusNode();
+  final _searchEntry = FocusNode();
   final _header = FocusNode();
   final _televisionTabs = GlobalKey();
   final _explore = GlobalKey<ExplorePageState>();
@@ -215,6 +216,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     _followEntry.dispose();
     _mineEntry.dispose();
+    _searchEntry.dispose();
     _header.dispose();
     _barsShown.dispose();
     _exitWindow?.cancel();
@@ -230,8 +232,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     for (final tab in AppTab.values)
       if (switch (tab) {
         AppTab.explore => widget.store.canBrowse,
-        AppTab.history =>
-          widget.store.historyTab && !AppScope.of(context).television,
+        AppTab.history => widget.store.historyTab,
         AppTab.follow || AppTab.mine => true,
       })
         tab,
@@ -551,6 +552,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return SourceBar(
       source: source.name,
       televisionLeading: tabs,
+      televisionSearch: _TelevisionSearch(
+        focusNode: _searchEntry,
+        onTap: () => openSearch(context, store, source),
+      ),
       onSwitchSource: (anchor) => pickSource(anchor, store),
       onOpenSearch: () => openSearch(context, store, source),
       onSearchSubmitted: (query) =>
@@ -871,6 +876,50 @@ class _DownloadBadge extends StatelessWidget {
     },
     child: child,
   );
+}
+
+class _TelevisionSearch extends StatelessWidget {
+  const _TelevisionSearch({required this.focusNode, required this.onTap});
+
+  final FocusNode focusNode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return FocusRing(
+      radius: 999,
+      child: InkWell(
+        focusNode: focusNode,
+        borderRadius: BorderRadius.circular(999),
+        focusColor: Colors.transparent,
+        onTap: onTap,
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              const Icon(Icons.search_rounded, size: 18),
+              Text(
+                tr('搜索'),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TelevisionTab extends StatelessWidget {
