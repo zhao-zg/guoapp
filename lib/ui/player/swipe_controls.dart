@@ -58,7 +58,7 @@ class _SwipeControlsState extends State<SwipeControls> {
   int get _seekTarget => (_seekFrom! + _seekOffset).round().clamp(0, _duration);
 
   void _seekStart(DragStartDetails _) {
-    if (!_session.ready || _duration <= 0) return;
+    if (!_session.ready || _session.live || _duration <= 0) return;
     setState(() {
       _seekFrom = _session.player.state.position.inMilliseconds;
       _seekOffset = 0;

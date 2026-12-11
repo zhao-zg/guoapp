@@ -210,6 +210,7 @@ class _ProgressStripe extends StatelessWidget {
           listenBuffer: false,
           minInterval: const Duration(seconds: 1),
           builder: (context) {
+            if (session.live) return const SizedBox.shrink();
             final state = session.player.state;
             final duration = state.duration.inMilliseconds;
             final value = duration > 0

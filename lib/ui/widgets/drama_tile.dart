@@ -253,7 +253,7 @@ class DramaTile extends StatelessWidget {
         if (rank != null) tr('第{0}名', [rank]),
         drama.title,
         if (watched) tr('已看过'),
-        tr('{0}集', [drama.episodes]),
+        if (drama.episodes > 0) tr('{0}集', [drama.episodes]),
         if (drama.vip) 'VIP',
         if (showScore && drama.score.isNotEmpty) tr('评分{0}', [drama.score]),
         if (quality.isNotEmpty) tr('画质{0}', [quality]),

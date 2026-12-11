@@ -590,9 +590,11 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
                       spacing: 16,
                       children: [
                         Text(
-                          tr('第 {0} 集', [
-                            session.detail.episodes[index].number,
-                          ]),
+                          session.live
+                              ? tr('直播')
+                              : tr('第 {0} 集', [
+                                  session.detail.episodes[index].number,
+                                ]),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 22,
@@ -995,6 +997,12 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
 
   Widget _progressBar(BuildContext context) {
     final session = _session;
+    if (session.live) {
+      return const Align(
+        alignment: Alignment.centerLeft,
+        child: LiveBadge(),
+      );
+    }
     final state = session.player.state;
     final duration = state.duration;
     final seekable = session.ready && duration > Duration.zero;
@@ -1092,7 +1100,9 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
               ),
               Expanded(
                 child: Text(
-                  tr('· {0}共 {1} 集', [status, count]),
+                  _session.live
+                      ? tr('· {0}直播频道', [status])
+                      : tr('· {0}共 {1} 集', [status, count]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

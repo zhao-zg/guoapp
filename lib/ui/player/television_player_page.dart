@@ -853,6 +853,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   Widget _progressRow({required bool focused, required bool focusable}) {
     final colors = Theme.of(context).colorScheme;
     final state = _session.player.state;
+    if (_session.live) {
+      return const Row(mainAxisSize: MainAxisSize.min, children: [LiveBadge()]);
+    }
     final duration = state.duration;
     final total = duration.inMilliseconds;
     final position = _seekTarget ?? state.position;

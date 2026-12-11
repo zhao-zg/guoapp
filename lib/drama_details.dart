@@ -41,6 +41,7 @@ class DramaDetails extends ChangeNotifier {
   bool get allowed =>
       store.profileEpoch == _epoch && store.allowsSource(_drama.source);
   WatchEntry? get watch => allowed ? store.watched(_drama.id) : null;
+  bool get live => _episodes.isNotEmpty && _episodes.first.live;
   int get resumeIndex => resumeEpisodeIndex(_episodes, watch);
   int? get currentIndex {
     final number = watch?.episode;

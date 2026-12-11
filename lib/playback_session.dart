@@ -457,6 +457,8 @@ class PlaybackSession extends ChangeNotifier {
   };
   bool get aspectKnown => _videoSize != null;
   bool get audio => episode.audio || _audioDetected;
+  bool get live => episode.live;
+  bool get canSwitchRoute => _plan?.hasAlternative ?? false;
   VideoFit get videoFit => _videoFit;
   double get speed => _speed;
   DateTime? get sleepAt => _sleepAt;
@@ -1741,6 +1743,13 @@ class PlaybackSession extends ChangeNotifier {
 
   Future<void> retryFromStart() => play(_index);
 
+  /// 手动切下一条线路：直播没有「进度」概念，重开时从 0 开始。
+  Future<void> switchRoute() => play(
+    _index,
+    position: live ? 0 : currentPosition,
+    recovery: PlaybackRecoveryAction.alternative,
+  );
+
   Future<void> switchOnline() {
     _online = true;
     return retry();
@@ -1938,7 +1947,8 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   Future<bool> seekTo(Duration target) async {
-    if (!_usable || !ready) return false;
+    // 直播的时间轴是滚动的，seek 回过去只会拿到过期分片。
+    if (!_usable || !ready || live) return false;
     _cancelResumeWatchdog();
     final ticket = ++_seekSequence;
     final generation = _generation;
@@ -1997,7 +2007,7 @@ class PlaybackSession extends ChangeNotifier {
 
   Duration? seekBy(int seconds) {
     final duration = player.state.duration;
-    if (!ready || duration <= Duration.zero) return null;
+    if (!ready || live || duration <= Duration.zero) return null;
     final base = _effectivePosition(player.state.position);
     final target = Duration(
       milliseconds: (base.inMilliseconds + seconds * 1000).clamp(
@@ -2332,6 +2342,8 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> saveProgress({bool quiet = false}) async {
     if (!_engaged ||
         _openedIndex < 0 ||
+        // 直播没有可续播的位置，写进历史只会让「继续观看」跳到一个毫无意义的时刻。
+        live ||
         incognito ||
         store.profileEpoch != _epoch) {
       return;

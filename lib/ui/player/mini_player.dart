@@ -265,6 +265,7 @@ class _MiniWindowViewState extends State<MiniWindowView> {
 
   Widget _progress(BuildContext context) {
     final session = _session;
+    if (session.live) return const SizedBox.shrink();
     final state = session.player.state;
     final duration = state.duration.inMilliseconds;
     final max = duration > 0 ? duration.toDouble() : 1.0;

@@ -1019,6 +1019,9 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
         active: active,
         listenBuffer: false,
         builder: (context) {
+          if (_session.live) {
+            return const LiveBadge(fontSize: 12);
+          }
           final state = _session.player.state;
           final position = _seekValue != null
               ? Duration(milliseconds: _seekValue!.round())
@@ -1108,6 +1111,12 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
 
   Widget _progressBar(BuildContext context, {required double thumb}) {
     final session = _session;
+    if (session.live) {
+      return const Align(
+        alignment: Alignment.centerLeft,
+        child: LiveBadge(fontSize: 12),
+      );
+    }
     final state = session.player.state;
     final duration = state.duration;
     final seekable = session.ready && duration > Duration.zero;
@@ -1294,9 +1303,11 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                 }, style: sheetTitle),
                 Expanded(
                   child: Text(
-                    episodes
-                        ? tr('共 {0} 集', [session.detail.episodes.length])
-                        : '',
+                    !episodes
+                        ? ''
+                        : session.live
+                        ? tr('直播频道')
+                        : tr('共 {0} 集', [session.detail.episodes.length]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1517,7 +1528,10 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
     final drama = session.detail.drama;
     final meta = [
       SourceSite.byId(drama.source).name,
-      tr('共 {0} 集', [session.detail.episodes.length]),
+      if (session.live)
+        tr('直播')
+      else
+        tr('共 {0} 集', [session.detail.episodes.length]),
       if (drama.releaseLabel != tr('状态未知')) drama.releaseLabel,
       if (drama.category.isNotEmpty) drama.category,
     ];

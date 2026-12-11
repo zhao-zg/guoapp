@@ -312,7 +312,8 @@ class Episode {
           : fallback,
       vip = raw['vip'] == true,
       vertical = raw['vertical'] as bool?,
-      audio = raw['mediaType'] == 'audio';
+      audio = raw['mediaType'] == 'audio',
+      live = raw['mediaType'] == 'live';
   final Map<String, dynamic> raw;
   final String id;
   final String title;
@@ -320,6 +321,7 @@ class Episode {
   final bool vip;
   final bool? vertical;
   final bool audio;
+  final bool live;
 
   static final _numbered = RegExp(
     r'^(第|ep\.?|e)?\s*\d+\s*[集章话話回期节節]?$',
@@ -365,6 +367,8 @@ class DramaDetail {
   final List<Episode> episodes;
   final String warning;
   final List<DramaSeason> seasons;
+
+  bool get live => episodes.isNotEmpty && episodes.first.live;
 
   DramaSeason? get nextSeason {
     final index = seasons.indexWhere((season) => season.drama.id == drama.id);

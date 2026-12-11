@@ -232,7 +232,8 @@ class _DetailPageState extends State<DetailPage> {
 
   bool get _canDownload =>
       AppScope.of(context).repository.supportsDownloads &&
-      widget.store.canDownload;
+      widget.store.canDownload &&
+      !(_details?.live ?? false);
 
   bool get _ready => !_details!.loading && _details!.episodes.isNotEmpty;
 
@@ -246,9 +247,11 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   double _startAt(int index, {required bool resume}) {
-    final watch = _details!.watch;
+    final details = _details!;
+    if (details.episodes[index].live) return 0.0;
+    final watch = details.watch;
     return resume &&
-            watch?.episode == _details!.episodes[index].number &&
+            watch?.episode == details.episodes[index].number &&
             !watch!.finished
         ? watch.position
         : 0.0;
@@ -727,7 +730,7 @@ class _DetailPageState extends State<DetailPage> {
                 hasScrollBody: false,
                 child: _episodeStatus(details),
               )
-            else ...[
+            else if (!details.live) ...[
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(20 + left, 8, 8 + right, 0),
@@ -853,7 +856,9 @@ class _DetailPageState extends State<DetailPage> {
           ),
       ],
     );
-    final episodeList = details.episodes.isEmpty
+    final episodeList = details.live
+        ? const SizedBox.shrink()
+        : details.episodes.isEmpty
         ? SizedBox(
             key: const ValueKey('status'),
             height: 320,
@@ -1075,7 +1080,10 @@ class _DetailPageState extends State<DetailPage> {
     );
     final meta = [
       SourceSite.byId(drama.source).name,
-      if (drama.episodes > 0) tr('共 {0} 集', [drama.episodes]),
+      if (details.live)
+        tr('直播')
+      else if (drama.episodes > 0)
+        tr('共 {0} 集', [drama.episodes]),
       if (drama.releaseStatus.isNotEmpty && drama.releaseStatus != 'unknown')
         drama.releaseLabel,
     ];
@@ -1343,7 +1351,9 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   Widget _playButton(DramaDetails details, _Metrics m) {
-    final label = details.watch != null && details.episodes.isNotEmpty
+    final label = details.live
+        ? tr('观看直播')
+        : details.watch != null && details.episodes.isNotEmpty
         ? tr('继续播放 · 第 {0} 集', [details.episodes[details.resumeIndex].number])
         : tr('立即播放');
     return FocusRing(
@@ -1419,10 +1429,12 @@ class _DetailPageState extends State<DetailPage> {
 
   Widget _episodeTitle(DramaDetails details, _Metrics m) {
     final current = details.currentIndex;
-    final summary = [
-      tr('{0} 集', [details.episodes.length]),
-      if (current != null) tr('当前第 {0} 集', [details.episodes[current].number]),
-    ].join(' · ');
+    final summary = details.live
+        ? tr('直播频道')
+        : [
+            tr('{0} 集', [details.episodes.length]),
+            if (current != null) tr('当前第 {0} 集', [details.episodes[current].number]),
+          ].join(' · ');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

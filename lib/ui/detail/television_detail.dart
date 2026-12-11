@@ -534,7 +534,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
             ),
           ),
         )
-      else ...[
+      else if (!_details.live) ...[
         if (_ranged)
           Padding(padding: const EdgeInsets.only(top: 12), child: _rangeTabs()),
         Padding(
@@ -552,7 +552,10 @@ class TelevisionDetailState extends State<TelevisionDetail> {
     final status = [
       if (drama.releaseStatus.isNotEmpty && drama.releaseStatus != 'unknown')
         drama.releaseLabel,
-      if (count > 0) tr('共 {0} 集', [count]),
+      if (_details.live)
+        tr('直播')
+      else if (count > 0)
+        tr('共 {0} 集', [count]),
     ].join(' · ');
     final meta = [
       if (drama.score.isNotEmpty)
@@ -709,7 +712,9 @@ class TelevisionDetailState extends State<TelevisionDetail> {
     final episode = _episodes.isEmpty
         ? null
         : _episodes[_details.resumeIndex].number;
-    final play = episode == null
+    final play = _details.live
+        ? tr('观看直播')
+        : episode == null
         ? tr('播放')
         : watch != null
         ? tr('继续播放 第 {0} 集', [episode])

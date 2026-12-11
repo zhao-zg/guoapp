@@ -35,6 +35,47 @@ String formatClock(Duration value) {
   return seconds >= 3600 ? '${seconds ~/ 3600}:$clock' : clock;
 }
 
+/// 直播没有时长也没有进度，用这个角标替代进度条和时间。
+class LiveBadge extends StatelessWidget {
+  const LiveBadge({super.key, this.fontSize = 13});
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: .16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colors.primary.withValues(alpha: .55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: colors.primary,
+              shape: BoxShape.circle,
+            ),
+          ),
+          Text(
+            tr('直播'),
+            style: TextStyle(
+              color: colors.primary,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 enum _Popup { quality, speed, fit, sleep, volume, audio, subtitle }
 
 class PlayerSurface extends StatefulWidget {
@@ -706,19 +747,20 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
               child: PlayerLockButton(locked: false, onPressed: _lock),
             ),
           ),
-        Positioned(
-          left: 6,
-          right: 6,
-          bottom: 52,
-          height: 28,
-          child: RepaintBoundary(
-            child: PlaybackProgressBuilder(
-              player: _session.player,
-              active: visible,
-              builder: (context) => _slider(context, colors),
+        if (!_session.live)
+          Positioned(
+            left: 6,
+            right: 6,
+            bottom: 52,
+            height: 28,
+            child: RepaintBoundary(
+              child: PlaybackProgressBuilder(
+                player: _session.player,
+                active: visible,
+                builder: (context) => _slider(context, colors),
+              ),
             ),
           ),
-        ),
         Positioned(
           left: 12,
           right: 12,
@@ -858,7 +900,9 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
     final playing = state.playing;
     final ready = _session.ready;
     final sleeping = _session.sleepAt != null || _session.sleepAtEpisodeEnd;
-    final clockSample = state.duration.inSeconds >= 3600
+    final clockSample = _session.live
+        ? tr('直播')
+        : state.duration.inSeconds >= 3600
         ? '0:00:00 / ${formatClock(state.duration)}'
         : '00:00 / ${formatClock(state.duration)}';
     final clockStyle = TextStyle(
@@ -915,6 +959,15 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
           active: visible,
           listenBuffer: false,
           builder: (context) {
+            if (_session.live) {
+              return Text(
+                tr('直播'),
+                maxLines: 1,
+                style: clockStyle.merge(
+                  TextStyle(color: colors.primary, fontWeight: FontWeight.w700),
+                ),
+              );
+            }
             final current = _session.player.state;
             final position = _seekValue != null
                 ? Duration(milliseconds: _seekValue!.round())
@@ -1631,14 +1684,23 @@ class PlaybackFailure extends StatelessWidget {
                             : tr('刷新重试'),
                       ),
                     ),
-                  if (!session.loginRequired)
+                  if (!session.loginRequired &&
+                      session.live &&
+                      session.canSwitchRoute)
+                    TextButton(
+                      onPressed: () => unawaited(session.switchRoute()),
+                      child: Text(tr('换一条线路')),
+                    ),
+                  if (!session.loginRequired && !session.live)
                     TextButton(
                       onPressed: () => unawaited(
                         showSourceSwitchSheet(context, session: session),
                       ),
                       child: Text(tr('换源')),
                     ),
-                  if (!session.loginRequired && session.currentPosition > 0)
+                  if (!session.loginRequired &&
+                      !session.live &&
+                      session.currentPosition > 0)
                     TextButton(
                       onPressed: session.retryFromStart,
                       child: Text(tr('从头播放')),
