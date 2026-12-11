@@ -106,6 +106,9 @@ type nativeInput struct {
 	Device          string                  `json:"device"`
 	File            string                  `json:"file"`
 	URL             string                  `json:"url"`
+	Host            string                  `json:"host"`
+	Cookie          string                  `json:"cookie"`
+	UserAgent       string                  `json:"userAgent"`
 	Token           string                  `json:"token"`
 	Incognito       string                  `json:"incognito"`
 	Clear           bool                    `json:"clear"`
@@ -317,6 +320,7 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 		engine.defaultDownloads = filepath.Clean(downloads)
 	}
 	d.loadModules()
+	webVerify.configure(directory)
 	engine.subscriptionEnsureLoaded()
 	engine.loadResourceSettings()
 	engine.covers = newNativeCoverCache(cache, d)
@@ -474,6 +478,13 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.subscriptionRefresh(ctx)
 	case "subscriptionClear":
 		return engine.subscriptionClear()
+	case "webVerifyStatus":
+		return engine.webVerifyStatus(), nil
+	case "webVerifyRegister":
+		return engine.webVerifyRegister(input)
+	case "webVerifyClear":
+		webVerify.clear(input.Source)
+		return engine.webVerifyStatus(), nil
 	case "moduleIndex":
 		return engine.moduleStore(ctx)
 	case "prepareModule":

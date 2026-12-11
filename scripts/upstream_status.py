@@ -132,7 +132,7 @@ def group_of(subject):
     return GROUPS.get(prefix, OTHER_GROUP)
 
 
-def diff_rows(upstream, head):
+def diff_rows(upstream, head, skip_path):
     out = git('diff', '--numstat', upstream, head).stdout
     rows = []
     for line in out.splitlines():
@@ -140,6 +140,8 @@ def diff_rows(upstream, head):
         if len(parts) != 3:
             continue
         added, removed, path = parts
+        if path == skip_path:
+            continue
         if added == '-' or removed == '-':
             rows.append({'path': path, 'added': 0, 'removed': 0, 'binary': True})
             continue
@@ -153,19 +155,19 @@ def diff_rows(upstream, head):
     return rows
 
 
-def build_report(upstream, head, limit):
+def build_report(upstream, head, limit, skip_path=''):
     pending = commit_log(upstream, head, limit)
     history = [row for row in commit_log(upstream, None, limit) if not is_merge(row['sha'])]
     for row in history:
         row['status'], row['counts'], row['total'] = classify(head, row['sha'])
-    rows = diff_rows(upstream, head)
+    rows = diff_rows(upstream, head, skip_path)
     added = sum(row['added'] for row in rows)
     removed = sum(row['removed'] for row in rows)
 
     lines = [
         '# 上游同步状态',
         '',
-        f'上游：`{upstream}`（{short(upstream)}）　本仓库：`{head[:7]}`',
+        f'上游：`{upstream}`（{short(upstream)}）　比对基准：`main`',
         '',
         f'生成时间：{datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}',
         '',
@@ -244,6 +246,16 @@ def build_report(upstream, head, limit):
     return '\n'.join(lines).rstrip() + '\n'
 
 
+VOLATILE_PREFIXES = ('上游：', '生成时间：')
+
+
+def comparable(text):
+    return '\n'.join(
+        line for line in text.splitlines()
+        if not line.startswith(VOLATILE_PREFIXES)
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description='生成上游同步状态报告')
     parser.add_argument('--upstream', default='upstream/main')
@@ -261,11 +273,13 @@ def main():
         print(f'找不到上游分支 {args.upstream}，先执行 git fetch upstream', file=sys.stderr)
         return 2
 
-    report = build_report(args.upstream, head, args.limit)
+    report = build_report(
+        args.upstream, head, args.limit, Path(args.output).as_posix(),
+    )
     target = Path(args.output)
     if args.check:
         current = target.read_text(encoding='utf-8') if target.exists() else ''
-        if current != report:
+        if comparable(current) != comparable(report):
             print(f'{target} 与仓库现状不一致，请重新生成', file=sys.stderr)
             return 1
         return 0

@@ -25,6 +25,7 @@ import 'source_account.dart';
 import 'slider_captcha_solver.dart';
 import 'source_modules.dart';
 import 'subscription.dart';
+import 'web_verify.dart';
 
 typedef _NativeRequest = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _DartRequest = Pointer<Utf8> Function(Pointer<Utf8>);
@@ -297,6 +298,14 @@ abstract class AppRepository {
   Future<SubscriptionStatus> subscriptionRefresh() async =>
       throw AppFailure(tr('当前环境不支持订阅导入'));
   Future<void> subscriptionClear() async {}
+  Future<List<SourceVerification>> webVerifyStatus() async => const [];
+  Future<void> webVerifyRegister({
+    required String source,
+    required String host,
+    required String cookie,
+    String userAgent = '',
+  }) async => throw AppFailure(tr('当前环境不支持站源验证'));
+  Future<void> webVerifyClear(String source) async {}
   Map<String, int> missingSourceDownloads() => const {};
   Future<List<String>> suggestions(String source, String query) async =>
       const [];
@@ -1258,6 +1267,38 @@ class NativeRepository extends AppRepository {
     _adminPermission();
     final result = await _call({'action': 'subscriptionClear'});
     _installSources(result['sources']);
+  }
+
+  @override
+  Future<List<SourceVerification>> webVerifyStatus() async {
+    final result = await _call({'action': 'webVerifyStatus'});
+    return [
+      for (final row in result['items'] as List? ?? const [])
+        SourceVerification.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
+  }
+
+  @override
+  Future<void> webVerifyRegister({
+    required String source,
+    required String host,
+    required String cookie,
+    String userAgent = '',
+  }) async {
+    _adminPermission();
+    await _call({
+      'action': 'webVerifyRegister',
+      'source': source,
+      'host': host,
+      'cookie': cookie,
+      'userAgent': userAgent,
+    });
+  }
+
+  @override
+  Future<void> webVerifyClear(String source) async {
+    _adminPermission();
+    await _call({'action': 'webVerifyClear', 'source': source});
   }
 
   @override

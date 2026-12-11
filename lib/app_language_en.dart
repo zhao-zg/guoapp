@@ -552,6 +552,29 @@ const englishTexts = <String, String>{
       'Available {0} · Skipped {1} · Updated {2}',
   '填 FongMi / TVBox 的订阅地址，导入纯接口站源；jar 与 JS 规则站源会列出但跳过。':
       'Paste a FongMi / TVBox subscription URL to import API sources. jar and JS rule sources are listed but skipped.',
+  '站源人机验证': 'Source verification',
+  '{0} · 人机验证': '{0} · Verification',
+  '站源': 'Source',
+  '验证域名': 'Verification host',
+  '开始验证': 'Start verification',
+  '验证': 'Verify',
+  '已验证': 'Verified',
+  '需要验证': 'Needs verification',
+  '我已完成验证': 'I have finished',
+  '先选站源并填域名': 'Pick a source and enter its host first',
+  '站源返回 Cloudflare 验证页时会自动记在这里；也可以手动选站源、填域名再验证。':
+      'Sources that hit a Cloudflare challenge show up here automatically; you can also pick a source and host manually.',
+  '还没有记录。站源需要验证时，打开一次该站源就会出现在这里。':
+      'Nothing yet. Open a source that needs verification and it will show up here.',
+  '这类站源需要过一次人机验证。验证通过后点下面的按钮，cookie 只保存在本机并只用于该站源。':
+      'This source needs a one-time human check. Finish it, then tap the button below. The cookie stays on this device and is used only for this source.',
+  '没有取到验证后的 Cookie，请在上面的页面里完成验证再试':
+      'No cookie yet. Finish the check in the page above and try again',
+  '当前平台不支持应用内验证，请在手机或桌面端（Android / iOS / macOS）完成。':
+      'This platform cannot run in-app verification. Use Android, iOS or macOS.',
+  '当前平台不支持应用内验证，请在 Android / iOS / macOS 上完成。':
+      'This platform cannot run in-app verification. Use Android, iOS or macOS.',
+  '当前环境不支持站源验证': 'This build cannot verify sources',
   '外观、播放、隐私与数据': 'Appearance, playback, privacy and data',
   '{0} · 轻点切换用户': '{0} · Tap to switch user',
   '{0} 部': '{0} dramas',

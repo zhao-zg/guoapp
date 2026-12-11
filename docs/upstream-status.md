@@ -1,8 +1,8 @@
 # 上游同步状态
 
-上游：`upstream/main`（0ff7b14）　本仓库：`8fcb97b`
+上游：`upstream/main`（0ff7b14）　比对基准：`main`
 
-生成时间：2026-12-11 06:31 UTC
+生成时间：2026-12-11 06:50 UTC
 
 重新生成：`python scripts/upstream_status.py`（需要先 `git fetch upstream`）
 
@@ -10,7 +10,7 @@
 
 上游没有新提交，本仓库已包含 `upstream/main` 的全部内容。
 
-## 自有差异：88 个文件，+7613 / -1191 行
+## 自有差异：105 个文件，+10730 / -1202 行
 
 这些文件相对上游被我们改过，**下一次同步的冲突面就是它们**。
 
@@ -18,18 +18,27 @@
 | --- | --- | --- |
 | `android/app/src/main/kotlin/com/guoapp/ExoPlayerBridge.kt` | 45 | 937 |
 | `android/app/src/main/kotlin/com/guoapp/player/ExoPlayerHost.kt` | 932 | 0 |
+| `native/core/provider_cms.go` | 613 | 0 |
 | `android/app/src/main/kotlin/com/guoapp/NativePlaybackActivity.kt` | 465 | 0 |
 | `lib/ui/search/search_page.dart` | 409 | 28 |
+| `native/core/subscription.go` | 411 | 0 |
 | `lib/ui/modules/first_run_modules.dart` | 375 | 0 |
 | `android/app/src/main/kotlin/com/guoapp/DanmakuOverlayView.kt` | 340 | 0 |
 | `lib/search_aggregate.dart` | 308 | 0 |
+| `native/core/web_verify.go` | 298 | 0 |
+| `scripts/upstream_status.py` | 293 | 0 |
 | `doc/playback-output-architecture.md` | 275 | 0 |
 | `android/app/src/main/kotlin/com/guoapp/MainActivity.kt` | 261 | 0 |
 | `lib/ui/widgets/source_picker.dart` | 248 | 0 |
+| `lib/ui/settings/subscription_page.dart` | 240 | 0 |
+| `native/core/subscription_test.go` | 217 | 0 |
 | `native/core/app_update.go` | 199 | 6 |
+| `lib/ui/settings/source_verify_page.dart` | 195 | 0 |
 | `android/app/src/main/kotlin/com/guoapp/player/surface/VideoSurfaceHost.kt` | 194 | 0 |
 | `lib/ui/update_prompt.dart` | 177 | 10 |
+| `native/core/web_verify_test.go` | 176 | 0 |
 | `lib/ui/widgets/drama_tile.dart` | 107 | 57 |
+| `lib/ui/settings/web_verify_page.dart` | 156 | 0 |
 | `lib/playback_session.dart` | 138 | 2 |
 | `lib/source_switch.dart` | 140 | 0 |
 | `lib/ui/settings/settings_sections.dart` | 140 | 0 |
@@ -39,6 +48,7 @@
 | `lib/ui/player/player_surface.dart` | 132 | 2 |
 | `lib/app_update_install.dart` | 127 | 0 |
 | `lib/ui/player/danmaku_overlay.dart` | 76 | 51 |
+| `lib/app_language_en.dart` | 117 | 2 |
 | `android/app/src/main/kotlin/com/guoapp/ApkInstaller.kt` | 118 | 0 |
 | `test/search_aggregate_test.dart` | 118 | 0 |
 | `lib/danmaku_controller.dart` | 103 | 0 |
@@ -46,17 +56,7 @@
 | `lib/ui/detail/detail_page.dart` | 98 | 2 |
 | `test/source_switch_test.dart` | 96 | 0 |
 | `android/app/src/main/kotlin/com/guoapp/player/DeviceOutputCapabilities.kt` | 92 | 0 |
-| `lib/search_local.dart` | 89 | 0 |
-| `lib/playback_preferences.dart` | 84 | 0 |
-| `lib/ui/player/playback_handle.dart` | 69 | 12 |
-| `lib/ui/shell/app_shell.dart` | 74 | 5 |
-| `lib/app_language_en.dart` | 75 | 2 |
-| `CHANGELOG.md` | 72 | 1 |
-| `android/app/src/main/kotlin/com/guoapp/player/render/DolbyVisionRenderer.kt` | 69 | 0 |
-| `lib/native_playback.dart` | 68 | 0 |
-| `lib/drama_quality.dart` | 67 | 0 |
-| `android/app/src/main/kotlin/com/guoapp/player/render/ExoRenderersFactory.kt` | 64 | 0 |
-| …… 其余 48 个文件省略 | | |
+| …… 其余 65 个文件省略 | | |
 
 ## 上游历史比对
 

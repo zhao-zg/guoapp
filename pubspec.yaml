@@ -29,6 +29,7 @@ dependencies:
   file_picker: 13.1.0
   crypto: ^3.0.7
   window_manager: ^0.5.1
+  webview_flutter: ^4.10.0
   package_info_plus: ^10.2.1
   dynamic_color: ^2.1.0
   url_launcher: ^6.3.3

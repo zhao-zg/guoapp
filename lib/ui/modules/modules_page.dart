@@ -15,6 +15,7 @@ import '../../source_account.dart';
 import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../settings/settings_rows.dart';
+import '../settings/source_verify_page.dart';
 import 'lan_transfer_dialog.dart';
 import 'module_install.dart';
 import '../settings/source_account_view.dart';
@@ -549,6 +550,16 @@ class _ModulesPageState extends State<ModulesPage>
     ]);
   }
 
+  Widget _verifyButton() => BarButton(
+    icon: Icons.verified_user_outlined,
+    tooltip: tr('站源人机验证'),
+    onPressed: _openSourceVerify,
+  );
+
+  Future<void> _openSourceVerify() => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const SourceVerifyPage()),
+  );
+
   Widget? _refreshButton() => _tabs.index == 1
       ? BarButton(
           icon: Icons.refresh_rounded,
@@ -701,6 +712,7 @@ class _ModulesPageState extends State<ModulesPage>
                   ),
                 ),
               ),
+              _verifyButton(),
               ?_refreshButton(),
             ],
           ),
@@ -756,7 +768,7 @@ class _ModulesPageState extends State<ModulesPage>
         : Scaffold(
             appBar: AppBar(
               title: Text(tr('模块')),
-              actions: [?_refreshButton(), const SizedBox(width: 8)],
+              actions: [_verifyButton(), ?_refreshButton(), const SizedBox(width: 8)],
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(48),
                 child: _tabBar(),

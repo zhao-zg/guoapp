@@ -720,8 +720,21 @@ func (p *jsProvider) fetchText(ctx context.Context, request jsTextRequest) (jsTe
 	if usePublicOnly {
 		reqCtx = withPublicNetworkOnly(reqCtx)
 	}
+	if request.Cookie == "" {
+		if cookie, _ := webVerify.credentials(p.module.manifest.ID, request.URL); cookie != "" {
+			request.Cookie = cookie
+		}
+	}
+	if request.UserAgent == "" {
+		if _, userAgent := webVerify.credentials(p.module.manifest.ID, request.URL); userAgent != "" {
+			request.UserAgent = userAgent
+		}
+	}
 	response, err := p.host.FetchText(reqCtx, TextRequest{URL: request.URL, Referer: request.Referer, UserAgent: request.UserAgent,
 		Cookie: request.Cookie, NoCache: request.NoCache, Body: moduleBody(request.Body), Mirrors: mirrors})
+	if err == nil && webVerifyChallengeBody([]byte(response.Body)) {
+		webVerify.recordChallenge(p.module.manifest.ID, request.URL)
+	}
 	if err == nil && discoverySource {
 		p.recordDiscoveredURL("", response.URL)
 		if response.Body != "" {
@@ -744,13 +757,17 @@ func (p *jsProvider) fetch(ctx context.Context, request jsFetchRequest, body []b
 	}
 	noRedirect := request.NoRedirect && p.module.manifest.API >= 2
 	discoverySource := p.isDiscoverySource(request.URL)
+	header := webVerifyHeaders(p.module.manifest.ID, request.URL, request.Headers)
 	response, err := p.host.Fetch(ctx, HTTPRequest{
-		Label: p.module.manifest.Name, Method: request.Method, URL: request.URL, Header: request.Headers,
+		Label: p.module.manifest.Name, Method: request.Method, URL: request.URL, Header: header,
 		Body: body, Timeout: time.Duration(request.TimeoutMS) * time.Millisecond, Limit: request.Limit,
 		FollowRedirects: request.FollowRedirects, NoRedirect: noRedirect, AnyStatus: request.AnyStatus,
 		AcceptJSONStatus: request.AcceptStatus, Ticket: request.Ticket, Direct: request.Direct,
 		PublicNetworkOnly: dynamic, ValidateRedirect: p.redirectValidator(),
 	})
+	if err == nil && webVerifyChallengeResponse(response) {
+		webVerify.recordChallenge(p.module.manifest.ID, request.URL)
+	}
 	if discoverySource {
 		p.recordDiscoveredResponse(request.URL, response, request.Binary)
 	}
