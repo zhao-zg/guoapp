@@ -10,6 +10,7 @@ import '../../drama_details.dart';
 import '../../local_profiles.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../../source_switch.dart';
 import '../app_scope.dart';
 import '../downloads/download_picker_page.dart';
 import '../player/docked_playback_bar.dart';
@@ -24,6 +25,7 @@ import '../widgets/follow_button.dart';
 import '../theme/motion.dart';
 import '../widgets/motion/motion_widgets.dart';
 import '../widgets/pull_refresh.dart';
+import '../widgets/source_picker.dart';
 import '../widgets/status_view.dart';
 import '../widgets/translated_text.dart';
 import 'season_strip.dart';
@@ -168,10 +170,14 @@ class DetailPage extends StatefulWidget {
     required this.store,
     required this.drama,
     this.autoplay = false,
+    this.alternatives = const [],
   });
   final LocalStore store;
   final Drama drama;
   final bool autoplay;
+
+  /// 已知的其它站源条目（聚合搜索带过来的），为空时换源面板自己去搜。
+  final List<SourceAlternative> alternatives;
 
   @override
   State<DetailPage> createState() => _DetailPageState();
@@ -192,6 +198,7 @@ class _DetailPageState extends State<DetailPage> {
   bool _groupDragging = false;
   final _groupScroll = ScrollController();
   final _televisionDetail = GlobalKey<TelevisionDetailState>();
+  final _alternatives = <SourceAlternative>[];
   bool _entered = false;
   bool _preopenScheduled = false;
   Object? _exceedsKey;
@@ -211,6 +218,7 @@ class _DetailPageState extends State<DetailPage> {
       widget.store,
       widget.drama,
     )..addListener(_detailsChanged);
+    if (_alternatives.isEmpty) _alternatives.addAll(widget.alternatives);
   }
 
   @override
@@ -461,6 +469,7 @@ class _DetailPageState extends State<DetailPage> {
   Future<void> _adopt(Drama drama) async {
     final previous = _details;
     if (previous == null || previous.drama.id == drama.id) return;
+    _rememberAlternative(previous.drama);
     _handle?.dispose();
     _handle = null;
     previous.removeListener(_detailsChanged);
@@ -473,6 +482,39 @@ class _DetailPageState extends State<DetailPage> {
     _currentEpisode = GlobalKey();
     setState(() {});
     await details.load();
+  }
+
+  void _rememberAlternative(Drama drama) {
+    if (drama.source.isEmpty) return;
+    if (_alternatives.any((item) => item.drama.id == drama.id)) return;
+    _alternatives.add(
+      SourceAlternative(SourceSite.byId(drama.source), drama, 0),
+    );
+  }
+
+  /// 详情页换源：优先用聚合搜索已经知道的候选，否则现场问一遍其它站源。
+  Future<void> _switchSource() async {
+    final details = _details;
+    if (details == null) return;
+    final drama = details.drama;
+    final repository = AppScope.of(context).repository;
+    final picked = await showSourcePickerSheet(
+      context,
+      drama: drama,
+      load: () async {
+        final known = [
+          for (final item in _alternatives)
+            if (item.drama.id != drama.id) item,
+        ];
+        if (known.isNotEmpty) return known;
+        return SourceSwitcher(
+          repository: repository,
+          sites: widget.store.sources,
+        ).find(drama);
+      },
+    );
+    if (picked == null || !mounted) return;
+    await _adopt(picked);
   }
 
   void _focusWatched(DramaDetails details) {
@@ -939,6 +981,9 @@ class _DetailPageState extends State<DetailPage> {
         onOtherFollows: widget.store.canManageOtherFollows
             ? () => _manageOtherFollows(details.drama)
             : null,
+        onSwitchSource: _canSwitch(details.drama)
+            ? () => unawaited(_switchSource())
+            : null,
       ),
     );
   }
@@ -1082,6 +1127,7 @@ class _DetailPageState extends State<DetailPage> {
                     drama: details.drama,
                     height: m.follow,
                   ),
+                  if (_canSwitch(details.drama)) _switchButton(m),
                   if (widget.store.canManageOtherFollows)
                     FocusRing(
                       radius: m.follow / 2,
@@ -1104,6 +1150,32 @@ class _DetailPageState extends State<DetailPage> {
           ],
         ),
       );
+
+  bool _canSwitch(Drama drama) =>
+      drama.source.isNotEmpty &&
+      widget.store.sources.any(
+        (site) => site.available && site.id != drama.source,
+      );
+
+  Widget _switchButton(_Metrics m) => FocusRing(
+    radius: m.follow / 2,
+    child: OutlinedButton.icon(
+      onPressed: () => unawaited(_switchSource()),
+      icon: Icon(Icons.swap_horiz_rounded, size: m.follow * 0.45),
+      label: Text(tr('换源')),
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(0, m.follow),
+        padding: EdgeInsets.fromLTRB(m.follow / 4, 0, m.follow * 0.35, 0),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(m.follow / 2),
+        ),
+        textStyle: TextStyle(
+          fontSize: m.follow >= 44 ? 15 : 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
 
   Widget? _stats(Drama drama, _Metrics m) {
     final stats = [

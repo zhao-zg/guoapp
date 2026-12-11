@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'app_language.dart';
 import 'core_bridge.dart';
 import 'models.dart';
+import 'source_switch.dart';
 
 /// 标题归一化：全角转半角、去掉空白与标点、统一小写。
 ///
@@ -36,10 +37,7 @@ String aggregateTitleKey(String title) {
 ///
 /// 联想词量少、时效短，没有「谁更准」的绝对标准，轮流取至少保证每个站源的
 /// 首选词都能出现在前面，而不是被第一个返回的源整屏占满。
-List<String> mergeSuggestions(
-  List<List<String>> lists, {
-  int limit = 10,
-}) {
+List<String> mergeSuggestions(List<List<String>> lists, {int limit = 10}) {
   final seen = <String>{};
   final merged = <String>[];
   var longest = 0;
@@ -105,16 +103,18 @@ class _Merged {
   String get title => hits.first.drama.title;
   int get count => hits.length;
 
-  List<SourceSite> get sources => [for (final hit in hits) hit.source];
-
-  Drama pick(String filter) {
-    if (filter.isNotEmpty) {
-      for (final hit in hits) {
-        if (hit.source.id == filter) return hit.drama;
-      }
-    }
-    final sorted = [...hits]..sort((a, b) => a.rank.compareTo(b.rank));
-    return sorted.first.drama;
+  /// 按筛选条件排序后的命中：选中的站源排在最前，其余按优先级。
+  ///
+  /// 卡片上标注的来源、以及「换源」面板里列出的候选都取自这个顺序，
+  /// 这样筛到某个源后，卡片不会仍然标着另一个源的名字。
+  List<_Hit> ordered(String filter) {
+    if (filter.isEmpty) return hits;
+    return [
+      for (final hit in hits)
+        if (hit.source.id == filter) hit,
+      for (final hit in hits)
+        if (hit.source.id != filter) hit,
+    ];
   }
 }
 
@@ -140,6 +140,7 @@ class AggregateSearch extends ChangeNotifier {
 
   final List<AggregateSourceResult> _results = [];
   final Map<String, List<SourceSite>> _origins = {};
+  final Map<String, List<SourceAlternative>> _alternatives = {};
   List<Drama> _items = const [];
   int _total = 0;
   String _query = '';
@@ -163,6 +164,10 @@ class AggregateSearch extends ChangeNotifier {
 
   /// 结果里这条剧还被哪些站源收录（至少包含展示出来的那个源）。
   List<SourceSite> originsOf(Drama drama) => _origins[drama.id] ?? const [];
+
+  /// 这条剧在各站源的条目，用于搜索页和详情页的站源选择。
+  List<SourceAlternative> alternativesOf(Drama drama) =>
+      _alternatives[drama.id] ?? const [];
 
   /// 有结果的站源，按结果数降序；用于源筛选 chip。
   List<AggregateSourceResult> get hitSources {
@@ -198,6 +203,7 @@ class AggregateSearch extends ChangeNotifier {
     _items = const [];
     _total = 0;
     _origins.clear();
+    _alternatives.clear();
     _results
       ..clear()
       ..addAll([for (final site in sources) AggregateSourceResult(site)]);
@@ -267,17 +273,25 @@ class AggregateSearch extends ChangeNotifier {
       });
     final items = <Drama>[];
     final origins = <String, List<SourceSite>>{};
+    final alternatives = <String, List<SourceAlternative>>{};
     for (final group in merged) {
       if (!group.contains(_filter)) continue;
-      final drama = group.pick(_filter);
+      final hits = group.ordered(_filter);
+      final drama = hits.first.drama;
       items.add(drama);
-      origins[drama.id] = group.sources;
+      origins[drama.id] = [for (final hit in hits) hit.source];
+      alternatives[drama.id] = [
+        for (final hit in hits) SourceAlternative(hit.source, hit.drama, 0),
+      ];
     }
     _items = items;
     _total = merged.length;
     _origins
       ..clear()
       ..addAll(origins);
+    _alternatives
+      ..clear()
+      ..addAll(alternatives);
   }
 
   void _notify() {

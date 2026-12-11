@@ -139,12 +139,48 @@ Widget _line(BuildContext context, String text, TextStyle style, int lines) =>
       ),
     );
 
+/// 可点的副标题：带一个换源图标，点它比点封面多一层入口。
+Widget _subtitleAction(BuildContext context, String text, VoidCallback onTap) {
+  final style = DramaTile.subtitleStyle(context);
+  final height =
+      MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: Semantics(
+      button: true,
+      label: text,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: height,
+          child: Row(
+            children: [
+              Icon(Icons.swap_horiz_rounded, size: height, color: style.color),
+              const SizedBox(width: 3),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class DramaTile extends StatelessWidget {
   const DramaTile({
     super.key,
     required this.drama,
     required this.onTap,
     this.subtitle,
+    this.onSubtitleTap,
     this.rank,
     this.onMore,
     this.focusNode,
@@ -161,6 +197,9 @@ class DramaTile extends StatelessWidget {
   final bool watched;
   final bool showQuality;
   final String? subtitle;
+
+  /// 副标题单独点了做什么：聚合搜索用它弹出这部片的站源列表。
+  final VoidCallback? onSubtitleTap;
   final int? rank;
   final VoidCallback? onMore;
   final FocusNode? focusNode;
@@ -217,7 +256,10 @@ class DramaTile extends StatelessWidget {
         if (subtitle case final subtitle?) ...[
           _line(context, drama.title, titleStyle(context, watched: watched), 2),
           const SizedBox(height: 4),
-          _line(context, subtitle, subtitleStyle(context), 1),
+          if (onSubtitleTap case final onSubtitleTap?)
+            _subtitleAction(context, subtitle, onSubtitleTap)
+          else
+            _line(context, subtitle, subtitleStyle(context), 1),
         ] else
           TranslatedText(
             drama.title,

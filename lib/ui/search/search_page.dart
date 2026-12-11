@@ -11,6 +11,7 @@ import '../../models.dart';
 import '../../search_aggregate.dart';
 import '../../search_local.dart';
 import '../../source_catalog.dart';
+import '../../source_switch.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../shell/app_shell.dart';
@@ -20,6 +21,7 @@ import '../widgets/follow_button.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/motion/motion_widgets.dart';
 import '../widgets/search_field.dart';
+import '../widgets/source_picker.dart';
 import '../widgets/status_view.dart';
 
 class SearchPage extends StatefulWidget {
@@ -271,10 +273,33 @@ class _SearchPageState extends State<SearchPage> {
     return mergeSuggestions(lists);
   }
 
-  void _open(Drama drama) => openPage<void>(
-    context,
-    (_) => DetailPage(store: widget.store, drama: drama),
-  );
+  void _open(Drama drama, {List<SourceAlternative> alternatives = const []}) =>
+      openPage<void>(
+        context,
+        (_) => DetailPage(
+          store: widget.store,
+          drama: drama,
+          alternatives: alternatives,
+        ),
+      );
+
+  /// 这部片被多个站源收录时，先让用户挑一个源，再打开详情。
+  Future<void> _pickSource(Drama drama) async {
+    final search = _aggregate;
+    if (search == null) return;
+    final alternatives = search.alternativesOf(drama);
+    if (alternatives.length < 2) {
+      _open(drama, alternatives: alternatives);
+      return;
+    }
+    final picked = await showSourcePickerSheet(
+      context,
+      drama: drama,
+      load: () async => alternatives,
+    );
+    if (picked == null || !mounted) return;
+    _open(picked, alternatives: alternatives);
+  }
 
   /// 在「全部站源」和「当前站源」之间切换，关键词一起带过去。
   void _switchScope() {
@@ -506,17 +531,16 @@ class _SearchPageState extends State<SearchPage> {
         onSelected: (_) => search.setFilter(id),
       ),
     );
-    return SizedBox(
-      height: 48,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
+    // 高度交给 chip 自己决定：写死高度会切掉 chip 的点击区域。
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.fromLTRB(inset, 4, inset, 4),
+      child: Row(
+        spacing: 8,
         children: [
           chip('', tr('全部'), search.totalCount),
-          for (final hit in hits) ...[
-            const SizedBox(width: 8),
+          for (final hit in hits)
             chip(hit.source.id, hit.source.name, hit.count),
-          ],
         ],
       ),
     );
@@ -564,10 +588,17 @@ class _SearchPageState extends State<SearchPage> {
               items: items,
               watchedOf: (drama) => widget.store.watched(drama.id) != null,
               subtitleOf: _originLabel,
+              // 电视端没有指针，副标题点不了，换源走详情页的按钮。
+              subtitleTapOf: television
+                  ? null
+                  : (drama) => search.alternativesOf(drama).length > 1
+                        ? () => unawaited(_pickSource(drama))
+                        : null,
               autofocus: television,
               showScore: true,
               showQuality: true,
-              onOpen: _open,
+              onOpen: (drama) =>
+                  _open(drama, alternatives: search.alternativesOf(drama)),
               onMore: (drama) => quickFollow(context, widget.store, drama),
             ),
           ),

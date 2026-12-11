@@ -42,7 +42,7 @@ void main() {
     expect(titleMatchRank('琅琊榜', '庆余年'), -1);
   });
 
-  test('换源候选排除当前站源，每源只取最贴的一条', () async {
+  test('换源候选排除当前站源，每个站源列出全部匹配条目', () async {
     final current = drama('now', source: 'hongguo', title: '庆余年');
     final finder = SourceSwitcher(
       repository: _SwitchRepository({
@@ -58,9 +58,17 @@ void main() {
       sites: const [jinying, mdzy, uku, SourceSite('hongguo', '红果', '')],
     );
     final found = await finder.find(current);
-    expect([for (final item in found) item.site.id], ['jinying', 'mdzy']);
+    expect(
+      [for (final item in found) item.site.id],
+      ['jinying', 'jinying', 'mdzy'],
+    );
     expect(found.first.drama.title, '庆余年');
     expect(found.first.rank, 0);
+    expect(found.last.drama.title, '庆余年 第二季');
+    expect(
+      [for (final item in await finder.find(current, limit: 1)) item.drama.id],
+      ['jinying:exact'],
+    );
   });
 
   test('单个站源报错不影响其它站源的候选', () async {

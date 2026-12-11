@@ -82,6 +82,7 @@ class TelevisionDetail extends StatefulWidget {
     required this.onSeason,
     required this.onDescription,
     this.onOtherFollows,
+    this.onSwitchSource,
   });
   final DramaDetails details;
   final LocalStore store;
@@ -91,6 +92,7 @@ class TelevisionDetail extends StatefulWidget {
   final ValueChanged<DramaSeason> onSeason;
   final VoidCallback onDescription;
   final VoidCallback? onOtherFollows;
+  final VoidCallback? onSwitchSource;
 
   @override
   State<TelevisionDetail> createState() => TelevisionDetailState();
@@ -131,6 +133,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
   int get _actionCount =>
       2 +
       (widget.onOtherFollows == null ? 0 : 1) +
+      (widget.onSwitchSource == null ? 0 : 1) +
       (_details.drama.description.isEmpty ? 0 : 1);
 
   int get _seasonIndex =>
@@ -733,6 +736,14 @@ class TelevisionDetailState extends State<TelevisionDetail> {
           FontWeight.w500,
           20.0,
           onOtherFollows,
+        ),
+      if (widget.onSwitchSource case final onSwitchSource?)
+        (
+          Icons.swap_horiz_rounded,
+          tr('换源'),
+          FontWeight.w500,
+          20.0,
+          onSwitchSource,
         ),
       if (_details.drama.description.isNotEmpty)
         (

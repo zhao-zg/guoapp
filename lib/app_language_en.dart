@@ -327,6 +327,7 @@ const englishTexts = <String, String>{
   '刷新重试': 'Refresh & retry',
   '换源': 'Switch source',
   '换源播放': 'Play from another source',
+  '选择站源': 'Choose a source',
   '正在查找其他站源': 'Looking for other sources',
   '其他站源没有找到这部剧': 'No other source has this title',
   '标题可能不同': 'title may differ',

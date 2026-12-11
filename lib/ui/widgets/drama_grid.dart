@@ -71,6 +71,7 @@ class DramaSliverGrid extends StatelessWidget {
     this.rankOf,
     this.watchedOf,
     this.subtitleOf,
+    this.subtitleTapOf,
     this.autofocus = false,
     this.entered,
     this.showScore = false,
@@ -87,6 +88,9 @@ class DramaSliverGrid extends StatelessWidget {
 
   /// 覆盖卡片副标题（默认显示 drama.remark）。聚合搜索用它标注来源站源。
   final String? Function(Drama drama)? subtitleOf;
+
+  /// 副标题点了做什么，返回 null 表示这条没有可选来源、只显示文字。
+  final VoidCallback? Function(Drama drama)? subtitleTapOf;
   final bool autofocus;
   final Set<Object>? entered;
   final bool showScore;
@@ -110,6 +114,7 @@ class DramaSliverGrid extends StatelessWidget {
             drama: drama,
             rank: rankOf?.call(drama),
             subtitle: subtitleOf?.call(drama),
+            onSubtitleTap: subtitleTapOf?.call(drama),
             watched: watchedOf?.call(drama) ?? false,
             autofocus: autofocus && index == 0,
             showScore: showScore,

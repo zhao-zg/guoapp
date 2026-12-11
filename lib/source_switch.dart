@@ -13,11 +13,12 @@ class SourceAlternative {
   final int rank;
 }
 
-/// 播放失败时的换源查找：在其它站源里搜同一个剧名，挑出对得上的条目。
+/// 换源查找：在其它站源里搜同一个剧名，列出所有对得上的条目。
 ///
 /// 各站源之间没有统一的剧集 id，只能按标题对齐，所以复用聚合搜索的标题
 /// 归一化（`aggregateTitleKey`），保证「换源」和「聚合搜索」判断同一部剧的
-/// 口径完全一致。只挑每个站源最好的一条，避免把搜索结果整屏塞给用户。
+/// 口径完全一致。同一个站源可能收录了同名剧的多条（不同季、不同写法），
+/// 全部列出来由用户自己挑，而不是替用户猜一条。
 class SourceSwitcher {
   SourceSwitcher({
     required this.repository,
@@ -29,10 +30,10 @@ class SourceSwitcher {
   final List<SourceSite> sites;
   final Duration timeout;
 
-  /// 找出其它站源里的同一部剧，按贴合度、集数接近程度排序。
+  /// 找出其它站源里的同一部剧，按贴合度、站源顺序、集数接近程度排序。
   ///
   /// [drama] 是当前正在播的条目，它所在的站源会被排除掉。
-  Future<List<SourceAlternative>> find(Drama drama, {int limit = 8}) async {
+  Future<List<SourceAlternative>> find(Drama drama, {int limit = 24}) async {
     final key = aggregateTitleKey(drama.title);
     if (key.isEmpty) return const [];
     final targets = [
@@ -41,10 +42,27 @@ class SourceSwitcher {
     ];
     if (targets.isEmpty) return const [];
     final found = await Future.wait([
-      for (final site in targets) _probe(site, drama),
+      for (final site in targets) _probe(site, drama, key),
     ]);
     final list = [for (final rows in found) ...rows];
+    final order = {
+      for (var index = 0; index < targets.length; index += 1)
+        targets[index].id: index,
+    };
+    // 先按站源排（站源之间按各自最贴的一条），再在站源内部按贴合度排，
+    // 这样列表读起来是「一个源一组」，而不是各源条目交叉出现。
+    final best = <String, int>{};
+    for (final item in list) {
+      final current = best[item.site.id];
+      if (current == null || item.rank < current) {
+        best[item.site.id] = item.rank;
+      }
+    }
     list.sort((a, b) {
+      final byBest = (best[a.site.id] ?? 0).compareTo(best[b.site.id] ?? 0);
+      if (byBest != 0) return byBest;
+      final bySite = (order[a.site.id] ?? 0).compareTo(order[b.site.id] ?? 0);
+      if (bySite != 0) return bySite;
       if (a.rank != b.rank) return a.rank.compareTo(b.rank);
       final gapA = _episodeGap(a.drama, drama);
       final gapB = _episodeGap(b.drama, drama);
@@ -57,36 +75,25 @@ class SourceSwitcher {
   Future<List<SourceAlternative>> _probe(
     SourceSite site,
     Drama target,
+    String key,
   ) async {
     try {
-      final key = aggregateTitleKey(target.title);
       final page = await repository
           .catalog(site.id, query: target.title)
           .timeout(timeout);
-      SourceAlternative? best;
+      final seen = <String>{};
+      final rows = <SourceAlternative>[];
       for (final item in page.items) {
+        if (!seen.add(item.id)) continue;
         final rank = titleMatchRank(aggregateTitleKey(item.title), key);
         if (rank < 0) continue;
-        final candidate = SourceAlternative(site, item, rank);
-        if (best == null || _better(candidate, best, target)) {
-          best = candidate;
-        }
+        rows.add(SourceAlternative(site, item, rank));
       }
-      return best == null ? const [] : [best];
+      return rows;
     } catch (_) {
       // 单个站源查不到、超时、报错都不该影响其它源的换源候选。
       return const [];
     }
-  }
-
-  bool _better(
-    SourceAlternative candidate,
-    SourceAlternative current,
-    Drama target,
-  ) {
-    if (candidate.rank != current.rank) return candidate.rank < current.rank;
-    return _episodeGap(candidate.drama, target) <
-        _episodeGap(current.drama, target);
   }
 }
 
