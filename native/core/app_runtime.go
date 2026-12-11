@@ -187,15 +187,17 @@ type nativeEngine struct {
 	catalogFlushTimer     *time.Timer
 	searchCacheMu         sync.RWMutex
 	searchCache           map[string]nativeSearchEntry
-	covers              *nativeCoverCache
-	stream              *nativeStreamServer
-	cast                nativeCast
-	playbacks           map[string]nativePlaybackChoice
-	playbackMu          sync.Mutex
-	playbackSequence    int64
-	playbackCancel      context.CancelFunc
-	sourceCatalogMu     sync.Mutex
-	sourceCatalogs      map[string]chan struct{}
+	covers                *nativeCoverCache
+	stream                *nativeStreamServer
+	cast                  nativeCast
+	playbacks             map[string]nativePlaybackChoice
+	playbackMu            sync.Mutex
+	playbackSequence      int64
+	playbackCancel        context.CancelFunc
+	sourceCatalogMu       sync.Mutex
+	sourceCatalogs        map[string]chan struct{}
+	subscriptionLoaded    bool
+	subscription          *subscriptionConfig
 }
 
 var nativeState struct {
@@ -315,6 +317,7 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 		engine.defaultDownloads = filepath.Clean(downloads)
 	}
 	d.loadModules()
+	engine.subscriptionEnsureLoaded()
 	engine.loadResourceSettings()
 	engine.covers = newNativeCoverCache(cache, d)
 	var initGroup sync.WaitGroup
@@ -463,6 +466,14 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "modules":
 		items, err := engine.modules()
 		return map[string]any{"items": items}, err
+	case "subscriptionStatus":
+		return engine.subscriptionStatus(), nil
+	case "subscriptionImport":
+		return engine.subscriptionImport(ctx, input.URL)
+	case "subscriptionRefresh":
+		return engine.subscriptionRefresh(ctx)
+	case "subscriptionClear":
+		return engine.subscriptionClear()
 	case "moduleIndex":
 		return engine.moduleStore(ctx)
 	case "prepareModule":

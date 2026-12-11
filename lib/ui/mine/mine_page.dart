@@ -14,6 +14,7 @@ import '../history/history_page.dart';
 import '../modules/modules_page.dart';
 import '../shell/app_shell.dart';
 import '../settings/settings_page.dart';
+import '../settings/subscription_page.dart';
 import '../widgets/drama_tile.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/page_header.dart';
@@ -70,6 +71,9 @@ class MinePage extends StatelessWidget {
   void _openModules(BuildContext context) =>
       openPage<void>(context, (_) => ModulesPage(store: store));
 
+  void _openSubscription(BuildContext context) =>
+      openPage<void>(context, (_) => const SubscriptionPage());
+
   void _openSettings(BuildContext context) =>
       openPage<void>(context, (_) => SettingsPage(store: store));
 
@@ -88,6 +92,12 @@ class MinePage extends StatelessWidget {
           icon: Icons.extension_outlined,
           title: tr('模块'),
           onTap: () => _openModules(context),
+        ),
+      if (store.profile.admin)
+        _Entry(
+          icon: Icons.playlist_add_check_circle_outlined,
+          title: tr('订阅站源'),
+          onTap: () => _openSubscription(context),
         ),
       _Entry(
         icon: Icons.settings_outlined,
@@ -277,6 +287,15 @@ class MinePage extends StatelessWidget {
                           title: tr('模块'),
                           subtitle: tr('安装与管理站源模块'),
                           onTap: () => _openModules(context),
+                        ),
+                      ),
+                    if (store.profile.admin)
+                      Expanded(
+                        child: _TelevisionEntry(
+                          icon: Icons.playlist_add_check_circle_outlined,
+                          title: tr('订阅站源'),
+                          subtitle: tr('从订阅地址批量导入接口站源'),
+                          onTap: () => _openSubscription(context),
                         ),
                       ),
                     Expanded(

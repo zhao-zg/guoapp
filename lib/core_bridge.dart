@@ -24,6 +24,7 @@ import 'app_update.dart';
 import 'source_account.dart';
 import 'slider_captcha_solver.dart';
 import 'source_modules.dart';
+import 'subscription.dart';
 
 typedef _NativeRequest = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _DartRequest = Pointer<Utf8> Function(Pointer<Utf8>);
@@ -289,6 +290,13 @@ abstract class AppRepository {
   Future<void> uninstallModule(String id) async =>
       throw AppFailure(tr('当前环境不支持卸载模块'));
   Future<bool> updateBundledModules() async => false;
+  Future<SubscriptionStatus> subscriptionStatus() async =>
+      const SubscriptionStatus();
+  Future<SubscriptionStatus> subscriptionImport(String url) async =>
+      throw AppFailure(tr('当前环境不支持订阅导入'));
+  Future<SubscriptionStatus> subscriptionRefresh() async =>
+      throw AppFailure(tr('当前环境不支持订阅导入'));
+  Future<void> subscriptionClear() async {}
   Map<String, int> missingSourceDownloads() => const {};
   Future<List<String>> suggestions(String source, String query) async =>
       const [];
@@ -1221,6 +1229,35 @@ class NativeRepository extends AppRepository {
       return true;
     }
     return false;
+  }
+
+  @override
+  Future<SubscriptionStatus> subscriptionStatus() async =>
+      SubscriptionStatus.fromJson(
+        await _call({'action': 'subscriptionStatus'}),
+      );
+
+  @override
+  Future<SubscriptionStatus> subscriptionImport(String url) async {
+    _adminPermission();
+    final result = await _call({'action': 'subscriptionImport', 'url': url});
+    _installSources(result['sources']);
+    return SubscriptionStatus.fromJson(result);
+  }
+
+  @override
+  Future<SubscriptionStatus> subscriptionRefresh() async {
+    _adminPermission();
+    final result = await _call({'action': 'subscriptionRefresh'});
+    _installSources(result['sources']);
+    return SubscriptionStatus.fromJson(result);
+  }
+
+  @override
+  Future<void> subscriptionClear() async {
+    _adminPermission();
+    final result = await _call({'action': 'subscriptionClear'});
+    _installSources(result['sources']);
   }
 
   @override
