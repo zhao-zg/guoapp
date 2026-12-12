@@ -393,7 +393,7 @@ func cmsOrigin(api string) string {
 
 func cmsDrama(id, source string, item cmsItem) Drama {
 	drama := Drama{
-		ID:       item.ID,
+		ID:       ProviderDramaID(source, item.ID),
 		Source:   source,
 		SourceID: item.ID,
 		Title:    item.Name,
@@ -427,8 +427,8 @@ func cmsDrama(id, source string, item cmsItem) Drama {
 	return drama
 }
 
-func cmsChapterID(dramaID string, index int) string {
-	return fmt.Sprintf("%s#%d", dramaID, index+1)
+func cmsChapterID(source, sourceID string, index int) string {
+	return ProviderChapterID(source, sourceID, fmt.Sprintf("E%d", index+1))
 }
 
 type cmsProvider struct {
@@ -502,6 +502,24 @@ func (p *cmsProvider) CatalogPage(ctx context.Context, page int, category string
 			result = fallback
 		}
 	}
+	if len(result.Items) == 0 && page == 1 && strings.TrimSpace(category) == "" {
+		if categories, categoryErr := p.Categories(ctx, false); categoryErr == nil {
+			for _, option := range categories {
+				if strings.TrimSpace(option.ID) == "" {
+					continue
+				}
+				retry, retryErr := p.request(ctx, map[string]string{
+					"ac": "videolist",
+					"t":  option.ID,
+					"pg": "1",
+				})
+				if retryErr == nil && len(retry.Items) > 0 {
+					result = retry
+					break
+				}
+			}
+		}
+	}
 	dramas := make([]Drama, 0, len(result.Items))
 	for _, item := range result.Items {
 		if item.ID == "" || item.Name == "" {
@@ -561,7 +579,7 @@ func (p *cmsProvider) Detail(ctx context.Context, sourceID string) (Drama, []Cha
 	chapters := make([]Chapter, 0, len(episodes))
 	for index, episode := range episodes {
 		chapters = append(chapters, Chapter{
-			ID:             cmsChapterID(item.ID, index),
+			ID:             cmsChapterID(p.id, item.ID, index),
 			Source:         p.id,
 			Title:          episode.Name,
 			VideoURL:       episode.URL,
