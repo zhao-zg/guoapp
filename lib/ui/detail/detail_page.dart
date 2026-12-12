@@ -1430,7 +1430,7 @@ class _DetailPageState extends State<DetailPage> {
   Widget _episodeTitle(DramaDetails details, _Metrics m) {
     final current = details.currentIndex;
     final summary = details.live
-        ? tr('直播频道')
+        ? tr('电视直播')
         : [
             tr('{0} 集', [details.episodes.length]),
             if (current != null) tr('当前第 {0} 集', [details.episodes[current].number]),

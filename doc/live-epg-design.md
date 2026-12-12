@@ -313,11 +313,12 @@ if (_session.live) return;   // 直播依赖会话的换线 / 换台 / 无进度
 
 | 形态 | 布局 |
 |---|---|
-| 手机 | AppBar（返回 / 直播 / 搜索 / 换源）+ 横向分区 chip + 2:3 卡片网格（`DramaSliverGrid` 同款 delegate），本地分页每批 60 |
+| 手机 | AppBar（返回 / 电视直播 / 搜索 / 换源）+ 横向分区 chip + 4:3 台标卡片网格（`DramaSliverGrid` 同款 delegate），本地分页每批 60 |
 | 平板 / 桌面 | 左侧分区竖排（窄栏）+ 右侧网格；窗口宽时卡片 4–6 列 |
 | 电视 | 左分区（焦点列）+ 右频道**行列表**（台标 + 台名 + 正在播 + 进度细条），复用 `television_detail.dart` 的行焦点写法 |
 
-卡片 = `LiveChannelTile`：台标（走 `DramaCover` 的缓存链路）+ 台名 + 当前节目（单行省略）+
+卡片 = `LiveChannelTile`：台标（`LiveChannelLogo`，走 `DramaCover` 那套缓存链路但按比例完整显示）+
+台名 + 当前节目（单行省略）+
 进度细条（`now.start..now.end`）；`channel.epg == false` 或 `liveNow` 没有该 id → 后两行不画。
 长按 / 「…」= 节目单；点击 = `_play`。
 
@@ -481,3 +482,10 @@ if (_session.live) return;   // 直播依赖会话的换线 / 换台 / 无进度
 - 手机 / 平板 / 电视的入口条与直播页布局；电视左右换台与焦点；节目单面板滚动到当前节目。
 - 真实网络下 `liveNow` 的 12s 超时是否够用（首次要拉 106KB 的 `epg.json`）。
 - 收藏 / 最近观看在 WebDAV 双向同步后是否按预期合并（已用单测覆盖墓碑逻辑）。
+
+## 14. 电视端交互重构（2.0.7+133）
+
+数据链路与 api 3 契约不变；电视端直播页重做成三栏（分区 / 频道 / 节目单），
+播放页补上换台面板、频道提示、节目单面板与收藏入口。细节见
+`doc/tv-live-redesign.md`。
+

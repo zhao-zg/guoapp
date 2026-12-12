@@ -221,6 +221,7 @@ class CoverImage extends StatefulWidget {
     required this.placeholder,
     this.retryable = true,
     this.decodeWidth = defaultDecodeWidth,
+    this.fit = BoxFit.cover,
   });
   static const defaultDecodeWidth = 380;
   final Drama drama;
@@ -228,6 +229,7 @@ class CoverImage extends StatefulWidget {
   final Widget placeholder;
   final bool retryable;
   final int decodeWidth;
+  final BoxFit fit;
 
   @override
   State<CoverImage> createState() => _CoverImageState();
@@ -489,7 +491,7 @@ class _CoverImageState extends State<CoverImage>
     if (asset.bytes case final bytes?) {
       return Image.memory(
         bytes,
-        fit: BoxFit.cover,
+        fit: widget.fit,
         cacheWidth: widget.decodeWidth,
         opacity: opacity,
         excludeFromSemantics: true,
@@ -499,7 +501,7 @@ class _CoverImageState extends State<CoverImage>
     }
     return Image.file(
       File(asset.path!),
-      fit: BoxFit.cover,
+      fit: widget.fit,
       cacheWidth: widget.decodeWidth,
       opacity: opacity,
       excludeFromSemantics: true,

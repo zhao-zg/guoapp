@@ -1076,7 +1076,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   }
 
   Widget _episodeStrip() {
-    // 直播只有一个章节，没有可选的集；角标已经写了「直播」，别再排一条「直播频道」。
+    // 直播只有一个章节，没有可选的集；角标已经写了「直播」，别再排一条「电视直播」。
     if (_session.live) return const SizedBox.shrink();
     final drama = _session.detail.drama;
     final count = _session.detail.episodes.length;
@@ -1108,7 +1108,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
               Expanded(
                 child: Text(
                   _session.live
-                      ? tr('· {0}直播频道', [status])
+                      ? tr('· {0}电视直播', [status])
                       : tr('· {0}共 {1} 集', [status, count]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

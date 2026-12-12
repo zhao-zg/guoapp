@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../models.dart';
-import '../widgets/cover_image.dart';
+import 'live_channel_logo.dart';
 
-/// 直播频道卡片：2:3 台标 + 台名 + 正在播 + 节目进度。
-///
-/// [row] 为电视端行式布局（台标在左、信息在右）。
+/// 电视直播频道卡片：4:3 台标 + 台名 + 正在播 + 节目进度。
 class LiveChannelTile extends StatelessWidget {
   const LiveChannelTile({
     super.key,
@@ -18,7 +16,6 @@ class LiveChannelTile extends StatelessWidget {
     this.favorite = false,
     this.focusNode,
     this.autofocus = false,
-    this.row = false,
   });
 
   final LiveChannel channel;
@@ -29,10 +26,8 @@ class LiveChannelTile extends StatelessWidget {
   final bool favorite;
   final FocusNode? focusNode;
   final bool autofocus;
-  final bool row;
 
   String get _now => window?.now?.title ?? '';
-  String get _next => window?.next?.title ?? '';
 
   @override
   Widget build(BuildContext context) {
@@ -51,58 +46,7 @@ class LiveChannelTile extends StatelessWidget {
       child: GestureDetector(
         onTap: onPlay,
         onLongPress: onGuide,
-        child: row ? _buildRow(context) : _buildCard(context),
-      ),
-    );
-  }
-
-  Widget _buildRow(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 84,
-            height: 48,
-            child: DramaCover(drama: channel.drama, radius: 8, details: false),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  channel.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (_now.isNotEmpty)
-                  Text(
-                    _now,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (_next.isNotEmpty)
-            Text(
-              tr('接下来 {0}', [_next]),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: colors.outline),
-            ),
-        ],
+        child: _buildCard(context),
       ),
     );
   }
@@ -113,42 +57,39 @@ class LiveChannelTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AspectRatio(
-          aspectRatio: 2 / 3,
+          aspectRatio: 4 / 3,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              DramaCover(drama: channel.drama, radius: 12, details: false),
+              LiveChannelLogo(channel: channel, radius: 12, inset: 10),
               if (channel.lines > 1)
                 Positioned(
                   left: 6,
                   top: 6,
-                  child: _badge(colors, tr('{0} 线路', [channel.lines])),
+                  child: _badge(tr('{0} 线路', [channel.lines])),
                 ),
               if (onFavorite != null)
                 Positioned(
-                  right: 0,
-                  top: 0,
-                  child: IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: favorite ? tr('取消收藏') : tr('收藏频道'),
-                    icon: Icon(
-                      favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                      size: 20,
-                    ),
+                  right: 4,
+                  top: 4,
+                  child: _overlay(
+                    icon: favorite
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
                     color: favorite ? Colors.amber : Colors.white,
-                    onPressed: onFavorite,
+                    tooltip: favorite ? tr('取消收藏') : tr('收藏频道'),
+                    onPressed: onFavorite!,
                   ),
                 ),
               if (onGuide != null)
                 Positioned(
-                  right: 2,
-                  bottom: 2,
-                  child: IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: tr('节目单'),
-                    icon: const Icon(Icons.schedule_rounded, size: 18),
+                  right: 4,
+                  bottom: 4,
+                  child: _overlay(
+                    icon: Icons.schedule_rounded,
                     color: Colors.white,
-                    onPressed: onGuide,
+                    tooltip: tr('节目单'),
+                    onPressed: onGuide!,
                   ),
                 ),
             ],
@@ -185,7 +126,28 @@ class LiveChannelTile extends StatelessWidget {
     );
   }
 
-  Widget _badge(ColorScheme colors, String text) => DecoratedBox(
+  Widget _overlay({
+    required IconData icon,
+    required Color color,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) => Material(
+    color: Colors.black.withValues(alpha: .38),
+    shape: const CircleBorder(),
+    clipBehavior: Clip.antiAlias,
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon),
+      color: color,
+      iconSize: 18,
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+    ),
+  );
+
+  Widget _badge(String text) => DecoratedBox(
     decoration: BoxDecoration(
       color: Colors.black.withValues(alpha: .55),
       borderRadius: BorderRadius.circular(6),

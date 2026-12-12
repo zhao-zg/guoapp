@@ -11,13 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_player.dart';
 import 'support/fakes.dart';
+import 'support/source_fixture.dart';
 
-Drama _channel(String id) => Drama(
-  id: 'zhibo:$id',
-  source: 'zhibo',
-  sourceId: id,
-  title: '频道 $id',
-);
+Drama _channel(String id) =>
+    Drama(id: 'zhibo:$id', source: 'zhibo', sourceId: id, title: '频道 $id');
 
 DramaDetail _liveDetail(Drama drama) => DramaDetail(drama, [
   Episode({
@@ -100,7 +97,10 @@ void main() {
       expect(changed, isTrue);
       expect(session.detail.drama.id, b.id);
       expect(session.detail.live, isTrue);
-      expect(player.opened.map((item) => item.uri), contains('https://media.test/b.m3u8'));
+      expect(
+        player.opened.map((item) => item.uri),
+        contains('https://media.test/b.m3u8'),
+      );
     });
 
     test('失败：返回 false、detail 保持旧台、画面停住', () async {
@@ -175,8 +175,9 @@ void main() {
       PlaybackSession session,
       List<LiveChannel> channels,
       String current,
-    ) => PlaybackHandle.forSession(session)..neighbors =
-        LiveNeighbors(channels, currentId: current);
+    ) =>
+        PlaybackHandle.forSession(session)
+          ..neighbors = LiveNeighbors(channels, currentId: current);
 
     LiveChannel channel(String id) => LiveChannel(
       id: id,
@@ -219,7 +220,86 @@ void main() {
       expect(hints.single, contains('换台失败'));
       expect(handle.neighbors?.currentId, 'a');
     });
-  });  group('PlayerInputController 直播按键分流', () {
+  });
+  group('switchToChannel', () {
+    setUp(() {
+      installSourceFixture();
+      SourceSite.install([
+        ...SourceSite.allValues,
+        const SourceSite('zhibo', '直播频道', '', live: true),
+      ]);
+    });
+
+    tearDown(installSourceFixture);
+
+    PlaybackHandle handleFor(
+      PlaybackSession session,
+      List<LiveChannel> channels,
+      String current,
+    ) =>
+        PlaybackHandle.forSession(session)
+          ..neighbors = LiveNeighbors(channels, currentId: current);
+
+    LiveChannel channel(String id) => LiveChannel(
+      id: id,
+      dramaId: 'zhibo:$id',
+      source: 'zhibo',
+      name: '频道 $id',
+    );
+
+    test('换到指定频道、更新邻接并写入最近观看', () async {
+      final store = await openStore();
+      final player = FakePlayer();
+      final repository = _LiveRepository();
+      final session = _session(repository, store, player, _channel('a'));
+      await pumpEventQueue();
+      final channels = [channel('a'), channel('b'), channel('c')];
+      final handle = handleFor(session, channels, 'a');
+
+      final target = await switchToChannel(handle, channels[2]);
+      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(target?.id, 'c');
+      expect(session.detail.drama.id, 'zhibo:c');
+      expect(handle.neighbors?.currentId, 'c');
+      expect(store.liveRecent.first.id, 'c');
+    });
+
+    test('选中当前频道不重复解析，直接返回', () async {
+      final store = await openStore();
+      final player = FakePlayer();
+      final repository = _LiveRepository();
+      final session = _session(repository, store, player, _channel('a'));
+      await pumpEventQueue();
+      final channels = [channel('a'), channel('b')];
+      final handle = handleFor(session, channels, 'a');
+      repository.resolvedIds.clear();
+
+      final target = await switchToChannel(handle, channels.first);
+
+      expect(target?.id, 'a');
+      expect(repository.resolvedIds, isEmpty);
+    });
+
+    test('失败返回 null 且保留当前频道', () async {
+      final store = await openStore();
+      final player = FakePlayer();
+      final repository = _LiveRepository(failFor: {'zhibo:b'});
+      final session = _session(repository, store, player, _channel('a'));
+      await pumpEventQueue();
+      final channels = [channel('a'), channel('b')];
+      final handle = handleFor(session, channels, 'a');
+
+      final target = await switchToChannel(handle, channels[1]);
+
+      expect(target, isNull);
+      expect(handle.neighbors?.currentId, 'a');
+      expect(session.detail.drama.id, 'zhibo:a');
+    });
+  });
+
+  group('PlayerInputController 直播按键分流', () {
     test('左右键与上一集/下一集在直播下转成换台，不再 seek', () async {
       final store = await openStore();
       final player = FakePlayer();

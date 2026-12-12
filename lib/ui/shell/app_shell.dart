@@ -591,7 +591,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
         if (live)
           BarButton(
             icon: Icons.live_tv_rounded,
-            tooltip: tr('直播'),
+            tooltip: tr('电视直播'),
             onPressed: () => openPage<void>(
               context,
               (_) => LivePage(store: store),

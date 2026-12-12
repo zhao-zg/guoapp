@@ -8,6 +8,7 @@ import '../../models.dart';
 import '../app_scope.dart';
 import '../live/live_page.dart';
 import '../shell/app_shell.dart' show openPage;
+import '../widgets/focus_ring.dart';
 
 /// 发现页顶部的直播入口条。只有装了支持直播的站源时才出现。
 class LiveEntryBar extends StatefulWidget {
@@ -73,7 +74,8 @@ class _LiveEntryBarState extends State<LiveEntryBar> {
   Widget build(BuildContext context) {
     if (_count == 0) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
-    return Padding(
+    final television = AppScope.of(context).television;
+    final bar = Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Material(
         color: colors.primaryContainer.withValues(alpha: .5),
@@ -81,9 +83,11 @@ class _LiveEntryBarState extends State<LiveEntryBar> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           autofocus: widget.autofocus,
+          focusColor: Colors.transparent,
           onTap: () => openPage<void>(
             context,
-            (_) => LivePage(store: widget.store, initialSource: widget.source.id),
+            (_) =>
+                LivePage(store: widget.store, initialSource: widget.source.id),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -96,7 +100,7 @@ class _LiveEntryBarState extends State<LiveEntryBar> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tr('直播频道'),
+                        tr('电视直播'),
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 14,
@@ -116,12 +120,16 @@ class _LiveEntryBarState extends State<LiveEntryBar> {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.onSurfaceVariant,
+                ),
               ],
             ),
           ),
         ),
       ),
     );
+    return television ? FocusRing(radius: 12, child: bar) : bar;
   }
 }

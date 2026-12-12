@@ -10,23 +10,16 @@ import '../../drama_details.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/television_style.dart';
 import '../widgets/translated_text.dart';
 import 'poster_glow.dart';
 
-const _background = Color(0xFF101015);
-const _accent = Color(0xFF8C7BFF);
-const _focusText = Color(0xFF121216);
-const _scoreColor = Color(0xFFF5C451);
 const _inset = 48.0;
 const _columns = 10;
 const _cellHeight = 48.0;
 const _rowGap = 10.0;
 const _columnGap = 8.0;
 const _rowExtent = _cellHeight + _rowGap;
-const _focusDuration = Duration(milliseconds: 150);
-const _focusShadow = [
-  BoxShadow(color: Color(0x80000000), blurRadius: 22, offset: Offset(0, 8)),
-];
 final _yearPattern = RegExp(r'^\d{4}');
 final _arrows = {
   LogicalKeyboardKey.arrowUp,
@@ -34,18 +27,6 @@ final _arrows = {
   LogicalKeyboardKey.arrowLeft,
   LogicalKeyboardKey.arrowRight,
 };
-
-TextStyle _text(
-  double size,
-  double line,
-  Color color, [
-  FontWeight weight = FontWeight.w400,
-]) => TextStyle(
-  fontSize: size,
-  height: line / size,
-  color: color,
-  fontWeight: weight,
-);
 
 (List<double>, List<Color>) _eased(Color color, List<(double, double)> keys) {
   const steps = 8;
@@ -381,10 +362,8 @@ class TelevisionDetailState extends State<TelevisionDetail> {
       final box = target?.findRenderObject();
       if (target == null || box == null) continue;
       unawaited(
-        Scrollable.maybeOf(
-          target,
-          axis: Axis.horizontal,
-        )?.position.ensureVisible(box, alignment: .5, duration: _focusDuration),
+        Scrollable.maybeOf(target, axis: Axis.horizontal)?.position
+            .ensureVisible(box, alignment: .5, duration: tvFocusDuration),
       );
     }
   });
@@ -425,7 +404,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
           },
           onKeyEvent: (_, event) => _onKey(event),
           child: ColoredBox(
-            color: _background,
+            color: tvBackground,
             child: Stack(
               children: [
                 ..._backdrop(),
@@ -445,13 +424,13 @@ class TelevisionDetailState extends State<TelevisionDetail> {
   }
 
   List<Widget> _backdrop() {
-    final (sideStops, sideColors) = _eased(_background, const [
+    final (sideStops, sideColors) = _eased(tvBackground, const [
       (0, 1),
       (.3, 1),
       (.62, .72),
       (1, .5),
     ]);
-    final (bottomStops, bottomColors) = _eased(_background, const [
+    final (bottomStops, bottomColors) = _eased(tvBackground, const [
       (0, 1),
       (.55, 1),
       (1, 0),
@@ -462,7 +441,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
         top: -40,
         width: 640,
         height: 460,
-        child: PosterGlow(drama: _details.drama, background: _background),
+        child: PosterGlow(drama: _details.drama, background: tvBackground),
       ),
       Positioned.fill(
         child: IgnorePointer(
@@ -552,17 +531,14 @@ class TelevisionDetailState extends State<TelevisionDetail> {
     final status = [
       if (drama.releaseStatus.isNotEmpty && drama.releaseStatus != 'unknown')
         drama.releaseLabel,
-      if (_details.live)
-        tr('直播')
-      else if (count > 0)
-        tr('共 {0} 集', [count]),
+      if (_details.live) tr('直播') else if (count > 0) tr('共 {0} 集', [count]),
     ].join(' · ');
     final meta = [
       if (drama.score.isNotEmpty)
         TextSpan(
           text: tr('{0} 分', [drama.score]),
           style: const TextStyle(
-            color: _scoreColor,
+            color: tvScoreColor,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -602,7 +578,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                 drama.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: _text(
+                style: tvText(
                   32,
                   40,
                   Colors.white,
@@ -612,7 +588,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
               TranslatedText(
                 drama.title,
                 maxLines: 1,
-                style: _text(16, 24, const Color(0xFFC9C9D3)),
+                style: tvText(16, 24, const Color(0xFFC9C9D3)),
               ),
               const SizedBox(height: 6),
               Text.rich(
@@ -627,7 +603,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: _text(14, 20, const Color(0xFFA9A9B6)),
+                style: tvText(14, 20, const Color(0xFFA9A9B6)),
               ),
               if (drama.tags.isNotEmpty) ...[
                 const SizedBox(height: 10),
@@ -653,11 +629,11 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                               tag,
                               builder: (translation) => Text(
                                 '$tag · $translation',
-                                style: _text(12, 20, const Color(0xFFC9C9D3)),
+                                style: tvText(12, 20, const Color(0xFFC9C9D3)),
                               ),
                               placeholder: Text(
                                 tag,
-                                style: _text(12, 20, const Color(0xFFC9C9D3)),
+                                style: tvText(12, 20, const Color(0xFFC9C9D3)),
                               ),
                             ),
                           ),
@@ -679,13 +655,13 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                           drama.description,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: _text(14, 22, const Color(0xFFB9B9C4)),
+                          style: tvText(14, 22, const Color(0xFFB9B9C4)),
                         ),
                         Text(
                           translation,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: _text(14, 22, const Color(0xFFB9B9C4)),
+                          style: tvText(14, 22, const Color(0xFFB9B9C4)),
                         ),
                       ],
                     ),
@@ -693,7 +669,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                       drama.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: _text(14, 22, const Color(0xFFB9B9C4)),
+                      style: tvText(14, 22, const Color(0xFFB9B9C4)),
                     ),
                   ),
                 ),
@@ -772,8 +748,8 @@ class TelevisionDetailState extends State<TelevisionDetail> {
           Builder(
             builder: (context) {
               final focused = _focused(_Row.actions) && _action == index;
-              final color = focused ? _focusText : const Color(0xFFF2F2F5);
-              return _Surface(
+              final color = focused ? tvFocusInk : const Color(0xFFF2F2F5);
+              return TelevisionSurface(
                 focused: focused,
                 scale: 1.06,
                 color: Colors.white.withValues(alpha: .12),
@@ -786,7 +762,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                   spacing: 8,
                   children: [
                     Icon(icon, size: 16, color: color),
-                    Text(label, style: _text(15, 20, color, weight)),
+                    Text(label, style: tvText(15, 20, color, weight)),
                   ],
                 ),
               );
@@ -834,7 +810,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
               builder: (context) {
                 final focused = focusedRow && _seasonIndex == index;
                 final selected = season.drama.id == _details.drama.id;
-                return _Surface(
+                return TelevisionSurface(
                   focused: focused,
                   scale: 1.06,
                   color: Colors.transparent,
@@ -848,11 +824,11 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                     children: [
                       Text(
                         season.label,
-                        style: _text(
+                        style: tvText(
                           16,
                           20,
                           focused
-                              ? _focusText
+                              ? tvFocusInk
                               : selected
                               ? Colors.white
                               : Colors.white.withValues(alpha: .6),
@@ -863,7 +839,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                         width: 16,
                         height: 3,
                         decoration: BoxDecoration(
-                          color: selected ? _accent : Colors.transparent,
+                          color: selected ? tvAccent : Colors.transparent,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -882,7 +858,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
     final wide = _episodes.length > 200;
     final first = _start + _top * _columns;
     final last = math.min(_start + (_top + 2) * _columns, _end) - 1;
-    final hint = _text(12, 16, const Color(0xFF9A9AAA));
+    final hint = tvText(12, 16, const Color(0xFF9A9AAA));
     Widget arrow(String glyph, bool active) => Opacity(
       opacity: active ? 1 : .25,
       child: Text(glyph, style: hint.copyWith(fontSize: 10)),
@@ -905,7 +881,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                     final start = range * _rangeSize;
                     final end =
                         math.min(start + _rangeSize, _episodes.length) - 1;
-                    return _Surface(
+                    return TelevisionSurface(
                       focused: focused,
                       scale: 1.06,
                       color: selected
@@ -917,11 +893,11 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                       onTap: () => _tap(_Row.ranges, range),
                       child: Text(
                         '${_episodes[start].number}-${_episodes[end].number}',
-                        style: _text(
+                        style: tvText(
                           13,
                           16,
                           focused
-                              ? _focusText
+                              ? tvFocusInk
                               : selected
                               ? Colors.white
                               : Colors.white.withValues(alpha: .6),
@@ -967,7 +943,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
       child: TweenAnimationBuilder<double>(
         key: ValueKey((_details.drama.id, _range)),
         tween: Tween(end: _top.toDouble()),
-        duration: _focusDuration,
+        duration: tvFocusDuration,
         curve: Curves.easeOut,
         builder: (context, offset, _) => Stack(
           clipBehavior: Clip.none,
@@ -1022,50 +998,6 @@ class _BleedClip extends CustomClipper<Rect> {
   bool shouldReclip(_BleedClip oldClipper) => false;
 }
 
-class _Surface extends StatelessWidget {
-  const _Surface({
-    required this.focused,
-    required this.scale,
-    required this.color,
-    required this.radius,
-    required this.height,
-    required this.onTap,
-    required this.child,
-    this.padding = 0,
-  });
-  final bool focused;
-  final double scale;
-  final Color color;
-  final double radius;
-  final double height;
-  final double padding;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: AnimatedScale(
-      scale: focused ? scale : 1,
-      duration: _focusDuration,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: focused ? Colors.white : color,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: focused ? _focusShadow : null,
-        ),
-        child: SizedBox(
-          height: height,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: padding),
-            child: Center(widthFactor: 1, child: child),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 class _EpisodeTile extends StatelessWidget {
   const _EpisodeTile({
     required this.episode,
@@ -1081,7 +1013,7 @@ class _EpisodeTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => _Surface(
+  Widget build(BuildContext context) => TelevisionSurface(
     focused: focused,
     scale: 1.1,
     color: Colors.white.withValues(alpha: .07),
@@ -1094,11 +1026,11 @@ class _EpisodeTile extends StatelessWidget {
         Center(
           child: Text(
             '${episode.number}',
-            style: _text(
+            style: tvText(
               17,
               22,
               focused
-                  ? _focusText
+                  ? tvFocusInk
                   : current
                   ? Colors.white
                   : watched
@@ -1113,7 +1045,10 @@ class _EpisodeTile extends StatelessWidget {
             top: 6,
             right: 6,
             child: DecoratedBox(
-              decoration: BoxDecoration(color: _accent, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: tvAccent,
+                shape: BoxShape.circle,
+              ),
               child: SizedBox.square(dimension: 6),
             ),
           ),
@@ -1123,7 +1058,7 @@ class _EpisodeTile extends StatelessWidget {
             left: 6,
             child: Text(
               'VIP',
-              style: _text(9, 12, _scoreColor, FontWeight.w800),
+              style: tvText(9, 12, tvScoreColor, FontWeight.w800),
             ),
           ),
       ],

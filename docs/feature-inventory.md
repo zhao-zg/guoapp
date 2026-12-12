@@ -49,6 +49,21 @@
   `lib/source_modules.dart`、`native/core/module_index.go`、
   `native/core/module_cloud_update_test.go`、`test/first_run_modules_test.dart`
 
+## 直播
+
+- 独立直播页（手机 / 平板 / 桌面网格，电视三栏）、分区与频道、节目单、收藏与最近观看、
+  播放页换台与节目单、api 3 的 `live` 能力。
+- 文件：`lib/ui/live/live_catalog.dart`、`lib/ui/live/live_page.dart`、
+  `lib/ui/live/television_live_page.dart`、`lib/ui/live/live_channel_tile.dart`、
+  `lib/ui/live/live_playback.dart`、`lib/ui/player/live_guide.dart`、
+  `lib/ui/player/live_channel_panel.dart`、`lib/ui/player/live_switch.dart`、
+  `lib/ui/widgets/television_panel.dart`、`lib/ui/widgets/television_style.dart`、
+  `native/core/app_live.go`、`native/core/provider_live.go`
+- 说明文档：`doc/live-epg-design.md`、`doc/tv-live-redesign.md`
+- 测试：`test/live_catalog_test.dart`、`test/live_switch_test.dart`、
+  `test/live_models_test.dart`、`test/live_sync_test.dart`、
+  `test/live_chapter_smoke_test.dart`、`native/core/app_live_test.go`
+
 ## 站源与发现页
 
 - 发现页站源胶囊、分类签名、封面加载与网格/卡片。

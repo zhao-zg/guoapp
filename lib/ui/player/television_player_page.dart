@@ -6,14 +6,17 @@ import 'package:media_kit/media_kit.dart';
 
 import '../../app_language.dart';
 import '../../android_exo_player.dart';
+import '../../models.dart';
 import '../../native_playback.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
 import '../app_scope.dart';
+import '../live/live_channel_logo.dart';
 import '../theme/motion.dart';
 import '../widgets/motion/motion_widgets.dart';
 import 'danmaku_overlay.dart';
 import 'fade_presence.dart';
+import 'live_channel_panel.dart';
 import 'playback_handle.dart';
 import 'playback_sheets.dart';
 import 'player_status.dart';
@@ -60,6 +63,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   final _audio = FocusNode();
   final _subtitle = FocusNode();
   final _retry = FocusNode();
+  final _channels = FocusNode();
+  final _guide = FocusNode();
+  final _favorite = FocusNode();
   final _options = <FocusNode>[];
   final _links = {for (final menu in _Menu.values) menu: LayerLink()};
   StreamSubscription<bool>? _playing;
@@ -67,6 +73,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   Timer? _hideTimer;
   Timer? _seekCommit;
   Timer? _seekDisplay;
+  Timer? _osdTimer;
+  Timer? _liveInfoTimer;
   bool _visible = true;
   bool _failed = false;
   _Menu? _menu;
@@ -75,6 +83,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   int _seekOffset = 0;
   bool _seekShown = false;
   bool _nativeLaunched = false;
+  LiveChannel? _osdChannel;
+  LiveWindow? _liveWindow;
+  int _liveInfoTicket = 0;
 
   PlaybackSession get _session => widget.handle.session;
 
@@ -88,6 +99,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _play.requestFocus();
       unawaited(_launchNativeTelevision());
+      if (mounted && _session.live) {
+        unawaited(_loadLiveInfo());
+      }
     });
   }
 
@@ -99,6 +113,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     _hideTimer?.cancel();
     _seekCommit?.cancel();
     _seekDisplay?.cancel();
+    _osdTimer?.cancel();
+    _liveInfoTimer?.cancel();
     for (final node in [
       _surface,
       _bar,
@@ -112,6 +128,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
       _audio,
       _subtitle,
       _retry,
+      _channels,
+      _guide,
+      _favorite,
       ..._options,
     ]) {
       node.dispose();
@@ -343,10 +362,148 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     _reveal();
   }
 
+  LiveChannel? get _currentChannel {
+    final neighbors = widget.handle.neighbors;
+    if (neighbors == null) return null;
+    return neighbors.channels
+        .where((channel) => channel.id == neighbors.currentId)
+        .firstOrNull;
+  }
+
+  bool get _currentFavorite {
+    final channel = _currentChannel;
+    if (channel == null) return false;
+    return _session.store.isLiveFavorite(channel.source, channel.id);
+  }
+
   void _switchChannel(int step) {
     if (widget.handle.neighbors == null) return;
-    unawaited(switchLiveChannel(widget.handle, step, onHint: _say));
-    _reveal();
+    unawaited(_switchChannelStep(step));
+  }
+
+  Future<void> _switchChannelStep(int step) async {
+    final target = await switchLiveChannel(widget.handle, step, onHint: _say);
+    if (!mounted) return;
+    if (target == null) {
+      unawaited(_loadLiveInfo());
+      return;
+    }
+    setState(() {});
+    _loadLiveInfo(channel: target, showOsd: true);
+  }
+
+  Future<void> _openChannelList() async {
+    final neighbors = widget.handle.neighbors;
+    if (neighbors == null) return;
+    final channels = neighbors.channels;
+    if (channels.isEmpty) return;
+    final windows = await _liveWindows(
+      channels,
+    ).timeout(const Duration(milliseconds: 1500), onTimeout: () => const {});
+    if (!mounted) return;
+    final chosen = await showLiveChannelPanel(
+      context,
+      channels: channels,
+      windows: windows,
+      currentId: widget.handle.neighbors?.currentId ?? '',
+    );
+    if (chosen == null || !mounted) return;
+    final target = await switchToChannel(widget.handle, chosen);
+    if (!mounted) return;
+    if (target == null) {
+      _say(tr('换台失败，请重试'));
+      unawaited(_loadLiveInfo());
+      return;
+    }
+    setState(() {});
+    _reveal(force: true);
+    _loadLiveInfo(channel: target, showOsd: true);
+  }
+
+  Future<void> _toggleLiveFavorite() async {
+    final channel = _currentChannel;
+    if (channel == null) return;
+    try {
+      await _session.store.toggleLiveFavorite(
+        LiveMark(
+          source: channel.source,
+          id: channel.id,
+          name: channel.name,
+          logo: channel.logo,
+        ),
+      );
+    } catch (_) {
+      _say(tr('收藏失败，请重试'));
+      return;
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<Map<String, LiveWindow>> _liveWindows(
+    List<LiveChannel> channels,
+  ) async {
+    final groups = <String, List<String>>{};
+    for (final channel in channels) {
+      if (!channel.epg) continue;
+      (groups[channel.source] ??= <String>[]).add(channel.id);
+    }
+    final merged = <String, LiveWindow>{};
+    await Future.wait([
+      for (final entry in groups.entries)
+        () async {
+          try {
+            merged.addAll(
+              await _session.repository.liveNow(entry.key, entry.value),
+            );
+          } catch (_) {}
+        }(),
+    ]);
+    return merged;
+  }
+
+  Future<void> _loadLiveInfo({
+    LiveChannel? channel,
+    bool showOsd = false,
+  }) async {
+    final target = channel ?? _currentChannel;
+    if (target == null) return;
+    final ticket = ++_liveInfoTicket;
+    if (showOsd) {
+      _liveInfoTimer?.cancel();
+      setState(() {
+        _liveWindow = null;
+        _osdChannel = target;
+      });
+      _osdTimer?.cancel();
+      _osdTimer = Timer(const Duration(milliseconds: 2600), () {
+        if (!mounted) return;
+        setState(() => _osdChannel = null);
+      });
+    }
+    try {
+      final windows = await _session.repository.liveNow(target.source, [
+        target.id,
+      ]);
+      if (!mounted || ticket != _liveInfoTicket) return;
+      setState(() => _liveWindow = windows[target.id]);
+      _scheduleLiveInfoRefresh();
+    } catch (_) {
+      if (!mounted || ticket != _liveInfoTicket) return;
+      setState(() => _liveWindow = null);
+    }
+  }
+
+  void _scheduleLiveInfoRefresh() {
+    _liveInfoTimer?.cancel();
+    final end = _liveWindow?.now?.end;
+    if (end == null) return;
+    final delay = end.difference(DateTime.now()) + const Duration(seconds: 2);
+    _liveInfoTimer = Timer(
+      delay.isNegative ? const Duration(seconds: 30) : delay,
+      () {
+        if (mounted) unawaited(_loadLiveInfo());
+      },
+    );
   }
 
   void _say(String text) {
@@ -359,7 +516,16 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   }
 
   Future<void> _openGuide() async {
-    await showLiveGuide(context, session: _session, handle: widget.handle);
+    final channel = _currentChannel;
+    if (channel == null) return;
+    await showLiveGuide(
+      context,
+      repository: _session.repository,
+      source: channel.source,
+      channelId: channel.id,
+      title: channel.name,
+    );
+    if (mounted) _reveal(force: true);
   }
 
   Future<void> _change(Future<void> Function() change) async {
@@ -373,28 +539,50 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     }
   }
 
-  List<FocusNode> get _row => [
-    _previous,
-    _play,
-    _next,
-    if (_session.danmakuSupported) _danmaku,
-    _speed,
-    _quality,
-    if (_session.hasMultipleAudio) _audio,
-    if (_session.hasSubtitleTracks) _subtitle,
-    if (!_session.audio) _fit,
-  ];
+  List<FocusNode> get _row => _session.live
+      ? [
+          _previous,
+          _play,
+          _next,
+          _channels,
+          _guide,
+          _favorite,
+          if (!_session.audio) _fit,
+        ]
+      : [
+          _previous,
+          _play,
+          _next,
+          if (_session.danmakuSupported) _danmaku,
+          _speed,
+          _quality,
+          if (_session.hasMultipleAudio) _audio,
+          if (_session.hasSubtitleTracks) _subtitle,
+          if (!_session.audio) _fit,
+        ];
 
-  bool _enabled(FocusNode node) =>
-      node == _previous && _session.hasPrevious ||
-      node == _next && _session.hasNext ||
-      node == _speed && _session.ready ||
-      node == _quality && _session.ready && !_session.local ||
-      node == _audio && _session.ready && _session.hasMultipleAudio ||
-      node == _subtitle && _session.ready && _session.hasSubtitleTracks ||
-      node == _play ||
-      node == _fit ||
-      node == _danmaku;
+  bool _enabled(FocusNode node) {
+    if (_session.live) {
+      final neighbors = widget.handle.neighbors;
+      if (node == _previous) return neighbors?.hasPrevious ?? false;
+      if (node == _next) return neighbors?.hasNext ?? false;
+      if (node == _channels || node == _guide || node == _favorite) {
+        return neighbors != null;
+      }
+      if (node == _play) return true;
+      if (node == _fit) return !_session.audio;
+      return false;
+    }
+    return node == _previous && _session.hasPrevious ||
+        node == _next && _session.hasNext ||
+        node == _speed && _session.ready ||
+        node == _quality && _session.ready && !_session.local ||
+        node == _audio && _session.ready && _session.hasMultipleAudio ||
+        node == _subtitle && _session.ready && _session.hasSubtitleTracks ||
+        node == _play ||
+        node == _fit ||
+        node == _danmaku;
+  }
 
   void _moveInRow(FocusNode from, int direction) {
     final row = _row;
@@ -411,10 +599,7 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     _Menu.speed => playbackSpeeds.reversed.toList(),
     _Menu.quality => [..._session.qualities, 0],
     _Menu.fit => VideoFit.values,
-    _Menu.audio => [
-      -1,
-      ..._session.audioTracks.map((t) => t['index'] as int),
-    ],
+    _Menu.audio => [-1, ..._session.audioTracks.map((t) => t['index'] as int)],
     _Menu.subtitle => [
       -1,
       ..._session.subtitleTracks.map((t) => t['index'] as int),
@@ -513,7 +698,7 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
         }
         return KeyEventResult.handled;
       case LogicalKeyboardKey.contextMenu:
-        if (down && _session.live) _openGuide();
+        if (down && _session.live) unawaited(_openChannelList());
         return KeyEventResult.handled;
     }
     if (_menu case final menu?) return _menuKey(menu, key);
@@ -523,7 +708,7 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
         ? 1
         : 0;
     // 直播没有时移，左右是死键；控件收起时直接换台，控件展开时留给焦点移动。
-    if (_session.live && horizontal != 0 && !_visible) {
+    if (_session.live && horizontal != 0 && !_visible && down) {
       _switchChannel(horizontal);
       return KeyEventResult.handled;
     }
@@ -557,7 +742,11 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
       if (horizontal != 0) {
         _moveInRow(node, horizontal);
       } else if (key == LogicalKeyboardKey.arrowUp) {
-        _bar.requestFocus();
+        if (_session.live) {
+          unawaited(_openChannelList());
+        } else {
+          _bar.requestFocus();
+        }
       }
     } else {
       _play.requestFocus();
@@ -613,8 +802,10 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
                       video: _session.videoSize,
                       fit: _session.videoFit,
                       style: _session.danmakuStyle,
-                      surfaceViewActive: _session.player.platform is AndroidExoPlayer &&
-                          (_session.player.platform as AndroidExoPlayer).useSurfaceView,
+                      surfaceViewActive:
+                          _session.player.platform is AndroidExoPlayer &&
+                          (_session.player.platform as AndroidExoPlayer)
+                              .useSurfaceView,
                     ),
                     Positioned.fill(
                       child: GestureDetector(
@@ -653,6 +844,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
                         child: _controls(context),
                       ),
                     ),
+                    if (!_visible && _osdChannel != null)
+                      _liveOsd(_osdChannel!),
                     if (_session.saveWarning case final warning?)
                       _saveWarning(warning),
                     if (_session.error case final error?)
@@ -689,20 +882,47 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
             spacing: 24,
             children: [
               Expanded(
-                child: Text(
-                  // 直播的标题就是台名，再拼章节名会出现「CCTV-1 直播 · 3 条线路」。
-                  _session.live
-                      ? _session.detail.drama.title
-                      : '${_session.detail.drama.title} ${_session.episode.label}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                    shadows: [Shadow(color: Color(0x66000000), blurRadius: 3)],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      // 直播的标题就是台名，再拼章节名会出现「CCTV-1 直播 · 3 条线路」。
+                      _session.live
+                          ? _session.detail.drama.title
+                          : '${_session.detail.drama.title} ${_session.episode.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                        shadows: [
+                          Shadow(color: Color(0x66000000), blurRadius: 3),
+                        ],
+                      ),
+                    ),
+                    if (_session.live && _liveWindow?.now != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          '${tr('正在播')} ${_liveWindow!.now!.title}  '
+                          '${_clock(_liveWindow!.now!.start)}-'
+                          '${_clock(_liveWindow!.now!.end)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFC9C9D3),
+                            fontSize: 15,
+                            height: 1.4,
+                            shadows: [
+                              Shadow(color: Color(0x66000000), blurRadius: 3),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               if (_visible &&
@@ -720,7 +940,7 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
             ],
           ),
         ),
-        _progress(bottom: 103, focusable: true),
+        _progress(bottom: 103, focusable: !_session.live),
         Positioned(
           left: televisionInset,
           right: televisionInset,
@@ -728,90 +948,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
           height: 60,
           child: Row(
             spacing: 12,
-            children: [
-              _round(
-                _previous,
-                Icons.skip_previous_rounded,
-                tr('上一集'),
-                () => _episode(-1),
-              ),
-              _round(
-                _play,
-                playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                playing ? tr('暂停') : tr('播放'),
-                _session.togglePlayback,
-                strong: true,
-              ),
-              _round(
-                _next,
-                Icons.skip_next_rounded,
-                tr('下一集'),
-                () => _episode(1),
-              ),
-              const Spacer(),
-              if (_session.danmakuSupported)
-                _pill(
-                  _danmaku,
-                  _session.danmakuEnabled ? tr('弹幕 开') : tr('弹幕 关'),
-                  _session.danmakuEnabled ? tr('关闭弹幕') : tr('打开弹幕'),
-                  () => unawaited(_change(_session.toggleDanmaku)),
-                  color: _session.danmakuEnabled ? colors.primary : null,
-                ),
-              CompositedTransformTarget(
-                link: _links[_Menu.speed]!,
-                child: _pill(
-                  _speed,
-                  '${_session.speed}x',
-                  tr('倍速'),
-                  () => _openMenu(_Menu.speed),
-                ),
-              ),
-              CompositedTransformTarget(
-                link: _links[_Menu.quality]!,
-                child: _pill(
-                  _quality,
-                  _session.qualityLabel,
-                  tr('清晰度'),
-                  () => _openMenu(_Menu.quality),
-                ),
-              ),
-              if (_session.hasMultipleAudio)
-                CompositedTransformTarget(
-                  link: _links[_Menu.audio]!,
-                  child: _pill(
-                    _audio,
-                    _audioTrackLabel(),
-                    tr('音轨'),
-                    () => _openMenu(_Menu.audio),
-                    color: _session.selectedAudioIndex > 0
-                        ? colors.primary
-                        : null,
-                  ),
-                ),
-              if (_session.hasSubtitleTracks)
-                CompositedTransformTarget(
-                  link: _links[_Menu.subtitle]!,
-                  child: _pill(
-                    _subtitle,
-                    _subtitleTrackLabel(),
-                    tr('字幕'),
-                    () => _openMenu(_Menu.subtitle),
-                    color: _session.selectedSubtitleIndex >= 0
-                        ? colors.primary
-                        : null,
-                  ),
-                ),
-              if (!_session.audio)
-                CompositedTransformTarget(
-                  link: _links[_Menu.fit]!,
-                  child: _pill(
-                    _fit,
-                    tr('比例 {0}', [_session.videoFit.label]),
-                    tr('画面比例'),
-                    () => _openMenu(_Menu.fit),
-                  ),
-                ),
-            ],
+            children: _session.live
+                ? _liveControls(colors)
+                : _videoControls(colors, playing),
           ),
         ),
         if (menu != null)
@@ -839,6 +978,254 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     fontFeatures: [FontFeature.tabularFigures()],
     shadows: [Shadow(color: Color(0x99000000), blurRadius: 3)],
   );
+
+  static String _clock(DateTime time) =>
+      '${time.hour.toString().padLeft(2, '0')}:'
+      '${time.minute.toString().padLeft(2, '0')}';
+
+  List<Widget> _liveControls(ColorScheme colors) => [
+    _round(
+      _previous,
+      Icons.skip_previous_rounded,
+      tr('上一频道'),
+      () => _episode(-1),
+    ),
+    _round(
+      _play,
+      _session.player.state.playing
+          ? Icons.pause_rounded
+          : Icons.play_arrow_rounded,
+      _session.player.state.playing ? tr('暂停') : tr('播放'),
+      _session.togglePlayback,
+      strong: true,
+    ),
+    _round(_next, Icons.skip_next_rounded, tr('下一频道'), () => _episode(1)),
+    const Spacer(),
+    _pill(_channels, tr('换台'), tr('频道列表'), () => unawaited(_openChannelList())),
+    _pill(_guide, tr('节目单'), tr('节目单'), () => unawaited(_openGuide())),
+    _pill(
+      _favorite,
+      _currentFavorite ? tr('已收藏') : tr('收藏'),
+      _currentFavorite ? tr('取消收藏') : tr('收藏频道'),
+      () => unawaited(_toggleLiveFavorite()),
+      color: _currentFavorite ? colors.primary : null,
+    ),
+    if (!_session.audio)
+      CompositedTransformTarget(
+        link: _links[_Menu.fit]!,
+        child: _pill(
+          _fit,
+          tr('比例 {0}', [_session.videoFit.label]),
+          tr('画面比例'),
+          () => _openMenu(_Menu.fit),
+        ),
+      ),
+  ];
+
+  List<Widget> _videoControls(ColorScheme colors, bool playing) => [
+    _round(
+      _previous,
+      Icons.skip_previous_rounded,
+      tr('上一集'),
+      () => _episode(-1),
+    ),
+    _round(
+      _play,
+      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      playing ? tr('暂停') : tr('播放'),
+      _session.togglePlayback,
+      strong: true,
+    ),
+    _round(_next, Icons.skip_next_rounded, tr('下一集'), () => _episode(1)),
+    const Spacer(),
+    if (_session.danmakuSupported)
+      _pill(
+        _danmaku,
+        _session.danmakuEnabled ? tr('弹幕 开') : tr('弹幕 关'),
+        _session.danmakuEnabled ? tr('关闭弹幕') : tr('打开弹幕'),
+        () => unawaited(_change(_session.toggleDanmaku)),
+        color: _session.danmakuEnabled ? colors.primary : null,
+      ),
+    CompositedTransformTarget(
+      link: _links[_Menu.speed]!,
+      child: _pill(
+        _speed,
+        '${_session.speed}x',
+        tr('倍速'),
+        () => _openMenu(_Menu.speed),
+      ),
+    ),
+    CompositedTransformTarget(
+      link: _links[_Menu.quality]!,
+      child: _pill(
+        _quality,
+        _session.qualityLabel,
+        tr('清晰度'),
+        () => _openMenu(_Menu.quality),
+      ),
+    ),
+    if (_session.hasMultipleAudio)
+      CompositedTransformTarget(
+        link: _links[_Menu.audio]!,
+        child: _pill(
+          _audio,
+          _audioTrackLabel(),
+          tr('音轨'),
+          () => _openMenu(_Menu.audio),
+          color: _session.selectedAudioIndex > 0 ? colors.primary : null,
+        ),
+      ),
+    if (_session.hasSubtitleTracks)
+      CompositedTransformTarget(
+        link: _links[_Menu.subtitle]!,
+        child: _pill(
+          _subtitle,
+          _subtitleTrackLabel(),
+          tr('字幕'),
+          () => _openMenu(_Menu.subtitle),
+          color: _session.selectedSubtitleIndex >= 0 ? colors.primary : null,
+        ),
+      ),
+    if (!_session.audio)
+      CompositedTransformTarget(
+        link: _links[_Menu.fit]!,
+        child: _pill(
+          _fit,
+          tr('比例 {0}', [_session.videoFit.label]),
+          tr('画面比例'),
+          () => _openMenu(_Menu.fit),
+        ),
+      ),
+  ];
+
+  Widget _liveOsd(LiveChannel channel) {
+    final now = _liveWindow?.now;
+    final nowAt = DateTime.now();
+    final neighbors = widget.handle.neighbors;
+    final index = neighbors == null
+        ? -1
+        : neighbors.channels.indexWhere((item) => item.id == channel.id);
+    return Positioned(
+      left: televisionInset,
+      right: televisionInset,
+      bottom: 64,
+      child: IgnorePointer(
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+            decoration: BoxDecoration(
+              color: const Color(0xD9101015),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0x22FFFFFF)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 104,
+                  height: 58,
+                  child: LiveChannelLogo(
+                    channel: channel,
+                    radius: 10,
+                    inset: 7,
+                    decodeWidth: 220,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          channel.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (index >= 0 && neighbors != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 10),
+                            child: Text(
+                              '${index + 1}/${neighbors.channels.length}',
+                              style: const TextStyle(
+                                color: Color(0xFF9A9AAA),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        if (_currentFavorite)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 8),
+                            child: Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: Color(0xFFF5C451),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    if (_liveWindow == null)
+                      const SizedBox.shrink()
+                    else if (now == null)
+                      const Text(
+                        '暂无节目单',
+                        style: TextStyle(
+                          color: Color(0xFF9A9AAA),
+                          fontSize: 14,
+                        ),
+                      )
+                    else ...[
+                      SizedBox(
+                        width: 340,
+                        child: Text(
+                          '${tr('正在播')} ${now.title}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFE6E6EC),
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: 340,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: now.progressAt(nowAt),
+                            minHeight: 3,
+                            backgroundColor: const Color(0x26FFFFFF),
+                            valueColor: const AlwaysStoppedAnimation(
+                              Color(0xFF8C7BFF),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '${_clock(now.start)}-${_clock(now.end)}',
+                        style: const TextStyle(
+                          color: Color(0xFF85859A),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _bubble() {
     final forward = _seekOffset >= 0;
@@ -1217,13 +1604,15 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
       _Menu.audio => switch (value as int) {
         -1 => tr('自动'),
         final index when index >= 0 && index < _session.audioTracks.length =>
-          _session.audioTracks[index]['label'] as String? ?? tr('音轨 {0}', [index + 1]),
+          _session.audioTracks[index]['label'] as String? ??
+              tr('音轨 {0}', [index + 1]),
         final index => tr('音轨 {0}', [index + 1]),
       },
       _Menu.subtitle => switch (value as int) {
         -1 => tr('关闭'),
         final index when index >= 0 && index < _session.subtitleTracks.length =>
-          _session.subtitleTracks[index]['label'] as String? ?? tr('字幕 {0}', [index + 1]),
+          _session.subtitleTracks[index]['label'] as String? ??
+              tr('字幕 {0}', [index + 1]),
         final index => tr('字幕 {0}', [index + 1]),
       },
     };

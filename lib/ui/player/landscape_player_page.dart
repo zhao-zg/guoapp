@@ -1308,7 +1308,7 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                     !episodes
                         ? ''
                         : session.live
-                        ? tr('直播频道')
+                        ? tr('电视直播')
                         : tr('共 {0} 集', [session.detail.episodes.length]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
