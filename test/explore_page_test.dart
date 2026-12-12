@@ -219,4 +219,38 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
     },
   );
+  testWidgets('电视端切换站源后回到推荐页', (tester) async {
+    final repository = _ExploreTestRepository();
+    final store = await openStore();
+    await store.setExploreBanner(false);
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _buildExploreApp(
+        repository: repository,
+        store: store,
+        formFactor: FormFactor.television,
+      ),
+    );
+    await tester.pump();
+    repository.pendingRecommendations.single.complete(
+      CatalogPage([drama('e1', title: '推荐首屏')]),
+    );
+    await tester.pump();
+    expect(find.text('推荐首屏'), findsOneWidget);
+
+    // 切到没有推荐能力的站源，再切回红果，应重新落在推荐页。
+    await store.setSource('hanxiaoquan');
+    await tester.pump();
+    await store.setSource('hongguo');
+    await tester.pump();
+    await tester.pump();
+    final request = repository.pendingRecommendations.last;
+    request.complete(CatalogPage([drama('e2', title: '回来后首屏')]));
+    await tester.pump();
+    expect(find.text('回来后首屏'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+  });
 }

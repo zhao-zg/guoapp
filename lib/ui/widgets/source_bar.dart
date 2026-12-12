@@ -77,8 +77,9 @@ class SourceBar extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
-            ?televisionLeading,
+            // 搜索放最左：电视端 tab 行占位宽，搜索跟在 tab 后面会飘到屏幕中间。
             ?televisionSearch,
+            ?televisionLeading,
             const Spacer(),
             Text(
               source,

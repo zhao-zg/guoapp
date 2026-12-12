@@ -211,4 +211,36 @@ void main() {
     expect(explore.source?.id, 'guipian');
     expect(explore.resume, isNull);
   });
+  test('切换站源后回到推荐页', () async {
+    if (!allSourcesEnabled) return;
+    late LocalStore store;
+    final explore = await _open(FakeRepository(), (value) async {
+      store = value;
+      await store.setSource('hanxiaoquan');
+    });
+    expect(explore.recommending, isFalse);
+
+    // 在没有推荐的站源里先翻到一个分类，再切回有推荐的站源。
+    explore.select('all');
+    await pumpEventQueue();
+    await store.setSource('hongguo');
+    await pumpEventQueue();
+    expect(explore.source?.id, 'hongguo');
+    expect(explore.recommending, isTrue, reason: '换回有推荐的站源应落在推荐页');
+  });
+
+  test('换到没有推荐的站源时落到全部而非停留在旧分类', () async {
+    if (!allSourcesEnabled) return;
+    late LocalStore store;
+    final explore = await _open(FakeRepository(), (value) async {
+      store = value;
+    });
+    explore.select('short_play');
+    await pumpEventQueue();
+
+    await store.setSource('huangdou');
+    await pumpEventQueue();
+    expect(explore.source?.id, 'huangdou');
+    expect(explore.tab.id, '');
+  });
 }
