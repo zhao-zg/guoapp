@@ -132,6 +132,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   DownloadConverter? _converter;
   MergeQueue? _merges;
   FollowUpdater? _followUpdater;
+  String _lastSource = '';
 
   NavigatorState? get _navigator => _navigators[_tab.index].currentState;
 
@@ -148,6 +149,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(_followFocus);
+    _lastSource = widget.store.source;
+    widget.store.addListener(_sourceChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       try {
@@ -208,6 +211,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.store.removeListener(_sourceChanged);
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_followFocus);
     for (final node in _tabFocus) {
@@ -239,6 +243,22 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       })
         tab,
   ];
+
+  /// 站源变了（换源、停用当前模块后自动回退）就回到发现页：
+  /// 站源的内容只在发现页展示，留在追剧/我的里会让人以为没生效。
+  void _sourceChanged() {
+    final source = widget.store.source;
+    if (source == _lastSource) return;
+    _lastSource = source;
+    if (source.isEmpty || !widget.store.canBrowse || _tab == AppTab.explore) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tab == AppTab.explore) return;
+      if (widget.store.source != source) return;
+      _select(AppTab.explore);
+    });
+  }
 
   void _select(AppTab tab) {
     _barsShown.value = true;
