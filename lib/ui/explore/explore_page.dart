@@ -500,9 +500,13 @@ class ExplorePageState extends State<ExplorePage> {
             padding: EdgeInsets.fromLTRB(inset, phone ? 12 : 16, inset, 0),
             child: hero,
           );
-    final hasLive = SourceSite.values.any(
-      (site) => site.live && widget.store.allowsSource(site.id),
-    );
+    // 只在「当前选中的站源本身支持直播」时才显示入口条：
+    // 之前按「装了任意直播源」判断，导致每个站源（和每个分类页）都挂着直播入口。
+    final current = explore.source;
+    final hasLive =
+        current != null &&
+        current.live &&
+        widget.store.allowsSource(current.id);
     final scroll = CustomScrollView(
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
@@ -533,6 +537,7 @@ class ExplorePageState extends State<ExplorePage> {
               ),
               child: LiveEntryBar(
                 store: widget.store,
+                source: current,
                 autofocus: television && hero == null,
               ),
             ),

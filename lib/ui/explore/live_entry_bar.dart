@@ -11,8 +11,16 @@ import '../shell/app_shell.dart' show openPage;
 
 /// 发现页顶部的直播入口条。只有装了支持直播的站源时才出现。
 class LiveEntryBar extends StatefulWidget {
-  const LiveEntryBar({super.key, required this.store, this.autofocus = false});
+  const LiveEntryBar({
+    super.key,
+    required this.store,
+    required this.source,
+    this.autofocus = false,
+  });
   final LocalStore store;
+
+  /// 当前选中的站源；入口条只在这个站源本身支持直播时才会被创建。
+  final SourceSite source;
   final bool autofocus;
 
   @override
@@ -33,16 +41,9 @@ class _LiveEntryBarState extends State<LiveEntryBar> {
     }
   }
 
-  List<SourceSite> get _sources => SourceSite.values
-      .where((site) => site.live && widget.store.allowsSource(site.id))
-      .toList(growable: false);
-
   Future<void> _load() async {
-    final sources = _sources;
-    if (sources.isEmpty || !mounted) return;
-    final source = sources.any((site) => site.id == widget.store.source)
-        ? widget.store.source
-        : sources.first.id;
+    if (!mounted) return;
+    final source = widget.source.id;
     final repository = AppScope.of(context).repository;
     try {
       final categories = await repository.liveCategories(source);
@@ -70,7 +71,7 @@ class _LiveEntryBarState extends State<LiveEntryBar> {
 
   @override
   Widget build(BuildContext context) {
-    if (_sources.isEmpty || _count == 0) return const SizedBox.shrink();
+    if (_count == 0) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -82,7 +83,7 @@ class _LiveEntryBarState extends State<LiveEntryBar> {
           autofocus: widget.autofocus,
           onTap: () => openPage<void>(
             context,
-            (_) => LivePage(store: widget.store),
+            (_) => LivePage(store: widget.store, initialSource: widget.source.id),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

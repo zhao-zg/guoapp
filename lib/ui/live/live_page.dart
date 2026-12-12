@@ -14,8 +14,11 @@ import 'live_playback.dart';
 ///
 /// 从发现页的入口条进入，不占导航 tab。
 class LivePage extends StatefulWidget {
-  const LivePage({super.key, required this.store});
+  const LivePage({super.key, required this.store, this.initialSource});
   final LocalStore store;
+
+  /// 入口带过来的站源 id；为空时按「当前站源（若支持直播）→ 第一个直播源」挑。
+  final String? initialSource;
 
   @override
   State<LivePage> createState() => _LivePageState();
@@ -37,9 +40,14 @@ class _LivePageState extends State<LivePage> {
     _sources = SourceSite.values
         .where((site) => site.live && widget.store.allowsSource(site.id))
         .toList(growable: false);
-    _source = _sources.any((site) => site.id == widget.store.source)
-        ? widget.store.source
-        : (_sources.isEmpty ? '' : _sources.first.id);
+    final preferred = widget.initialSource;
+    if (preferred != null && _sources.any((site) => site.id == preferred)) {
+      _source = preferred;
+    } else {
+      _source = _sources.any((site) => site.id == widget.store.source)
+          ? widget.store.source
+          : (_sources.isEmpty ? '' : _sources.first.id);
+    }
     unawaited(_load());
   }
 
