@@ -158,6 +158,20 @@ void main() {
       expect(store.liveRecent.map((mark) => mark.id).toList(), ['a', 'b']);
     });
 
+    test('收藏与最近观看变更会通知界面并触发同步', () async {
+      final store = await openStore();
+      var notices = 0;
+      final immediates = <bool>[];
+      store.addListener(() => notices++);
+      store.addSyncListener(immediates.add);
+
+      await store.toggleLiveFavorite(_mark('n'));
+      await store.recordLiveRecent(_mark('n'));
+
+      expect(notices, 2);
+      expect(immediates, [false, false]);
+    });
+
     test('applySyncSnapshot 写入直播收藏与最近', () async {
       final store = await openStore();
       final snapshot = SyncSnapshot(

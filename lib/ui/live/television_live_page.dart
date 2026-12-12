@@ -312,7 +312,19 @@ class _TelevisionLivePageState extends State<TelevisionLivePage> {
           logo: channel.logo,
         ),
       );
-    } catch (_) {
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is StateError
+          ? error.message.toString()
+          : tr('收藏失败，请重试');
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 2),
+          ),
+        );
       return;
     }
     if (!mounted) return;

@@ -817,7 +817,8 @@ class LocalStore extends ChangeNotifier {
     _liveFavorites = favorites;
     _liveRecent = List.unmodifiable(recent);
     _liveDeletedAt = Map.unmodifiable(deleted);
-    _libraryRevision++;
+    _notify();
+    _notifySync(immediate: false);
   }
 
   bool _backupFlag(String key) => switch (_settings[key]) {
