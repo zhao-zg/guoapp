@@ -15,4 +15,4 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 站源
 
-本体仅内置 `红果` 站源，站源是运行时加载的 JS 模块，由 GitHub 组织 `guoapp-modules` 统一管理。
+本体内置 `红果` 与 `直播频道（zhibo）` 两个站源，站源是运行时加载的 JS 模块，其余站源由 GitHub 组织 `guoapp-modules` 统一管理。内置站源由构建流程从各自仓库取 `manifest.json` 与 `main.js` 打进安装包（见 `.github/workflows/build.yml` 的「准备内置站源」）。

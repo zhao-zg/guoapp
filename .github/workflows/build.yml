@@ -173,17 +173,31 @@ jobs:
           repository: ${{ vars.HONGGUO_REPOSITORY || 'guoapp-modules/hongguo' }}
           ssh-key: ${{ secrets.HONGGUO_DEPLOY_KEY }}
           path: bundled-modules/hongguo
+      - &checkout-zhibo
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: ${{ vars.ZHIBO_REPOSITORY || 'zhao-zg/zhibo' }}
+          path: bundled-modules/zhibo
       - &prepare-bundled
         name: 准备内置站源
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f bundled-modules/hongguo/manifest.json ]; then
-            echo "BUNDLED_MODULES=bundled-modules/hongguo" >> "$GITHUB_ENV"
-          else
-            echo "BUNDLED_MODULES=" >> "$GITHUB_ENV"
-            echo "::warning::未取到内置站源 hongguo，本次不内置任何站源，用户可在模块商店自行安装"
-          fi
+          modules=""
+          for id in hongguo zhibo; do
+            if [ -f "bundled-modules/$id/manifest.json" ]; then
+              if [ -n "$modules" ]; then
+                modules="$modules,bundled-modules/$id"
+              else
+                modules="bundled-modules/$id"
+              fi
+            else
+              echo "::warning::未取到内置站源 $id，本次不内置该站源，用户可在模块商店自行安装"
+            fi
+          done
+          echo "BUNDLED_MODULES=$modules" >> "$GITHUB_ENV"
+          echo "本次内置站源：${modules:-无}"
       - &setup-python
         uses: actions/setup-python@v5
         with:
@@ -274,6 +288,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *checkout-zhibo
       - *prepare-bundled
       - *setup-go
       - *setup-python
@@ -314,6 +329,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *checkout-zhibo
       - *prepare-bundled
       - *setup-python
       - *setup-go
@@ -357,6 +373,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *checkout-zhibo
       - *prepare-bundled
       - *setup-python
       - *setup-go
@@ -399,6 +416,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *checkout-zhibo
       - *prepare-bundled
       - *setup-python
       - *setup-go
@@ -440,6 +458,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - *checkout-hongguo
+      - *checkout-zhibo
       - *prepare-bundled
       - *setup-python
       - *setup-go
@@ -496,7 +515,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > notes.md <<EOF
-          版本 ${VERSION}。安装包内置红果站源，其余站源在 设置 › 站源 › 模块管理 的模块商店安装。
+          版本 ${VERSION}。安装包内置红果与直播频道（电视直播）站源，其余站源在 设置 › 站源 › 模块管理 的模块商店安装。
 
           Android：
           - *-arm64-v8a.apk：适用于较新的安卓设备
@@ -605,7 +624,7 @@ jobs:
           cat > notes.md <<EOF
           由 \`main\` 分支构建的滚动测试版（版本基线 ${VERSION}，日期 ${BUILD_DATE}，提交 \`${SHORT_SHA}\`）。
           与正式版使用相同包名和签名证书，可直接覆盖正式版或旧测试版安装；若需回退到低构建号正式版请先卸载或等待下一个正式版发布。
-          安装包内置红果站源，其余站源在 设置 › 站源 › 模块管理 的模块商店安装。
+          安装包内置红果与直播频道（电视直播）站源，其余站源在 设置 › 站源 › 模块管理 的模块商店安装。
 
           Android：
           - *-arm64-v8a.apk：适用于较新的安卓设备

@@ -489,3 +489,6 @@ if (_session.live) return;   // 直播依赖会话的换线 / 换台 / 无进度
 播放页补上换台面板、频道提示、节目单面板与收藏入口。细节见
 `doc/tv-live-redesign.md`。
 
+同一版本起，直播站源（zhibo）改为随安装包内置：构建流程从 `zhao-zg/zhibo` 取
+`manifest.json` 与 `main.js` 打进包内，首次启动自动安装；模块商店与云更新仍可覆盖为新版本。
+

@@ -53,6 +53,9 @@
 
 - 独立直播页（手机 / 平板 / 桌面网格，电视三栏）、分区与频道、节目单、收藏与最近观看、
   播放页换台与节目单、api 3 的 `live` 能力。
+- 电视直播站源（zhibo）随安装包内置：构建时从 `zhao-zg/zhibo` 取 `manifest.json` 与
+  `main.js` 打进包内，首次启动即出现在站源列表，无需去模块商店安装；
+  以后仍可由模块商店 / 云更新覆盖为新版本。
 - 文件：`lib/ui/live/live_catalog.dart`、`lib/ui/live/live_page.dart`、
   `lib/ui/live/television_live_page.dart`、`lib/ui/live/live_channel_tile.dart`、
   `lib/ui/live/live_playback.dart`、`lib/ui/player/live_guide.dart`、
