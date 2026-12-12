@@ -4,6 +4,9 @@ import 'package:duanju_app/models.dart';
 import 'package:duanju_app/webdav_sync_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fakes.dart';
+import 'support/source_fixture.dart';
+
 LiveMark _mark(String id, {int at = 1, String source = 'zhibo'}) =>
     LiveMark(source: source, id: id, name: '频道 $id', logo: 'https://x/$id.png', at: at);
 
@@ -96,6 +99,85 @@ void main() {
       expect(merged.liveDeletedAt.containsKey('zhibo:b'), isTrue);
       expect(merged.liveRecent.first.key, 'zhibo:c');
       expect(merged.liveRecent.length, 2);
+    });
+  });
+  group('LocalStore 直播落盘', () {
+    setUp(() {
+      // allowsSource 依赖已安装站源：在全局夹具之上补一个 zhibo。
+      installSourceFixture();
+      SourceSite.install([
+        ...SourceSite.allValues,
+        const SourceSite('zhibo', '直播频道', '', live: true),
+      ]);
+    });
+
+    tearDown(installSourceFixture);
+
+    test('收藏与最近观看写 live.json 并能重启恢复', () async {
+      final store = await openStore();
+      final a = _mark('a', at: 0);
+      final b = _mark('b', at: 0);
+      await store.toggleLiveFavorite(a);
+      await store.toggleLiveFavorite(b);
+      await store.recordLiveRecent(a);
+      expect(store.isLiveFavorite('zhibo', 'a'), isTrue);
+      expect(store.liveFavorites, hasLength(2));
+
+      final restarted = await restartStore(store);
+      expect(restarted.isLiveFavorite('zhibo', 'a'), isTrue);
+      expect(restarted.isLiveFavorite('zhibo', 'b'), isTrue);
+      expect(restarted.liveRecent.single.key, 'zhibo:a');
+    });
+
+    test('取消收藏写墓碑，重启后不会复活', () async {
+      final store = await openStore();
+      final mark = _mark('c');
+      await store.toggleLiveFavorite(mark);
+      expect(store.isLiveFavorite('zhibo', 'c'), isTrue);
+      await store.toggleLiveFavorite(mark);
+      expect(store.isLiveFavorite('zhibo', 'c'), isFalse);
+
+      // 真正要防的是「远端还留着这条收藏」：本机必须把墓碑落盘。
+      final dump = await store.files.dump();
+      final liveKeys = dump.keys.where((key) => key.endsWith('live.json'));
+      expect(liveKeys, hasLength(1));
+      final raw = dump[liveKeys.single];
+      expect(raw, isNotNull);
+      expect(raw.toString(), contains('deleted'));
+      expect(raw.toString(), contains('zhibo:c'));
+
+      final restarted = await restartStore(store);
+      expect(restarted.isLiveFavorite('zhibo', 'c'), isFalse);
+    });
+
+    test('最近观看去重并只留最新一条', () async {
+      final store = await openStore();
+      await store.recordLiveRecent(_mark('a', at: 0));
+      await store.recordLiveRecent(_mark('b', at: 0));
+      await store.recordLiveRecent(_mark('a', at: 0));
+      expect(store.liveRecent.map((mark) => mark.id).toList(), ['a', 'b']);
+    });
+
+    test('applySyncSnapshot 写入直播收藏与最近', () async {
+      final store = await openStore();
+      final snapshot = SyncSnapshot(
+        history: const [],
+        favorites: const [],
+        followStates: const {},
+        liveFavorites: [_mark('x', at: 5)],
+        liveRecent: [_mark('y', at: 6)],
+        liveDeletedAt: const {'zhibo:z': 7},
+      );
+      final applied = await store.applySyncSnapshot(
+        snapshot,
+        epoch: store.profileEpoch,
+      );
+      expect(applied, isTrue);
+      expect(store.isLiveFavorite('zhibo', 'x'), isTrue);
+      expect(store.liveRecent.single.key, 'zhibo:y');
+
+      final restarted = await restartStore(store);
+      expect(restarted.isLiveFavorite('zhibo', 'x'), isTrue);
     });
   });
 }
