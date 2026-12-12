@@ -15,6 +15,10 @@ import '../theme/motion.dart';
 const vipGold = Color(0xFFF6C86B);
 const onVipGold = Color(0xFF40300D);
 
+/// 直播频道台标的底色与线条色：台标多为透明底的白色线条，深色底在任何主题下都看得清。
+const liveCoverTray = Color(0xFF23232B);
+const liveCoverInk = Color(0xFF9A9AAA);
+
 class VipBadge extends StatelessWidget {
   const VipBadge({super.key});
 
@@ -65,16 +69,17 @@ class DramaCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final live = SourceSite.byId(drama.source).live;
     final placeholder = ColoredBox(
-      color: colors.surfaceContainerHighest,
+      color: live ? liveCoverTray : colors.surfaceContainerHighest,
       child: LayoutBuilder(
         builder: (context, box) {
           final side = math.min(box.maxWidth, box.maxHeight);
           return Center(
             child: Icon(
-              Icons.movie_creation_outlined,
+              live ? Icons.live_tv_rounded : Icons.movie_creation_outlined,
               size: side.isFinite ? (side * .3).clamp(16.0, 36.0) : 36,
-              color: colors.onSurfaceVariant,
+              color: live ? liveCoverInk : colors.onSurfaceVariant,
             ),
           );
         },
@@ -87,8 +92,13 @@ class DramaCover extends StatelessWidget {
             repository: AppScope.of(context).repository,
             placeholder: placeholder,
             decodeWidth: decodeWidth,
+            fit: live ? BoxFit.contain : BoxFit.cover,
+            retryable: !live,
           )
         : placeholder;
+    if (live) {
+      image = Padding(padding: EdgeInsets.all(radius + 4), child: image);
+    }
     final blurred =
         CoverBlurScope.of(context)?.blurs(drama, explore: exploreBlur) ?? false;
     if (blurred) {
@@ -112,77 +122,109 @@ class DramaCover extends StatelessWidget {
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          image,
-          if (details)
-            const IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.center,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xC7000000)],
+      child: ColoredBox(
+        color: live ? liveCoverTray : Colors.transparent,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            image,
+            if (live && details)
+              Positioned(
+                left: 8,
+                top: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    tr('直播'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ),
-            ),
-          if (details && (drama.badge.isNotEmpty || drama.episodes > 0))
-            Positioned(
-              left: 9,
-              bottom: 9,
-              child: Text(
-                drama.badge.isNotEmpty
-                    ? drama.badge
-                    : tr('共 {0} 集', [drama.episodes]),
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-              ),
-            ),
-          if (details && showScore && drama.score.isNotEmpty)
-            Positioned(
-              right: 9,
-              bottom: 9,
-              child: Text(
-                drama.score,
-                style: const TextStyle(
-                  color: Color(0xFFFFC542),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+            if (details && !live)
+              const IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.center,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xC7000000)],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          if (quality.isNotEmpty)
-            Positioned(
-              right: 8,
-              top: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(6),
-                ),
+            if (details &&
+                !live &&
+                (drama.badge.isNotEmpty || drama.episodes > 0))
+              Positioned(
+                left: 9,
+                bottom: 9,
                 child: Text(
-                  quality,
+                  drama.badge.isNotEmpty
+                      ? drama.badge
+                      : tr('共 {0} 集', [drama.episodes]),
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ),
+            if (details && showScore && drama.score.isNotEmpty)
+              Positioned(
+                right: 9,
+                bottom: 9,
+                child: Text(
+                  drama.score,
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10.5,
+                    color: Color(0xFFFFC542),
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    height: 1.3,
                   ),
                 ),
               ),
-            ),
-          if (details && drama.vip)
-            Positioned(
-              left: rank == null ? 8 : null,
-              right: rank == null ? null : 8,
-              top: 8,
-              child: const VipBadge(),
-            ),
-          if (rank case final rank?)
-            Positioned(left: 0, top: 0, child: RankBadge(rank: rank)),
-        ],
+            if (quality.isNotEmpty)
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    quality,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ),
+            if (details && !live && drama.vip)
+              Positioned(
+                left: rank == null ? 8 : null,
+                right: rank == null ? null : 8,
+                top: 8,
+                child: const VipBadge(),
+              ),
+            if (rank case final rank?)
+              Positioned(left: 0, top: 0, child: RankBadge(rank: rank)),
+          ],
+        ),
       ),
     );
   }

@@ -17,8 +17,8 @@ class LiveChannelLogo extends StatelessWidget {
   });
 
   /// 台标底色固定用深色：CCTV 一类的台标是白色线条加透明背景，浅色主题下也要看得清。
-  static const trayColor = Color(0xFF23232B);
-  static const fallbackInk = Color(0xFF9A9AAA);
+  static const trayColor = liveCoverTray;
+  static const fallbackInk = liveCoverInk;
 
   final LiveChannel channel;
   final double radius;

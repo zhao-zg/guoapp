@@ -742,11 +742,14 @@ class _FollowPageState extends State<FollowPage> {
     FocusNode? focusNode,
   }) {
     final drama = entry.displayDrama;
+    final site = SourceSite.byId(drama.source);
     final watch = widget.store.watched(drama.id);
     final total = drama.episodes;
     final String caption;
     String? longCaption;
-    if (watch == null) {
+    if (site.live) {
+      caption = tr('正在直播');
+    } else if (watch == null) {
       caption = total > 0 ? tr('未观看 · 共 {0} 集', [total]) : tr('未观看');
     } else if (total > 0 && watch.episode >= total && watch.finished) {
       caption = tr('已看完');
@@ -767,10 +770,14 @@ class _FollowPageState extends State<FollowPage> {
     return ProgressPoster(
       drama: drama,
       focusNode: focusNode,
-      progress: watch != null && total > 0 ? watch.episode / total : 0,
+      progress: site.live
+          ? null
+          : watch != null && total > 0
+          ? watch.episode / total
+          : 0,
       caption: caption,
       longCaption: longCaption,
-      tag: SourceSite.byId(drama.source).name,
+      tag: site.name,
       badge: entry.updateBadge,
       cornerBadge: cornerBadge,
       selected: selection?.contains(entry.key),
