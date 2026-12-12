@@ -1,8 +1,8 @@
 import 'app_language.dart';
 import 'models.dart';
 
-/// 站源在用户权限里的分类：限制级优先，其余按来源分为内置与在线仓库。
-enum SourceKind { restricted, builtin, online }
+/// 站源在用户权限里的分类：先按来源分为内置与在线仓库，限制级统一排在最后。
+enum SourceKind { builtin, online, restricted }
 
 String sourceKindLabel(SourceKind kind) => switch (kind) {
   SourceKind.restricted => tr('限制级'),

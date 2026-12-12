@@ -19,7 +19,7 @@ void main() {
     );
   });
 
-  test('按限制级、内置、在线仓库分组且保持顺序', () {
+  test('按内置、在线仓库、限制级分组且保持顺序', () {
     final groups = groupSourcesByKind([
       _site('online'),
       _site('adult', adult: true),
@@ -28,16 +28,16 @@ void main() {
     ]);
     expect(
       [for (final (kind, _) in groups) kind],
-      [SourceKind.restricted, SourceKind.builtin, SourceKind.online],
+      [SourceKind.builtin, SourceKind.online, SourceKind.restricted],
     );
     expect(
       [
         for (final (_, sites) in groups) [for (final site in sites) site.id],
       ],
       [
-        ['adult', 'adultOnline'],
         ['builtin'],
         ['online'],
+        ['adult', 'adultOnline'],
       ],
     );
   });
