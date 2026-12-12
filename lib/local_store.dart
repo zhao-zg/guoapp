@@ -145,6 +145,9 @@ class LocalStore extends ChangeNotifier {
   Object? _appConfigKey;
   final Map<String, WatchEntry> _history = {};
   Map<String, Drama> _favorites = {};
+  Map<String, LiveMark> _liveFavorites = {};
+  List<LiveMark> _liveRecent = const [];
+  Map<String, int> _liveDeletedAt = {};
   Map<String, FollowState> _followStates = {};
   Map<String, FollowCheck> _followChecks = {};
   SyncMeta _syncMeta = const SyncMeta();
@@ -381,6 +384,9 @@ class LocalStore extends ChangeNotifier {
   Future<void> _loadUser() async {
     _history.clear();
     _favorites.clear();
+    _liveFavorites = {};
+    _liveRecent = const [];
+    _liveDeletedAt = {};
     _followStates.clear();
     _followChecks = {};
     _syncMeta = const SyncMeta();
@@ -396,6 +402,7 @@ class LocalStore extends ChangeNotifier {
       _readFavorites(id),
       _readFile(_userFile(id, 'followChecks')),
       _readFile(_userFile(id, 'syncMeta')),
+      _readFile(_userFile(id, 'live')),
     ]);
     final userSettings = loaded[0] as Map<String, Object?>;
     final rawHistory = loaded[1];
@@ -403,6 +410,7 @@ class LocalStore extends ChangeNotifier {
         loaded[2] as ({List<Object?> favorites, Map<String, Object?> states});
     final rawChecks = loaded[3];
     final rawSyncMeta = loaded[4];
+    final rawLive = loaded[5];
     _userSettings = userSettings;
     final savedSource = _userSettings['source'];
     if (savedSource is String &&
@@ -430,6 +438,29 @@ class LocalStore extends ChangeNotifier {
       } catch (_) {
         _followStates[drama.id] = FollowState.initial(drama);
       }
+    }
+    if (rawLive is Map) {
+      final favorites = <String, LiveMark>{};
+      for (final row in _rows(rawLive['favorites'])) {
+        if (LiveMark.fromJson(row) case final mark?) {
+          favorites[mark.key] = mark;
+        }
+      }
+      _liveFavorites = favorites;
+      _liveRecent = [
+        for (final row in _rows(rawLive['recent'])) ?LiveMark.fromJson(row),
+      ];
+      final deleted = <String, int>{};
+      final rawDeleted = rawLive['deleted'];
+      if (rawDeleted is Map) {
+        for (final entry in rawDeleted.entries) {
+          final at = intValue(entry.value);
+          if (at > 0 && entry.key is String) {
+            deleted[entry.key as String] = at;
+          }
+        }
+      }
+      _liveDeletedAt = deleted;
     }
     final checks = _map(rawChecks);
     for (final entry in checks.entries) {
@@ -705,6 +736,75 @@ class LocalStore extends ChangeNotifier {
       _favorites[id] != null && allowsSource(_favorites[id]!.source);
   FollowState? following(String id) =>
       isFavorite(id) ? _followStates[id] : null;
+
+  List<LiveMark> get liveFavorites => List.unmodifiable(
+    _liveFavorites.values.where((mark) => allowsSource(mark.source)).toList(),
+  );
+
+  List<LiveMark> get liveRecent => List.unmodifiable(
+    _liveRecent.where((mark) => allowsSource(mark.source)).take(20).toList(),
+  );
+
+  bool isLiveFavorite(String source, String id) =>
+      _liveFavorites['$source:$id'] != null;
+
+  Future<void> toggleLiveFavorite(LiveMark mark) {
+    final epoch = _epoch;
+    return _queue(() async {
+      if (!allowsSource(mark.source) || epoch != _epoch) return;
+      final favorites = Map<String, LiveMark>.of(_liveFavorites);
+      final deleted = Map<String, int>.of(_liveDeletedAt);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (favorites.remove(mark.key) == null) {
+        if (favorites.length >= 500) {
+          throw StateError(tr('收藏频道已达上限，请先整理'));
+        }
+        favorites[mark.key] = mark.copyWith(at: now);
+        deleted.remove(mark.key);
+      } else {
+        deleted[mark.key] = now;
+      }
+      await _saveLive(favorites, _liveRecent, deleted);
+    });
+  }
+
+  Future<void> recordLiveRecent(LiveMark mark) {
+    final epoch = _epoch;
+    return _queue(() async {
+      if (!allowsSource(mark.source) || epoch != _epoch) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final recent = [
+        mark.copyWith(at: now),
+        for (final item in _liveRecent)
+          if (item.key != mark.key) item,
+      ].take(20).toList();
+      await _saveLive(_liveFavorites, recent, _liveDeletedAt);
+    });
+  }
+
+  Future<void> clearLiveRecent() {
+    final epoch = _epoch;
+    return _queue(() async {
+      if (epoch != _epoch) return;
+      await _saveLive(_liveFavorites, const [], _liveDeletedAt);
+    });
+  }
+
+  Future<void> _saveLive(
+    Map<String, LiveMark> favorites,
+    List<LiveMark> recent,
+    Map<String, int> deleted,
+  ) async {
+    await _write(_userFile(_current, 'live'), {
+      'favorites': [for (final mark in favorites.values) mark.toJson()],
+      'recent': [for (final mark in recent) mark.toJson()],
+      if (deleted.isNotEmpty) 'deleted': deleted,
+    });
+    _liveFavorites = favorites;
+    _liveRecent = List.unmodifiable(recent);
+    _liveDeletedAt = Map.unmodifiable(deleted);
+    _libraryRevision++;
+  }
 
   bool _backupFlag(String key) => switch (_settings[key]) {
     final bool value => value,
@@ -1555,6 +1655,9 @@ class LocalStore extends ChangeNotifier {
       favorites: _favorites.values.toList(),
       followStates: Map<String, FollowState>.of(_followStates),
       recentSearches: recentSearches,
+      liveFavorites: _liveFavorites.values.toList(),
+      liveRecent: _liveRecent,
+      liveDeletedAt: Map<String, int>.of(_liveDeletedAt),
       meta: _syncMeta,
       updatedAt: DateTime.now(),
     );
@@ -1600,6 +1703,19 @@ class LocalStore extends ChangeNotifier {
       ]);
       await _write(_userFile(_current, 'settings'), nextUserSettings);
       await _write(_userFile(_current, 'syncMeta'), prunedMeta.toJson());
+      final liveFavorites = {
+        for (final mark in snapshot.liveFavorites) mark.key: mark,
+      };
+      final liveRecent = snapshot.liveRecent.take(20).toList();
+      await _write(_userFile(_current, 'live'), {
+        'favorites': [for (final mark in liveFavorites.values) mark.toJson()],
+        'recent': [for (final mark in liveRecent) mark.toJson()],
+        if (snapshot.liveDeletedAt.isNotEmpty)
+          'deleted': snapshot.liveDeletedAt,
+      });
+      _liveFavorites = liveFavorites;
+      _liveRecent = List.unmodifiable(liveRecent);
+      _liveDeletedAt = Map.of(snapshot.liveDeletedAt);
       _followStates
         ..clear()
         ..addAll(states);

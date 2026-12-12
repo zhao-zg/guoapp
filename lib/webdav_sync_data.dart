@@ -10,6 +10,7 @@ import 'models.dart';
 const webDavMaxSyncBytes = 8 * 1024 * 1024;
 const webDavMaxHistory = 300;
 const webDavMaxFavorites = 20000;
+const webDavMaxLiveFavorites = 500;
 const webDavMaxRecentSearches = 100;
 const webDavMaxSearchRunes = 80;
 const _maxTombstones = 2000;
@@ -330,6 +331,9 @@ class SyncSnapshot {
     required this.favorites,
     required this.followStates,
     this.recentSearches = const [],
+    this.liveFavorites = const [],
+    this.liveRecent = const [],
+    this.liveDeletedAt = const {},
     this.meta = const SyncMeta(),
     this.updatedAt,
   });
@@ -338,6 +342,9 @@ class SyncSnapshot {
   final List<Drama> favorites;
   final Map<String, FollowState> followStates;
   final List<String> recentSearches;
+  final List<LiveMark> liveFavorites;
+  final List<LiveMark> liveRecent;
+  final Map<String, int> liveDeletedAt;
   final SyncMeta meta;
   final DateTime? updatedAt;
 
@@ -363,6 +370,11 @@ class SyncSnapshot {
         for (final key in sortedStateKeys) key: followStates[key]!.toJson(),
       },
       'recentSearches': recentSearches,
+      if (liveFavorites.isNotEmpty)
+        'liveFavorites': [for (final mark in liveFavorites) mark.toJson()],
+      if (liveRecent.isNotEmpty)
+        'liveRecent': [for (final mark in liveRecent) mark.toJson()],
+      if (liveDeletedAt.isNotEmpty) 'liveDeletedAt': liveDeletedAt,
       'meta': meta.toJson(),
     });
     if (utf8.encode(content).length > webDavMaxSyncBytes) {
@@ -428,6 +440,30 @@ class SyncSnapshot {
         recentSearches.add(query);
       }
     }
+    final liveFavorites = <LiveMark>[];
+    final liveRecent = <LiveMark>[];
+    final liveDeletedAt = <String, int>{};
+    if (data['liveFavorites'] case final List rows) {
+      if (rows.length > webDavMaxLiveFavorites) {
+        throw FormatException(tr('云端直播收藏记录过多'));
+      }
+      for (final row in rows) {
+        if (LiveMark.fromJson(row) case final mark?) liveFavorites.add(mark);
+      }
+    }
+    if (data['liveRecent'] case final List rows) {
+      for (final row in rows.take(20)) {
+        if (LiveMark.fromJson(row) case final mark?) liveRecent.add(mark);
+      }
+    }
+    if (data['liveDeletedAt'] case final Map rows) {
+      for (final entry in rows.entries) {
+        final at = intValue(entry.value);
+        if (at > 0 && entry.key is String) {
+          liveDeletedAt[entry.key as String] = at;
+        }
+      }
+    }
     final meta = SyncMeta.fromJson(data['meta']);
     final updatedAt = data['updatedAt'] is String
         ? DateTime.tryParse(data['updatedAt'] as String)
@@ -437,6 +473,9 @@ class SyncSnapshot {
       favorites: favorites,
       followStates: followStates,
       recentSearches: recentSearches,
+      liveFavorites: liveFavorites,
+      liveRecent: liveRecent,
+      liveDeletedAt: liveDeletedAt,
       meta: meta,
       updatedAt: updatedAt,
     );
@@ -673,11 +712,49 @@ SyncMergeResult mergeSyncSnapshots(
     activeSearchKeys: mergedSearchKeys,
   );
 
+  final mergedLiveDeleted = _maxMap(local.liveDeletedAt, remote.liveDeletedAt);
+  final liveCandidates = <String, LiveMark>{
+    for (final mark in remote.liveFavorites) mark.key: mark,
+    for (final mark in local.liveFavorites) mark.key: mark,
+  };
+  final mergedLiveFavorites = <LiveMark>[];
+  for (final entry in liveCandidates.entries) {
+    final mark = entry.value;
+    if ((mergedLiveDeleted[entry.key] ?? 0) >= mark.at) continue;
+    mergedLiveDeleted.remove(entry.key);
+    mergedLiveFavorites.add(mark);
+  }
+  mergedLiveFavorites.sort((a, b) {
+    final cmp = a.at.compareTo(b.at);
+    return cmp != 0 ? cmp : a.key.compareTo(b.key);
+  });
+  if (mergedLiveFavorites.length > webDavMaxLiveFavorites) {
+    mergedLiveFavorites.removeRange(
+      0,
+      mergedLiveFavorites.length - webDavMaxLiveFavorites,
+    );
+  }
+  final mergedLiveRecent = <String, LiveMark>{};
+  for (final mark in [...remote.liveRecent, ...local.liveRecent]) {
+    final existing = mergedLiveRecent[mark.key];
+    if (existing == null || mark.at > existing.at) {
+      mergedLiveRecent[mark.key] = mark;
+    }
+  }
+  final mergedLiveRecentList = mergedLiveRecent.values.toList()
+    ..sort((a, b) {
+      final cmp = b.at.compareTo(a.at);
+      return cmp != 0 ? cmp : a.key.compareTo(b.key);
+    });
+
   final merged = SyncSnapshot(
     history: mergedHistoryList,
     favorites: mergedFavorites,
     followStates: mergedStates,
     recentSearches: mergedRecentSearches,
+    liveFavorites: mergedLiveFavorites,
+    liveRecent: mergedLiveRecentList.take(20).toList(),
+    liveDeletedAt: mergedLiveDeleted,
     meta: mergedMeta,
     updatedAt: timestamp,
   );

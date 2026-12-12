@@ -403,6 +403,22 @@ abstract class AppRepository {
   Future<PlaybackPlan> fallback(PlaybackPlan current);
   Future<void> cancelPlayback();
   Future<void> release(String session);
+
+  Future<List<LiveCategory>> liveCategories(String source) async => const [];
+  Future<List<LiveChannel>> liveChannels(
+    String source, {
+    String category = '',
+  }) async => const [];
+  Future<Map<String, LiveWindow>> liveNow(
+    String source,
+    List<String> channelIds,
+  ) async => const {};
+  Future<Map<String, List<LiveProgram>>> livePrograms(
+    String source,
+    List<String> channelIds, {
+    required DateTime from,
+    required DateTime to,
+  }) async => const {};
 }
 
 class NativeRepository extends AppRepository {
@@ -1001,6 +1017,12 @@ class NativeRepository extends AppRepository {
     'cancel',
     'disconnect',
   };
+  static const _liveActions = {
+    'liveCategories',
+    'liveChannels',
+    'liveNow',
+    'livePrograms',
+  };
   static const _browseActions = {
     'catalog',
     'cached',
@@ -1008,6 +1030,10 @@ class NativeRepository extends AppRepository {
     'recommendations',
     'cachedRecommendations',
     'suggestions',
+    'liveCategories',
+    'liveChannels',
+    'liveNow',
+    'livePrograms',
   };
   static const _dramaActions = {
     'cover',
@@ -1039,6 +1065,10 @@ class NativeRepository extends AppRepository {
     'metadata',
     'danmaku',
     'preload',
+    'liveCategories',
+    'liveChannels',
+    'liveNow',
+    'livePrograms',
   };
   static const _sourceTimeoutActions = {
     'catalog',
@@ -1056,6 +1086,10 @@ class NativeRepository extends AppRepository {
     'followSeasons',
     'resolve',
     'fallback',
+    'liveCategories',
+    'liveChannels',
+    'liveNow',
+    'livePrograms',
   };
 
   void _ingestCoverPaths(Object? raw) {
@@ -1114,6 +1148,9 @@ class NativeRepository extends AppRepository {
               ? 15
               : action == 'preload'
               ? 20
+              // 直播页首帧不能被 EPG 拖住：这四个动作单独一档。
+              : _liveActions.contains(action)
+              ? 12
               : 70,
         ),
       );
@@ -1556,6 +1593,87 @@ class NativeRepository extends AppRepository {
   Future<DramaDetail> detail(Drama drama) async => DramaDetail.fromJson(
     await _call({'action': 'detail', 'drama': drama.toJson()}),
   );
+
+  @override
+  Future<List<LiveCategory>> liveCategories(String source) async {
+    _authorize(source, browse: true);
+    final result = await _read('liveCategories-$source', {
+      'action': 'liveCategories',
+      'source': source,
+    });
+    return [
+      for (final row in result['items'] as List? ?? const [])
+        LiveCategory.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
+  }
+
+  @override
+  Future<List<LiveChannel>> liveChannels(
+    String source, {
+    String category = '',
+  }) async {
+    _authorize(source, browse: true);
+    final result = await _read('liveChannels-$source-$category', {
+      'action': 'liveChannels',
+      'source': source,
+      'category': category,
+    });
+    return [
+      for (final row in result['items'] as List? ?? const [])
+        LiveChannel.fromJson(
+          Map<String, dynamic>.from(row as Map),
+          source: source,
+        ),
+    ];
+  }
+
+  @override
+  Future<Map<String, LiveWindow>> liveNow(
+    String source,
+    List<String> channelIds,
+  ) async {
+    if (channelIds.isEmpty) return const {};
+    _authorize(source, browse: true);
+    final result = await _call({
+      'action': 'liveNow',
+      'source': source,
+      'channelIds': channelIds,
+    });
+    final windows = result['windows'];
+    if (windows is! Map) return const {};
+    return {
+      for (final entry in windows.entries)
+        if (entry.key is String)
+          entry.key as String: LiveWindow.fromJson(entry.value),
+    };
+  }
+
+  @override
+  Future<Map<String, List<LiveProgram>>> livePrograms(
+    String source,
+    List<String> channelIds, {
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    if (channelIds.isEmpty) return const {};
+    _authorize(source, browse: true);
+    final result = await _call({
+      'action': 'livePrograms',
+      'source': source,
+      'channelIds': channelIds,
+      'from': from.millisecondsSinceEpoch,
+      'to': to.millisecondsSinceEpoch,
+    });
+    final programs = result['programs'];
+    if (programs is! Map) return const {};
+    return {
+      for (final entry in programs.entries)
+        if (entry.key is String && entry.value is List)
+          entry.key as String: [
+            for (final row in entry.value as List) ?LiveProgram.fromJson(row),
+          ],
+    };
+  }
 
   @override
   Future<List<DramaSeason>> seasons(Drama drama) async {

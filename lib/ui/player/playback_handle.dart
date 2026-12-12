@@ -10,6 +10,7 @@ import '../../android_exo_player.dart';
 import '../../core_bridge.dart';
 import '../../ios_mpv_queue_player.dart';
 import '../../local_store.dart';
+import '../../live_neighbors.dart';
 import '../../models.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
@@ -105,6 +106,7 @@ class PlaybackHandle {
     bool autoplay = true,
     bool preopen = true,
     bool television = false,
+    this.neighbors,
   }) {
     final preferences = store.playbackPreferences;
     final decoder = preferences.televisionDecoder;
@@ -154,6 +156,9 @@ class PlaybackHandle {
   PlaybackHandle.forSession(this.session);
 
   late final PlaybackSession session;
+
+  /// 直播换台用；点播会话为 null。
+  LiveNeighbors? neighbors;
   final _videos = <Player, VideoController>{};
 
   VideoController? video(Player player) => _videos[player];

@@ -25,6 +25,7 @@ import '../widgets/pull_refresh.dart';
 import '../widgets/source_bar.dart';
 import '../widgets/status_view.dart';
 import 'explore_hero.dart';
+import 'live_entry_bar.dart';
 import 'source_actions.dart';
 
 class ExplorePage extends StatefulWidget {
@@ -499,6 +500,9 @@ class ExplorePageState extends State<ExplorePage> {
             padding: EdgeInsets.fromLTRB(inset, phone ? 12 : 16, inset, 0),
             child: hero,
           );
+    final hasLive = SourceSite.values.any(
+      (site) => site.live && widget.store.allowsSource(site.id),
+    );
     final scroll = CustomScrollView(
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
@@ -520,6 +524,19 @@ class ExplorePageState extends State<ExplorePage> {
                   ),
                 ),
         ),
+        if (hasLive)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: television ? 8 : 0,
+                bottom: television ? 4 : 0,
+              ),
+              child: LiveEntryBar(
+                store: widget.store,
+                autofocus: television && hero == null,
+              ),
+            ),
+          ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(inset, desktop ? 20 : 16, inset, 0),
           sliver: DramaSliverGrid(
@@ -527,7 +544,10 @@ class ExplorePageState extends State<ExplorePage> {
             rankOf: (drama) => explore.rankIn(tab, drama),
             watchedOf: (drama) => widget.store.watched(drama.id) != null,
             autofocus:
-                television && hero == null && ShellForeground.of(context),
+                television &&
+                hero == null &&
+                !hasLive &&
+                ShellForeground.of(context),
             showScore: tab.id != recommendTab.id,
             exploreBlur: true,
             onOpen: _open,

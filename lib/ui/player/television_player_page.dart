@@ -17,6 +17,8 @@ import 'fade_presence.dart';
 import 'playback_handle.dart';
 import 'playback_sheets.dart';
 import 'player_status.dart';
+import 'live_guide.dart';
+import 'live_switch.dart';
 import 'player_surface.dart';
 import 'player_video.dart';
 
@@ -156,6 +158,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
 
   Future<void> _launchNativeTelevision() async {
     if (_nativeLaunched) return;
+    // 原生页绕过 PlaybackSession：换线、换台、无进度这些直播语义都会失效，直播留在 Flutter 页。
+    if (_session.live) return;
     final preferences = _session.store.playbackPreferences;
     if (!NativePlayback.supported || !preferences.nativeTelevisionPage) return;
     final plan = _session.plan;
@@ -327,12 +331,35 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   }
 
   void _episode(int direction) {
+    if (_session.live) {
+      _switchChannel(direction);
+      return;
+    }
     if (direction < 0) {
       unawaited(_session.previous());
     } else {
       unawaited(_session.next());
     }
     _reveal();
+  }
+
+  void _switchChannel(int step) {
+    if (widget.handle.neighbors == null) return;
+    unawaited(switchLiveChannel(widget.handle, step, onHint: _say));
+    _reveal();
+  }
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+      );
+  }
+
+  Future<void> _openGuide() async {
+    await showLiveGuide(context, session: _session, handle: widget.handle);
   }
 
   Future<void> _change(Future<void> Function() change) async {
@@ -472,10 +499,21 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
         if (down) _episode(-1);
         return KeyEventResult.handled;
       case LogicalKeyboardKey.mediaFastForward:
-        _step(10);
+        if (down && _session.live) {
+          _switchChannel(1);
+        } else {
+          _step(10);
+        }
         return KeyEventResult.handled;
       case LogicalKeyboardKey.mediaRewind:
-        _step(-10);
+        if (down && _session.live) {
+          _switchChannel(-1);
+        } else {
+          _step(-10);
+        }
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.contextMenu:
+        if (down && _session.live) _openGuide();
         return KeyEventResult.handled;
     }
     if (_menu case final menu?) return _menuKey(menu, key);
@@ -484,6 +522,11 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
         : key == LogicalKeyboardKey.arrowRight
         ? 1
         : 0;
+    // 直播没有时移，左右是死键；控件收起时直接换台，控件展开时留给焦点移动。
+    if (_session.live && horizontal != 0 && !_visible) {
+      _switchChannel(horizontal);
+      return KeyEventResult.handled;
+    }
     if (!_visible) {
       if (horizontal != 0) {
         _step(horizontal * 10);

@@ -19,7 +19,7 @@ import (
 
 const (
 	moduleMinAPIVersion = 1
-	moduleAPIVersion    = 2
+	moduleAPIVersion    = 3
 	moduleRuntimeJS     = "js"
 	moduleDirectory     = "modules"
 	moduleManifest      = "manifest.json"
@@ -43,6 +43,7 @@ var moduleCapabilityTypes = map[string][]reflect.Type{
 	"metadata":        {reflect.TypeFor[MetadataEnricher]()},
 	"catalogState":    {reflect.TypeFor[CatalogStateful]()},
 	"mediaAuth":       {reflect.TypeFor[MediaAuthorizer]()},
+	"live":            {reflect.TypeFor[LiveProvider](), reflect.TypeFor[LiveGuide]()},
 }
 
 type ModuleRanking struct {

@@ -32,6 +32,7 @@ import 'player_home_button.dart';
 import 'player_lock.dart';
 import 'player_status.dart';
 import 'fade_presence.dart';
+import 'live_switch.dart';
 import 'player_surface.dart';
 import 'player_video.dart';
 import 'swipe_controls.dart';
@@ -228,6 +229,9 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
       _show();
     }
   }
+
+  void _switchChannel(int step) =>
+      unawaited(switchLiveChannel(widget.handle, step, onHint: _say));
 
   void _say(String text) {
     _hintTimer?.cancel();
@@ -492,6 +496,7 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
     session: () => _session,
     scope: PlayerInputScope.video,
     onHint: _say,
+    onSwitchChannel: _switchChannel,
     onFullscreen:
         widget.onFullscreen ??
         () => _rotate(

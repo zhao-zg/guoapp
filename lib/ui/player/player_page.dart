@@ -17,6 +17,7 @@ import 'episode_grid.dart';
 import 'mini_player.dart';
 import 'playback_handle.dart';
 import 'playback_sheets.dart';
+import 'live_switch.dart';
 import 'player_surface.dart';
 import 'player_input.dart';
 import 'window_fullscreen.dart';
@@ -57,6 +58,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     scope: PlayerInputScope.video,
     onFullscreen: () => unawaited(_toggleFullscreen()),
     onHint: _say,
+    onSwitchChannel: _switchChannel,
   );
   bool _selecting = false;
 
@@ -178,6 +180,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _hint.value = '';
     });
   }
+
+  void _switchChannel(int step) =>
+      unawaited(switchLiveChannel(widget.handle, step, onHint: _say));
 
   void _seek(int seconds) {
     final target = _playback.seekBy(seconds);

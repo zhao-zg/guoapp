@@ -156,3 +156,23 @@ func (p *jsProvider) RejectMediaAuthorization(address *url.URL, value string) {
 	var ignored any
 	_ = p.quickCall("rejectMediaAuthorization", &ignored, address.String(), value)
 }
+
+func (p *jsProvider) LiveCategories(ctx context.Context) ([]LiveCategory, error) {
+	items := []LiveCategory{}
+	return items, p.call(ctx, "liveCategories", &items)
+}
+
+func (p *jsProvider) LiveChannels(ctx context.Context, category string) ([]LiveChannel, error) {
+	items := []LiveChannel{}
+	return items, p.call(ctx, "liveChannels", &items, category)
+}
+
+func (p *jsProvider) LiveNow(ctx context.Context, channelIDs []string) (map[string]LiveWindow, error) {
+	windows := map[string]LiveWindow{}
+	return windows, p.call(ctx, "liveNow", &windows, channelIDs)
+}
+
+func (p *jsProvider) LivePrograms(ctx context.Context, channelIDs []string, startMS, endMS int64) (map[string][]LiveProgram, error) {
+	programs := map[string][]LiveProgram{}
+	return programs, p.call(ctx, "livePrograms", &programs, channelIDs, startMS, endMS)
+}

@@ -112,6 +112,9 @@ type nativeInput struct {
 	Token           string                  `json:"token"`
 	Incognito       string                  `json:"incognito"`
 	Clear           bool                    `json:"clear"`
+	ChannelIDs      []string                `json:"channelIds"`
+	From            int64                   `json:"from"`
+	To              int64                   `json:"to"`
 }
 
 type nativeCatalogResult struct {
@@ -512,6 +515,18 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "suggestions":
 		items, err := engine.suggestions(ctx, nativeActionSource(input), input.Query)
 		return map[string]any{"items": items}, err
+	case "liveCategories":
+		items, err := engine.liveCategories(ctx, nativeActionSource(input))
+		return map[string]any{"items": items}, err
+	case "liveChannels":
+		items, err := engine.liveChannels(ctx, nativeActionSource(input), input.Category)
+		return map[string]any{"items": items}, err
+	case "liveNow":
+		windows, err := engine.liveNow(ctx, nativeActionSource(input), input.ChannelIDs)
+		return map[string]any{"windows": windows}, err
+	case "livePrograms":
+		programs, err := engine.livePrograms(ctx, nativeActionSource(input), input.ChannelIDs, input.From, input.To)
+		return map[string]any{"programs": programs}, err
 	case "downloadDirectory":
 		engine.downloads.mu.Lock()
 		root := engine.downloads.root

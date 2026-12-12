@@ -352,6 +352,8 @@ class PlaybackSession extends ChangeNotifier {
   int _sleepMinutes = 0;
   bool _sleepAtEpisodeEnd = false;
   bool _advancingSeason = false;
+  bool _advancingLive = false;
+  DateTime _lastLiveSwitch = DateTime.fromMillisecondsSinceEpoch(0);
   Future<void> _operations = Future<void>.value();
   Future<void> _rates = Future<void>.value();
   int _index;
@@ -981,6 +983,59 @@ class PlaybackSession extends ChangeNotifier {
       return false;
     } finally {
       _advancingSeason = false;
+    }
+  }
+
+  /// 直播换台：保留会话与播放器，换 detail 后从 0 起播。
+  ///
+  /// 与 [switchRoute] 的区别：那个是同频道换线路，这个是换频道。
+  /// 失败时**不换 detail**——画面停在旧台，用户可以再按一次。
+  Future<bool> switchLive(Drama next) async {
+    final now = DateTime.now();
+    if (_advancingLive ||
+        now.difference(_lastLiveSwitch) < const Duration(milliseconds: 300) ||
+        !_usable ||
+        _closed ||
+        next.id == detail.drama.id) {
+      return false;
+    }
+    _lastLiveSwitch = now;
+    _advancingLive = true;
+    final ticket = _generation;
+    _dropStandby();
+    _dropQueuedNext();
+    _preloader.clear();
+    _notify();
+    try {
+      final DramaDetail fetched;
+      try {
+        fetched = await repository.detail(next);
+      } catch (error) {
+        _diary('[Play] 换台失败：${_diagnostic(error)}');
+        if (_current(ticket)) _stop();
+        _notify();
+        return false;
+      }
+      if (!_current(ticket)) return false;
+      if (!_foreground) return false;
+      if (fetched.episodes.isEmpty || !fetched.live) {
+        _diary('[Play] 换台失败：目标频道不是直播');
+        _stop();
+        _notify();
+        return false;
+      }
+      _index = 0;
+      detail = fetched;
+      _openedIndex = -1;
+      _online = false;
+      _localFailure = false;
+      _loginRequired = false;
+      _recovery.reset();
+      _notify();
+      await play(0, position: 0, playWhenReady: true);
+      return true;
+    } finally {
+      _advancingLive = false;
     }
   }
 

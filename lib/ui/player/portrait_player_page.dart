@@ -26,6 +26,7 @@ import 'playback_sheets.dart';
 import 'playback_handle.dart';
 import 'player_home_button.dart';
 import 'player_lock.dart';
+import 'live_switch.dart';
 import 'player_surface.dart';
 import 'player_input.dart';
 import 'player_video.dart';
@@ -63,6 +64,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     scope: PlayerInputScope.portrait,
     onFullscreen: widget.onShortcutFullscreen ?? widget.onFullscreen,
     onHint: _say,
+    onSwitchChannel: _switchChannel,
   );
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   Player? _bound;
@@ -239,6 +241,9 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     _seekTarget = null;
     _seekValue = null;
   }
+
+  void _switchChannel(int step) =>
+      unawaited(switchLiveChannel(widget.handle, step, onHint: _say));
 
   void _say(String text) {
     _hintTimer?.cancel();

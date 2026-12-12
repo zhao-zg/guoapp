@@ -34,12 +34,16 @@ class PlayerInputController {
     this.onFullscreen,
     this.onHint,
     this.seekStep = 5,
+    this.onSwitchChannel,
   });
   final PlaybackSession Function() session;
   final PlayerInputScope scope;
   final VoidCallback? onFullscreen;
   final ValueChanged<String>? onHint;
   final int seekStep;
+
+  /// 直播换台：step>0 下一个频道，step<0 上一个。为 null 时左右键保持原义。
+  final ValueChanged<int>? onSwitchChannel;
   final _wheelClock = Stopwatch()..start();
   Duration? _lastWheelEpisode;
 
@@ -61,6 +65,21 @@ class PlayerInputController {
     if (playback.locked) {
       if (action == PlayerInputAction.fullscreen) onFullscreen?.call();
       return;
+    }
+    // 直播没有时移，快进/快退与上一集/下一集在直播下都是死键，统一转成换台。
+    if (playback.live && onSwitchChannel != null) {
+      switch (action) {
+        case PlayerInputAction.seekForward ||
+            PlayerInputAction.nextEpisode:
+          onSwitchChannel!(1);
+          return;
+        case PlayerInputAction.seekBackward ||
+            PlayerInputAction.previousEpisode:
+          onSwitchChannel!(-1);
+          return;
+        default:
+          break;
+      }
     }
     switch (action) {
       case PlayerInputAction.playPause:

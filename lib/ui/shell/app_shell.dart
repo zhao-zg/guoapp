@@ -22,6 +22,7 @@ import '../player/docked_playback_bar.dart';
 import '../update_prompt.dart';
 import '../modules/first_run_modules.dart';
 import '../modules/module_install.dart';
+import '../live/live_page.dart';
 import '../widgets/bar_button.dart';
 import '../theme/motion.dart';
 import '../widgets/focus_ring.dart';
@@ -553,6 +554,9 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return SizedBox(height: 48, child: tabs);
     }
     final source = SourceSite.byId(store.source);
+    final live = SourceSite.values.any(
+      (site) => site.live && store.allowsSource(site.id),
+    );
     return SourceBar(
       source: source.name,
       televisionLeading: tabs,
@@ -563,6 +567,17 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
       onSwitchSource: (anchor) => pickSource(anchor, store),
       onOpenSearch: () => openSearch(context, store),
       onSearchSubmitted: (query) => openSearch(context, store, query: query),
+      actions: [
+        if (live)
+          BarButton(
+            icon: Icons.live_tv_rounded,
+            tooltip: tr('直播'),
+            onPressed: () => openPage<void>(
+              context,
+              (_) => LivePage(store: store),
+            ),
+          ),
+      ],
     );
   }
 
