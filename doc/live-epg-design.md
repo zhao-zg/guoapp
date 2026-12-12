@@ -1,7 +1,7 @@
 # 直播页 + EPG 实施方案
 
-状态：**可开工**。本文取代之前的设计稿，按当前 `main`（`83a9ee5`，2.0.7+128）逐项核对过代码，
-所有带文件名和行号的结论都是读源码得出的，不是推测。
+状态：**已实现**（App `dddd82f` 2.0.7+129 / 模块 `zhibo` 2.0.0 / 索引 `cb86c4e`）。
+实现时与本文的差异记在 §13，其余按本文落地。
 
 约束（已定，不再讨论）：
 
@@ -444,3 +444,40 @@ if (_session.live) return;   // 直播依赖会话的换线 / 换台 / 无进度
 | `isNewerModuleVersion` | 不存在；索引与云更新比较规则不同 | 改正并分开说明 |
 | 老 App 兼容只写「商店过滤」 | 漏了 `channels.json` 热更依赖 | 加进发布清单 |
 | 上下文里「时移 / 回看」 | 与需求冲突 | 明确不做，左右键换台 |
+## 13. 实现记录（与本文的差异）
+
+落地时间：2026-12-12。App `dddd82f`（2.0.7+129）、模块 `zhibo` `c8dad0b`（v2.0.0）、
+索引 `cb86c4e`。`go test ./core`、`dart analyze --fatal-infos`、`flutter test`（382 条）全绿。
+
+**按本文原样做的**
+- 能力 `live`（api 3）+ 四个导出 + Go 侧校验/分批/清洗（`provider_live.go`、`app_live.go`）。
+- 起播先 `repository.detail()` 再开会话；失败留在列表。
+- 电视左右键换台、菜单键节目单、直播不进 `NativePlaybackActivity`。
+- 节目单面板（今天/明天）、`epg.py` + 每 3 小时 Action、`epg.json` 结构。
+- 收藏 + 最近观看落 `users/<id>/live.json`，进 `SyncSnapshot`，收藏带墓碑。
+
+**与本文不同的地方（都是实现时发现更合适的做法）**
+1. **类型和接口放新文件 `provider_live.go`**，没有塞进 `provider_registry.go`（本文 §10 写的是后者）。
+2. **不做跨请求 single-flight**。同一 `(source, category)` 的并发请求没有合并：模块自己进程内缓存，
+   App 也只在切分区时请求一次，再叠一层只会增加失效逻辑。请求内仍按 120/批、4 并发切分。
+3. **换台防抖放在会话层**（`PlaybackSession.switchLive` 里 300ms + `_advancingLive` 重入保护），
+   不是 UI 层。这样电视按键、桌面按键、`onSwitchChannel` 三条入口共用一套，不用每页写 Timer。
+4. **控件可见时左右键不换台**。本文写「两种可见性下都换」，实现改成：控件收起时左右换台，
+   展开时左右仍走行内焦点移动——否则遥控器打不开下面的按钮。
+5. **`liveChannels` 一次返回整个分区**（不做分页）：App 本地网格滚动，实测 ysj 分区 279 条
+   约 40KB，够用；分页会把「换台顺序」弄复杂。
+6. **`epg` 字段恒为 true**（乐观）。`liveChannels` 不触发 `epg.json` 拉取，只有 `liveNow`/
+   `livePrograms` 才拉；没有节目单时返回空 map，UI 自然降级。
+7. **EPG 源是 51zmt 两个文件**：`e.xml.gz`（大陆 76 台）+ `e2.xml.gz`（港澳台/国际 220 台）。
+   实测覆盖 109/886 个频道、1078 条节目、106KB。地方台与影视轮播没有 EPG，符合预期。
+8. **数字键跳台没做**：模块没给 `number`（CCTV 台号还没解析出来），做了也是死代码。
+9. **搜索入口没加到直播页**：现有搜索页是单源作用域，直播页换源不改全局站源；两套源状态容易打架，
+   留到 P4 之后单独设计。
+10. **索引仓库要自带校验器**：上游 `guoapp-modules/.github` 的 `check_module.py` 只认 api 1/2，
+    索引 workflow 会因此把 api 3 模块踢掉。已在 `zhao-zg/index` 放了一份 `scripts/check_module.py`
+    （`API_VERSIONS = (1, 2, 3)`），并把「自有模块」那一步改用它。
+
+**待实机确认**
+- 手机 / 平板 / 电视的入口条与直播页布局；电视左右换台与焦点；节目单面板滚动到当前节目。
+- 真实网络下 `liveNow` 的 12s 超时是否够用（首次要拉 106KB 的 `epg.json`）。
+- 收藏 / 最近观看在 WebDAV 双向同步后是否按预期合并（已用单测覆盖墓碑逻辑）。
