@@ -7,6 +7,7 @@ import '../../source_modules.dart';
 import '../../watch_history.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
+import '../live/live_entry_button.dart';
 import '../settings/settings_rows.dart';
 import '../shell/app_shell.dart';
 import '../theme/motion.dart';
@@ -376,7 +377,10 @@ class _HistoryPageState extends State<HistoryPage> {
                     ? PageHeader(
                         key: const ValueKey(false),
                         title: tr('观看记录'),
-                        actions: _browseActions(view, icons: false),
+                        actions: [
+                          LiveEntryButton(store: widget.store),
+                          ..._browseActions(view, icons: false),
+                        ],
                       )
                     : PageHeader(
                         key: const ValueKey(true),
@@ -422,7 +426,10 @@ class _HistoryPageState extends State<HistoryPage> {
     final title = _title(view, 28);
     final search = _search();
     final actions = view.selection == null
-        ? _browseActions(view)
+        ? [
+            if (widget.root) LiveEntryButton(store: widget.store),
+            ..._browseActions(view),
+          ]
         : _editActions(view);
     return Scaffold(
       body: SafeArea(
@@ -647,5 +654,4 @@ class _HistoryPageState extends State<HistoryPage> {
           : null,
     );
   }
-
 }

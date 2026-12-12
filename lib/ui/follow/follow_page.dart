@@ -9,6 +9,7 @@ import '../../models.dart';
 import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
+import '../live/live_entry_button.dart';
 import '../settings/settings_rows.dart';
 import '../shell/app_shell.dart';
 import '../widgets/drama_grid.dart';
@@ -421,6 +422,7 @@ class _FollowPageState extends State<FollowPage> {
                       key: const ValueKey(false),
                       title: tr('追剧'),
                       actions: [
+                        LiveEntryButton(store: widget.store),
                         ?_refreshButtonFor(view, icon: false),
                         _editButtonFor(view, icon: false),
                       ],
@@ -479,10 +481,11 @@ class _FollowPageState extends State<FollowPage> {
                               children: [
                                 Expanded(child: title),
                                 SizedBox(
-                                  width: (constraints.maxWidth + 48 - 460)
+                                  width: (constraints.maxWidth + 48 - 508)
                                       .clamp(140.0, 280.0),
                                   child: search,
                                 ),
+                                LiveEntryButton(store: widget.store),
                                 ?refresh,
                                 edit,
                               ],
@@ -777,5 +780,4 @@ class _FollowPageState extends State<FollowPage> {
           : null,
     );
   }
-
 }

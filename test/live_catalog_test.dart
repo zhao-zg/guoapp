@@ -138,14 +138,9 @@ void main() {
   Future<LiveCatalog> open(
     _LiveRepository repository, {
     Map<String, Object> initial = const {'source': 'zhibo'},
-    String? initialSource,
   }) async {
     final store = await openStore(initial);
-    final catalog = LiveCatalog(
-      store: store,
-      repository: repository,
-      initialSource: initialSource,
-    );
+    final catalog = LiveCatalog(store: store, repository: repository);
     addTearDown(catalog.dispose);
     await catalog.start();
     return catalog;
@@ -166,12 +161,11 @@ void main() {
       expect(repository.nowRequests.single.ids, ['a', 'b']);
     });
 
-    test('入口带进来的站源优先于当前站源', () async {
+    test('当前站源不支持直播时改用第一个直播源', () async {
       final repository = _LiveRepository();
       final catalog = await open(
         repository,
         initial: const {'source': 'hongguo'},
-        initialSource: 'zhibo',
       );
 
       expect(catalog.source, 'zhibo');

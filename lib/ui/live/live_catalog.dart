@@ -31,7 +31,6 @@ class LiveCatalog extends ChangeNotifier {
   LiveCatalog({
     required this.store,
     required this.repository,
-    this.initialSource,
     this.preferPinned = false,
   });
 
@@ -40,7 +39,6 @@ class LiveCatalog extends ChangeNotifier {
 
   final LocalStore store;
   final AppRepository repository;
-  final String? initialSource;
 
   /// 电视端优先停在「我的频道 / 最近观看」；手机端上面已有这两排，直接从第一个分区开始。
   final bool preferPinned;
@@ -107,10 +105,6 @@ class LiveCatalog extends ChangeNotifier {
   }
 
   String _pickSource() {
-    final preferred = initialSource;
-    if (preferred != null && sources.any((site) => site.id == preferred)) {
-      return preferred;
-    }
     if (sources.any((site) => site.id == store.source)) return store.source;
     return sources.isEmpty ? '' : sources.first.id;
   }

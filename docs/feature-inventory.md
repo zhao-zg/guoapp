@@ -56,6 +56,8 @@
 - 电视直播站源（zhibo）随安装包内置：构建时从 `zhao-zg/zhibo` 取 `manifest.json` 与
   `main.js` 打进包内，首次启动即出现在站源列表，无需去模块商店安装；
   以后仍可由模块商店 / 云更新覆盖为新版本。
+- 入口：一级页面顶栏「电视直播」小按钮（手机 / 平板 / 桌面）与电视头部按钮；
+  只推入直播页、不改当前站源，返回回到原页面与原站源。
 - 文件：`lib/ui/live/live_catalog.dart`、`lib/ui/live/live_page.dart`、
   `lib/ui/live/television_live_page.dart`、`lib/ui/live/live_channel_tile.dart`、
   `lib/ui/live/live_playback.dart`、`lib/ui/player/live_guide.dart`、

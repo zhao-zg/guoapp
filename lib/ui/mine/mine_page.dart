@@ -11,6 +11,7 @@ import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../downloads/downloads_page.dart';
 import '../history/history_page.dart';
+import '../live/live_entry_button.dart';
 import '../modules/modules_page.dart';
 import '../shell/app_shell.dart';
 import '../settings/settings_page.dart';
@@ -137,7 +138,10 @@ class MinePage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        PageHeader(title: tr('我的')),
+        PageHeader(
+          title: tr('我的'),
+          actions: [LiveEntryButton(store: store)],
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: _userCard(context),
@@ -420,7 +424,10 @@ class _MineWideBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        PageHeader(title: tr('我的')),
+        PageHeader(
+          title: tr('我的'),
+          actions: [LiveEntryButton(store: page.store)],
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
           child: split

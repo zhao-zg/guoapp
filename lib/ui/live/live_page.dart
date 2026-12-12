@@ -15,13 +15,10 @@ import 'television_live_page.dart';
 
 /// 独立直播页：分区 + 频道网格（手机 / 平板 / 桌面）或电视专用布局。
 ///
-/// 从发现页的入口条进入，不占导航 tab。
+/// 从一级页面顶栏的「电视直播」按钮进入，不占导航 tab，也不切换当前站源。
 class LivePage extends StatefulWidget {
-  const LivePage({super.key, required this.store, this.initialSource});
+  const LivePage({super.key, required this.store});
   final LocalStore store;
-
-  /// 入口带过来的站源 id；为空时按「当前站源（若支持直播）→ 第一个直播源」挑。
-  final String? initialSource;
 
   @override
   State<LivePage> createState() => _LivePageState();
@@ -37,7 +34,6 @@ class _LivePageState extends State<LivePage> {
     final catalog = LiveCatalog(
       store: widget.store,
       repository: AppScope.of(context).repository,
-      initialSource: widget.initialSource,
       preferPinned: AppScope.of(context).television,
     );
     _catalog = catalog;
