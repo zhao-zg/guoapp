@@ -958,12 +958,13 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                 iconSize: 28,
               ),
               const Spacer(),
-              _icon(
-                Icons.playlist_play_rounded,
-                tr('选集'),
-                () => _openPanel(_Panel.episodes),
-                iconSize: 28,
-              ),
+              if (!session.live)
+                _icon(
+                  Icons.playlist_play_rounded,
+                  tr('选集'),
+                  () => _openPanel(_Panel.episodes),
+                  iconSize: 28,
+                ),
               CompositedTransformTarget(
                 link: _links[_Panel.quality]!,
                 child: _textButton(
@@ -1116,12 +1117,8 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
 
   Widget _progressBar(BuildContext context, {required double thumb}) {
     final session = _session;
-    if (session.live) {
-      return const Align(
-        alignment: Alignment.centerLeft,
-        child: LiveBadge(fontSize: 12),
-      );
-    }
+    // 直播的「直播」角标由 _clock 出，这里留空，否则左下角会并排两个。
+    if (session.live) return const SizedBox.shrink();
     final state = session.player.state;
     final duration = state.duration;
     final seekable = session.ready && duration > Duration.zero;

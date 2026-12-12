@@ -690,7 +690,10 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
             children: [
               Expanded(
                 child: Text(
-                  '${_session.detail.drama.title} ${_session.episode.label}',
+                  // 直播的标题就是台名，再拼章节名会出现「CCTV-1 直播 · 3 条线路」。
+                  _session.live
+                      ? _session.detail.drama.title
+                      : '${_session.detail.drama.title} ${_session.episode.label}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

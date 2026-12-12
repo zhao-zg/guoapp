@@ -105,7 +105,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   bool get _canDownload =>
       AppScope.of(context).repository.supportsDownloads &&
-      widget.store.canDownload;
+      widget.store.canDownload &&
+      !_playback.live;
 
   bool get _roomy => AppScope.playerRoomyOf(context);
 
@@ -301,7 +302,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         ),
       ),
     );
-    final panel = _roomy && (!_wide || _selecting);
+    // 直播只有一个章节，右侧选集面板只会显示一条「直播」。
+    final panel = _roomy && !_playback.live && (!_wide || _selecting);
     return PopScope(
       canPop: !_playback.locked && !_fullscreen && !_selecting && !_wide,
       onPopInvokedWithResult: (didPop, _) {

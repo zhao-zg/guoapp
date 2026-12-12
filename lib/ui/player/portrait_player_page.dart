@@ -594,18 +594,18 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
                       mainAxisSize: MainAxisSize.min,
                       spacing: 16,
                       children: [
-                        Text(
-                          session.live
-                              ? tr('直播')
-                              : tr('第 {0} 集', [
-                                  session.detail.episodes[index].number,
-                                ]),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
+                        // 直播的台名在顶栏，这里再写一遍「直播」会和左下角角标重复。
+                        if (!session.live)
+                          Text(
+                            tr('第 {0} 集', [
+                              session.detail.episodes[index].number,
+                            ]),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
                         if (current) const CircularProgressIndicator(),
                       ],
                     ),
@@ -1076,6 +1076,8 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   }
 
   Widget _episodeStrip() {
+    // 直播只有一个章节，没有可选的集；角标已经写了「直播」，别再排一条「直播频道」。
+    if (_session.live) return const SizedBox.shrink();
     final drama = _session.detail.drama;
     final count = _session.detail.episodes.length;
     final status = _status(drama);
