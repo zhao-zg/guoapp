@@ -48,6 +48,7 @@ const _backupFlagDefaults = {
   'exploreBanner': true,
   'pureBlack': false,
   'translateContent': false,
+  'adultContent': false,
   'blurCoversButton': true,
   'blurAllCovers': true,
   'checkUpdates': true,
@@ -203,6 +204,7 @@ class LocalStore extends ChangeNotifier {
     themeColor,
     pureBlack,
     translateContent,
+    adultContent,
     blurCoversButton,
     blurCoversLaunch,
     blurAllCovers,
@@ -248,6 +250,7 @@ class LocalStore extends ChangeNotifier {
     ]);
     _settings = loaded[0] as Map<String, Object?>;
     final users = loaded[1];
+    SourceSite.setShowAdult(adultContent);
     SourceSite.arrange(sourceOrder);
     try {
       if (users is! Map) throw FormatException(tr('用户配置无效'));
@@ -508,6 +511,7 @@ class LocalStore extends ChangeNotifier {
     _userSettings = {};
     _incognitoSource = null;
     _lastNonAdultSource = null;
+    SourceSite.setShowAdult(false);
     _epoch++;
     _invalidateCaches();
   }
@@ -553,7 +557,7 @@ class LocalStore extends ChangeNotifier {
     Map<String, int> count(Iterable<String> sources) {
       final counts = <String, int>{};
       for (final source in sources) {
-        if (!SourceSite.isAvailable(source)) {
+        if (!SourceSite.isAvailable(source) && !SourceSite.isHidden(source)) {
           counts[source] = (counts[source] ?? 0) + 1;
         }
       }
@@ -626,6 +630,7 @@ class LocalStore extends ChangeNotifier {
 
   bool allowsSource(String source) =>
       !locked &&
+      !SourceSite.isHidden(source) &&
       SourceSite.isAvailable(source) &&
       profile.allows(source) &&
       sourceEnabled(source);
@@ -635,6 +640,15 @@ class LocalStore extends ChangeNotifier {
       SourceSite.values.where((site) => allowsSource(site.id)),
     );
   }
+
+  /// 可以浏览内容的站源：直播类站源只用于「电视直播」页，不参与换源与发现页。
+  List<SourceSite> get browseSources => [
+    for (final site in sources)
+      if (!site.live) site,
+  ];
+
+  bool allowsBrowsing(String source) =>
+      allowsSource(source) && !SourceSite.byId(source).live;
 
   List<SourceSite> get permittedSources => [
     for (final site in SourceSite.values)
@@ -849,6 +863,7 @@ class LocalStore extends ChangeNotifier {
   bool get exploreBanner => _backupFlag('exploreBanner');
   bool get pureBlack => _backupFlag('pureBlack');
   bool get translateContent => _backupFlag('translateContent');
+  bool get adultContent => _backupFlag('adultContent');
   bool get blurCoversButton => _backupFlag('blurCoversButton');
   String get blurCoversLaunch => switch (_settings['blurCoversLaunch']) {
     final String mode when coverBlurLaunchModes.containsKey(mode) => mode,
@@ -890,18 +905,18 @@ class LocalStore extends ChangeNotifier {
   String get source {
     if (locked) return '';
     final transient = _incognitoSource;
-    if (transient != null && allowsSource(transient)) return transient;
+    if (transient != null && allowsBrowsing(transient)) return transient;
     final value = _userSettings['source'];
-    final saved = value is String && allowsSource(value) ? value : null;
+    final saved = value is String && allowsBrowsing(value) ? value : null;
     if (saved != null &&
         !(incognitoBrowse == 'adult' && SourceSite.isAdult(saved))) {
       return saved;
     }
     if (incognitoBrowse == 'adult') {
-      final safe = sources.where((site) => !site.adult).firstOrNull?.id;
+      final safe = browseSources.where((site) => !site.adult).firstOrNull?.id;
       if (safe != null) return safe;
     }
-    return sources.firstOrNull?.id ?? '';
+    return browseSources.firstOrNull?.id ?? '';
   }
 
   DownloadPreferences get downloadPreferences {
@@ -938,6 +953,7 @@ class LocalStore extends ChangeNotifier {
   Future<void> _saveSettings(Map<String, Object?> settings) async {
     await _write(_settingsFile, settings);
     _settings = settings;
+    SourceSite.setShowAdult(adultContent);
     SourceSite.arrange(sourceOrder);
     _notify();
   }
@@ -1156,6 +1172,7 @@ class LocalStore extends ChangeNotifier {
   Future<void> setPureBlack(bool value) => _setting('pureBlack', value);
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
+  Future<void> setAdultContent(bool value) => _setting('adultContent', value);
   Future<void> setBlurCoversButton(bool value) =>
       _setting('blurCoversButton', value);
   Future<void> setBlurCoversLaunch(String value) =>

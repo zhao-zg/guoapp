@@ -94,7 +94,7 @@ class _PosterButtonState extends State<_PosterButton> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AspectRatio(aspectRatio: 2 / 3, child: poster),
+          AspectRatio(aspectRatio: DramaCover.posterAspect, child: poster),
           ...widget.caption,
         ],
       ),

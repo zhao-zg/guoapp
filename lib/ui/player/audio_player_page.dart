@@ -750,7 +750,7 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
       );
     }
     final cover = AspectRatio(
-      aspectRatio: 3 / 4,
+      aspectRatio: DramaCover.posterAspect,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
@@ -770,7 +770,7 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
           ? ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: maxHeight,
-                maxWidth: maxHeight * 3 / 4,
+                maxWidth: maxHeight * DramaCover.posterAspect,
               ),
               child: cover,
             )

@@ -27,6 +27,7 @@ class SourceSite {
     this.seasons = false,
     this.live = false,
     this.adult = false,
+    this.bundled = false,
     this.vipPrompt = true,
   });
   factory SourceSite.fromJson(Map<String, dynamic> json) => SourceSite(
@@ -47,6 +48,7 @@ class SourceSite {
     seasons: json['seasons'] == true,
     live: json['live'] == true,
     adult: json['adult'] == true,
+    bundled: json['bundled'] == true,
     vipPrompt: json['vipPrompt'] != false,
   );
   final String id;
@@ -66,6 +68,7 @@ class SourceSite {
   final bool seasons;
   final bool live;
   final bool adult;
+  final bool bundled;
   final bool vipPrompt;
   bool get onlineSearch => pagedSearch;
   String get groupId => group.isEmpty ? id : group;
@@ -75,9 +78,11 @@ class SourceSite {
   static List<SourceSite> _installed = const [];
   static List<String> _order = const [];
   static List<SourceSite> _all = const [];
+  static List<SourceSite> _visible = const [];
   static List<SourceSite> _available = const [];
   static Map<String, SourceSite> _byId = const {};
   static Set<String> _availableIds = const {};
+  static bool _showAdult = false;
 
   static void install(Iterable<SourceSite> sites) {
     _installed = List.unmodifiable(sites.where((site) => site.id.isNotEmpty));
@@ -86,6 +91,12 @@ class SourceSite {
 
   static void arrange(Iterable<String> order) {
     _order = List.unmodifiable(order);
+    _arrange();
+  }
+
+  static void setShowAdult(bool value) {
+    if (_showAdult == value) return;
+    _showAdult = value;
     _arrange();
   }
 
@@ -102,16 +113,23 @@ class SourceSite {
     _all = List.unmodifiable(
       [..._installed]..sort((a, b) => rank(a).compareTo(rank(b))),
     );
-    _available = List.unmodifiable(_all.where((site) => site.available));
+    _visible = List.unmodifiable(
+      _all.where((site) => _showAdult || !site.adult),
+    );
+    _available = List.unmodifiable(_visible.where((site) => site.available));
     _byId = {for (final site in _all) site.id: site};
-    _availableIds = {for (final site in _available) site.id};
+    _availableIds = {
+      for (final site in _all)
+        if (site.available) site.id,
+    };
   }
 
-  static List<SourceSite> get allValues => _all;
+  static List<SourceSite> get allValues => _visible;
   static List<SourceSite> get values => _available;
   static bool isAvailable(String id) => _availableIds.contains(id);
   static bool isKnown(String id) => _byId.containsKey(id);
   static bool isAdult(String id) => _byId[id]?.adult ?? false;
+  static bool isHidden(String id) => !_showAdult && isAdult(id);
   static SourceSite byId(String id) =>
       _byId[id] ?? SourceSite(id, id, '', available: false);
 }

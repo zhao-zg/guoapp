@@ -4,6 +4,7 @@ import '../../app_language.dart';
 import '../../local_profiles.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../../source_kinds.dart';
 import '../app_scope.dart';
 import '../settings/settings_rows.dart';
 import '../widgets/focus_ring.dart';
@@ -36,6 +37,33 @@ class _UserEditorState extends State<UserEditor> {
 
   LocalProfile? get _profile => widget.profile;
   bool get _admin => _profile?.admin ?? false;
+
+  bool get _allSelected =>
+      SourceSite.values.isNotEmpty &&
+      SourceSite.values.every((site) => _sources.contains(site.id));
+
+  void _toggleAll() => setState(() {
+    if (_allSelected) {
+      for (final site in SourceSite.values) {
+        _sources.remove(site.id);
+      }
+    } else {
+      for (final site in SourceSite.values) {
+        _sources.add(site.id);
+      }
+    }
+  });
+
+  void _toggleSites(Iterable<SourceSite> sites) => setState(() {
+    final all = sites.every((site) => _sources.contains(site.id));
+    for (final site in sites) {
+      if (all) {
+        _sources.remove(site.id);
+      } else {
+        _sources.add(site.id);
+      }
+    }
+  });
 
   @override
   void dispose() {
@@ -130,6 +158,7 @@ class _UserEditorState extends State<UserEditor> {
     final colors = theme.colorScheme;
     final (pinLabel, pinHint) = _pinText;
     final canClear = _profile?.protected == true;
+    final sourceGroups = groupSourcesByKind(SourceSite.values);
     final pinFields = [
       _Field(
         label: pinLabel,
@@ -238,40 +267,46 @@ class _UserEditorState extends State<UserEditor> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = (constraints.maxWidth / 200).floor().clamp(
-                      1,
-                      4,
-                    );
-                    final sites = SourceSite.values;
-                    return Column(
-                      children: [
-                        for (var row = 0; row < sites.length; row += columns)
-                          Row(
-                            children: [
-                              for (var i = row; i < row + columns; i++)
-                                Expanded(
-                                  child: i < sites.length
-                                      ? _SourceCheck(
-                                          name: sites[i].name,
-                                          value: _sources.contains(sites[i].id),
-                                          onChanged: (value) => setState(
-                                            () => value
-                                                ? _sources.add(sites[i].id)
-                                                : _sources.remove(sites[i].id),
-                                          ),
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                            ],
-                          ),
-                      ],
-                    );
-                  },
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FocusRing(
+                    radius: 20,
+                    child: TextButton.icon(
+                      onPressed: _toggleAll,
+                      icon: Icon(
+                        _allSelected
+                            ? Icons.check_box_outline_blank_rounded
+                            : Icons.select_all_rounded,
+                      ),
+                      label: Text(_allSelected ? tr('取消全选') : tr('全选')),
+                    ),
+                  ),
                 ),
               ),
+              for (final (index, (kind, sites)) in sourceGroups.indexed) ...[
+                if (index > 0)
+                  const Divider(height: 1, indent: 20, endIndent: 20),
+                _SourceGroupHeader(
+                  kind: kind,
+                  sites: sites,
+                  selected: _sources,
+                  onToggle: () => _toggleSites(sites),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: _SourceGrid(
+                    sites: sites,
+                    selected: _sources,
+                    onChanged: (site, value) => setState(
+                      () => value
+                          ? _sources.add(site.id)
+                          : _sources.remove(site.id),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
             ],
           ),
           const SizedBox(height: 12),
@@ -392,6 +427,113 @@ class _Field extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SourceGrid extends StatelessWidget {
+  const _SourceGrid({
+    required this.sites,
+    required this.selected,
+    required this.onChanged,
+  });
+  final List<SourceSite> sites;
+  final Set<String> selected;
+  final void Function(SourceSite site, bool value) onChanged;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = (constraints.maxWidth / 200).floor().clamp(1, 4);
+      return Column(
+        children: [
+          for (var row = 0; row < sites.length; row += columns)
+            Row(
+              children: [
+                for (var i = row; i < row + columns; i++)
+                  Expanded(
+                    child: i < sites.length
+                        ? _SourceCheck(
+                            name: sites[i].name,
+                            value: selected.contains(sites[i].id),
+                            onChanged: (value) => onChanged(sites[i], value),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _SourceGroupHeader extends StatelessWidget {
+  const _SourceGroupHeader({
+    required this.kind,
+    required this.sites,
+    required this.selected,
+    required this.onToggle,
+  });
+  final SourceKind kind;
+  final List<SourceSite> sites;
+  final Set<String> selected;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final count = sites.where((site) => selected.contains(site.id)).length;
+    final all = count == sites.length;
+    return MergeSemantics(
+      child: FocusRing(
+        radius: 12,
+        scale: 1,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            focusColor: AppScope.of(context).television
+                ? Colors.transparent
+                : null,
+            onTap: onToggle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+              child: Row(
+                spacing: 4,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${sourceKindLabel(kind)} · ${sites.length}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '$count/${sites.length}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 13,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  ExcludeFocus(
+                    child: Checkbox(
+                      tristate: true,
+                      value: all
+                          ? true
+                          : count == 0
+                          ? false
+                          : null,
+                      onChanged: (_) => onToggle(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

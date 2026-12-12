@@ -27,11 +27,11 @@ class AudioArtwork extends StatelessWidget {
           builder: (context, box) {
             final height = math.min(
               box.maxHeight * .5,
-              box.maxWidth * .6 * 4 / 3,
+              box.maxWidth * .6 / DramaCover.posterAspect,
             );
             return Center(
               child: SizedBox(
-                width: height * 3 / 4,
+                width: height * DramaCover.posterAspect,
                 height: height,
                 child: DecoratedBox(
                   decoration: BoxDecoration(

@@ -28,7 +28,10 @@ Future<void> checkModuleUpdatesAtStartup(
   final preferences = ModuleUpdatePreferences(store.preferences);
   final List<ModuleUpdate> updates;
   try {
-    final installed = await repository.modules();
+    final installed = [
+      for (final module in await repository.modules())
+        if (store.adultContent || !module.adult) module,
+    ];
     if (installed.isEmpty) {
       _checked = true;
       return;
@@ -37,7 +40,7 @@ Future<void> checkModuleUpdatesAtStartup(
       installed,
       (await repository.moduleIndex()).entries,
       preferences.ignored,
-    );
+    ).where((update) => store.adultContent || !update.latest.adult).toList();
     _checked = true;
   } catch (_) {
     return;

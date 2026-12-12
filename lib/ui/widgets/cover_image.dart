@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -58,17 +59,25 @@ class DramaCover extends StatelessWidget {
   final String quality;
   static const imagesDisabled = bool.fromEnvironment('DISABLE_REMOTE_IMAGES');
 
+  /// 海报框统一用 2:3，源图与框比例越接近，裁切就越少。
+  static const posterAspect = 2 / 3;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final placeholder = ColoredBox(
       color: colors.surfaceContainerHighest,
-      child: Center(
-        child: Icon(
-          Icons.movie_creation_outlined,
-          size: 36,
-          color: colors.onSurfaceVariant,
-        ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final side = math.min(box.maxWidth, box.maxHeight);
+          return Center(
+            child: Icon(
+              Icons.movie_creation_outlined,
+              size: side.isFinite ? (side * .3).clamp(16.0, 36.0) : 36,
+              color: colors.onSurfaceVariant,
+            ),
+          );
+        },
       ),
     );
     Widget image = !imagesDisabled && drama.id.isNotEmpty
@@ -438,15 +447,19 @@ class _CoverImageState extends State<CoverImage>
       fit: StackFit.expand,
       children: [
         widget.placeholder,
-        Center(
-          child: IconButton(
-            tooltip: tr('重试海报'),
-            onPressed: () => _retry(asset),
-            icon: Icon(
-              Icons.refresh_rounded,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
+        LayoutBuilder(
+          builder: (context, box) => box.maxWidth >= 120 && box.maxHeight >= 120
+              ? Center(
+                  child: IconButton(
+                    tooltip: tr('重试海报'),
+                    onPressed: () => _retry(asset),
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
       ],
     );

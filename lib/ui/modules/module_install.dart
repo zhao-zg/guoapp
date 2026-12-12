@@ -101,8 +101,14 @@ Future<void> offerRestoredModules(
     final installed = {
       for (final module in await repository.modules()) module.id,
     };
+    final index = (await repository.moduleIndex()).entries;
+    final hidden = {
+      for (final entry in index)
+        if (!store.adultContent && entry.adult) entry.id,
+    };
     final latest = <String, ModuleIndexEntry>{};
-    for (final entry in (await repository.moduleIndex()).entries) {
+    for (final entry in index) {
+      if (hidden.contains(entry.id)) continue;
       final current = latest[entry.id];
       if (current == null ||
           isNewerModuleVersion(entry.version, current.version)) {
@@ -116,7 +122,7 @@ Future<void> offerRestoredModules(
     entries = [for (final id in missing) ?latest[id]];
     unknown = [
       for (final id in missing)
-        if (!latest.containsKey(id)) id,
+        if (!latest.containsKey(id) && !hidden.contains(id)) id,
     ];
   } catch (failure) {
     messenger.showSnackBar(

@@ -670,6 +670,7 @@ const englishTexts = <String, String>{
   '还没有安装模块。站源以模块的形式提供，可以从在线仓库、内置或手动安装。':
       'No modules installed yet. Sources are provided as modules and can be installed from the online repository, built-ins, or manually.',
   '安装全部站源': 'Install all sources',
+  '安装这一组': 'Install this group',
   '在线仓库里还有 {0} 个未安装': '{0} more not installed in the online repository',
   '这个安装包没有内置模块。': 'This package has no built-in modules.',
   '仓库里还没有模块。': 'The repository has no modules yet.',
@@ -995,10 +996,13 @@ const englishTexts = <String, String>{
   '倍速、清晰度、比例与解码': 'Speed, quality, aspect ratio and decoding',
   '字号、颜色、区域与屏蔽词': 'Size, color, area and blocked words',
   '播放器键位与鼠标控制': 'Player keys and mouse controls',
-  '无痕浏览、封面模糊、老板键与贴边隐藏':
-      'Incognito, cover blur, boss key and edge hiding',
-  '无痕浏览、封面模糊与老板键': 'Incognito, cover blur and boss key',
-  '无痕浏览、封面模糊': 'Incognito and cover blur',
+  '限制级、无痕浏览、封面模糊、老板键与贴边隐藏':
+      'Restricted content, incognito, cover blur, boss key and edge hiding',
+  '限制级、无痕浏览、封面模糊与老板键':
+      'Restricted content, incognito, cover blur and boss key',
+  '限制级与无痕浏览': 'Restricted content and incognito',
+  '限制级、无痕浏览与封面模糊':
+      'Restricted content, incognito and cover blur',
   '画质、目录、并发与自动导出': 'Quality, folder, concurrency and auto export',
   '画质、目录、VIP 集与并发': 'Quality, folder, VIP episodes and concurrency',
   '代理、并发与站源规则': 'Proxy, concurrency and per-source rules',
@@ -1325,6 +1329,9 @@ const englishTexts = <String, String>{
   '无痕浏览': 'Incognito browsing',
   '不记录观看、搜索与缓存，退出后回到原站源':
       'Does not record watch history, searches or cache; returns to previous source on exit',
+  '限制级内容': 'Restricted content',
+  '关闭后隐藏所有限制级模块与站源':
+      'When off, restricted modules and sources are hidden everywhere',
   '备份无痕浏览设置无效': 'Invalid incognito browsing setting in backup',
   '打开应用时先选择并验证用户': 'Select and verify a user when opening the app',
   '锁定当前用户': 'Lock current user',

@@ -1343,7 +1343,7 @@ class NativeRepository extends AppRepository {
     final counts = <String, int>{};
     for (final job in _downloadCache.$2) {
       final source = job.drama.source;
-      if (!SourceSite.isAvailable(source)) {
+      if (!SourceSite.isAvailable(source) && !SourceSite.isHidden(source)) {
         counts[source] = (counts[source] ?? 0) + 1;
       }
     }

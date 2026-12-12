@@ -920,6 +920,19 @@ void main() {
     expect(restored.followStates[first.id]?.toJson(), snapshot.followStates[first.id]?.toJson());
   });
 
+  test('直播站源不参与换源，当前站源回落到内容站源', () async {
+    SourceSite.install([
+      ...SourceSite.values,
+      const SourceSite('zhibo', '直播频道', '', live: true),
+    ]);
+    addTearDown(installSourceFixture);
+    final store = await _open({'source': 'zhibo'});
+    expect(store.sources.map((site) => site.id), contains('zhibo'));
+    expect(store.browseSources.map((site) => site.id), isNot(contains('zhibo')));
+    expect(store.source, isNot('zhibo'));
+    expect(store.source, 'hongguo');
+  });
+
   test('erasing all data clears preferences and blocks later writes', () async {
     final store = await _open({'plugin_secret': 'gone'});
     final leftover = await store.eraseAll(() async {

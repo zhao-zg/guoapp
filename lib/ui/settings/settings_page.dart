@@ -158,12 +158,12 @@ class _SettingsPageState extends State<SettingsPage> {
       SettingsGroup.bindings => tr('播放器键位与鼠标控制'),
       SettingsGroup.privacy =>
         Platform.isWindows
-            ? tr('无痕浏览、封面模糊、老板键与贴边隐藏')
+            ? tr('限制级、无痕浏览、封面模糊、老板键与贴边隐藏')
             : Platform.isMacOS
-            ? tr('无痕浏览、封面模糊与老板键')
+            ? tr('限制级、无痕浏览、封面模糊与老板键')
             : scope.television
-            ? tr('无痕浏览')
-            : tr('无痕浏览、封面模糊'),
+            ? tr('限制级与无痕浏览')
+            : tr('限制级、无痕浏览与封面模糊'),
       SettingsGroup.download =>
         Platform.isAndroid ? tr('画质、目录、并发与自动导出') : tr('画质、目录、VIP 集与并发'),
       SettingsGroup.network => tr('代理、并发与站源规则'),

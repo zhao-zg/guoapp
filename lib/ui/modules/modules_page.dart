@@ -418,10 +418,10 @@ class _ModulesPageState extends State<ModulesPage>
 
   Widget _installedTab() {
     final modules = switch (_modules) {
-      final loaded? => _arranged(
-        loaded,
-        _moving ?? [for (final site in SourceSite.allValues) site.id],
-      ),
+      final loaded? => _arranged([
+        for (final module in loaded)
+          if (_store.adultContent || !module.adult) module,
+      ], _moving ?? [for (final site in SourceSite.allValues) site.id]),
       null => null,
     };
     final enabled = _canInstall;
@@ -473,7 +473,8 @@ class _ModulesPageState extends State<ModulesPage>
     final warning = bundled ? '' : _index?.warning ?? '';
     final listed = [
       for (final entry in _index?.entries ?? const <ModuleIndexEntry>[])
-        if (entry.bundled == bundled) entry,
+        if (entry.bundled == bundled && (_store.adultContent || !entry.adult))
+          entry,
     ];
     final entries =
         [
@@ -484,6 +485,10 @@ class _ModulesPageState extends State<ModulesPage>
             missing.containsKey(b.id) ? 0 : 1,
           ),
         );
+    final groups = [
+      (tr('非限制级'), [for (final entry in entries) if (!entry.adult) entry]),
+      (tr('限制级'), [for (final entry in entries) if (entry.adult) entry]),
+    ];
     return _list([
       if (warning.isNotEmpty) _Note(warning),
       if (!bundled && entries.isNotEmpty)
@@ -507,12 +512,20 @@ class _ModulesPageState extends State<ModulesPage>
       else if (entries.isEmpty && listed.isNotEmpty)
         _Note(bundled ? tr('内置模块都已安装。') : tr('仓库里的模块都已安装。'))
       else
-        for (final entry in entries)
-          _IndexCard(
-            entry: entry,
-            records: missing[entry.id],
-            onInstall: enabled ? () => _installIndexed(entry) : null,
-          ),
+        for (final (title, group) in groups)
+          if (group.isNotEmpty) ...[
+            _CatalogGroupHeader(
+              title: title,
+              count: group.length,
+              onInstall: enabled ? () => _installAll(group) : null,
+            ),
+            for (final entry in group)
+              _IndexCard(
+                entry: entry,
+                records: missing[entry.id],
+                onInstall: enabled ? () => _installIndexed(entry) : null,
+              ),
+          ],
     ]);
   }
 
@@ -1050,6 +1063,52 @@ class _IndexCard extends StatelessWidget {
           icon: const Icon(Icons.download_rounded),
           label: Text(tr('安装')),
         ),
+      ),
+    );
+  }
+}
+
+class _CatalogGroupHeader extends StatelessWidget {
+  const _CatalogGroupHeader({
+    required this.title,
+    required this.count,
+    this.onInstall,
+  });
+  final String title;
+  final int count;
+  final VoidCallback? onInstall;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                '$title · $count',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          if (onInstall != null)
+            FocusRing(
+              radius: 20,
+              child: TextButton.icon(
+                onPressed: onInstall,
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: Text(tr('安装这一组')),
+              ),
+            ),
+        ],
       ),
     );
   }

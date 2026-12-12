@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
@@ -27,6 +29,11 @@ class LiveChannelTile extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
+  static const double _overlayMax = 32;
+  static const double _overlayMin = 16;
+  static const double _overlayInset = 4;
+  static const double _overlayGap = 6;
+
   String get _now => window?.now?.title ?? '';
 
   @override
@@ -53,46 +60,57 @@ class LiveChannelTile extends StatelessWidget {
 
   Widget _buildCard(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final badge = channel.lines > 1
+        ? _badge(tr('{0} 线路', [channel.lines]))
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AspectRatio(
           aspectRatio: 4 / 3,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              LiveChannelLogo(channel: channel, radius: 12, inset: 10),
-              if (channel.lines > 1)
-                Positioned(
-                  left: 6,
-                  top: 6,
-                  child: _badge(tr('{0} 线路', [channel.lines])),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final side = math.min(
+                _overlayMax,
+                math.max(
+                  _overlayMin,
+                  (constraints.maxHeight - _overlayInset * 2 - _overlayGap) / 2,
                 ),
-              if (onFavorite != null)
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: _overlay(
-                    icon: favorite
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    color: favorite ? Colors.amber : Colors.white,
-                    tooltip: favorite ? tr('取消收藏') : tr('收藏频道'),
-                    onPressed: onFavorite!,
-                  ),
-                ),
-              if (onGuide != null)
-                Positioned(
-                  right: 4,
-                  bottom: 4,
-                  child: _overlay(
-                    icon: Icons.schedule_rounded,
-                    color: Colors.white,
-                    tooltip: tr('节目单'),
-                    onPressed: onGuide!,
-                  ),
-                ),
-            ],
+              );
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  LiveChannelLogo(channel: channel, radius: 12, inset: 10),
+                  if (badge != null) Positioned(left: 6, top: 6, child: badge),
+                  if (onFavorite != null)
+                    Positioned(
+                      right: _overlayInset,
+                      top: _overlayInset,
+                      child: _overlay(
+                        icon: favorite
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        color: favorite ? Colors.amber : Colors.white,
+                        tooltip: favorite ? tr('取消收藏') : tr('收藏频道'),
+                        onPressed: onFavorite!,
+                        size: side,
+                      ),
+                    ),
+                  if (onGuide != null)
+                    Positioned(
+                      right: _overlayInset,
+                      bottom: _overlayInset,
+                      child: _overlay(
+                        icon: Icons.schedule_rounded,
+                        color: Colors.white,
+                        tooltip: tr('节目单'),
+                        onPressed: onGuide!,
+                        size: side,
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 6),
@@ -131,6 +149,7 @@ class LiveChannelTile extends StatelessWidget {
     required Color color,
     required String tooltip,
     required VoidCallback onPressed,
+    required double size,
   }) => Material(
     color: Colors.black.withValues(alpha: .38),
     shape: const CircleBorder(),
@@ -140,10 +159,13 @@ class LiveChannelTile extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(icon),
       color: color,
-      iconSize: 18,
+      iconSize: size * .56,
       padding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+      visualDensity: VisualDensity.standard,
+      constraints: BoxConstraints.tightFor(width: size, height: size),
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
     ),
   );
 

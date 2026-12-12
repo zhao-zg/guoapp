@@ -16,6 +16,10 @@ class LiveChannelLogo extends StatelessWidget {
     this.decodeWidth = 240,
   });
 
+  /// 台标底色固定用深色：CCTV 一类的台标是白色线条加透明背景，浅色主题下也要看得清。
+  static const trayColor = Color(0xFF23232B);
+  static const fallbackInk = Color(0xFF9A9AAA);
+
   final LiveChannel channel;
   final double radius;
   final double inset;
@@ -23,12 +27,11 @@ class LiveChannelLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final fallback = _LogoFallback(color: colors.onSurfaceVariant);
+    const fallback = _LogoFallback(color: fallbackInk);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: ColoredBox(
-        color: colors.surfaceContainerHighest,
+        color: trayColor,
         child: Padding(
           padding: EdgeInsets.all(inset),
           child: channel.logo.isEmpty

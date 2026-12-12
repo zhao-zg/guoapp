@@ -9,6 +9,7 @@ import '../../drama_feed.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../theme/motion.dart';
+import 'cover_image.dart';
 import 'drama_tile.dart';
 import 'focus_ring.dart';
 import 'motion/motion_widgets.dart';
@@ -482,7 +483,7 @@ class _SkeletonTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AspectRatio(
-          aspectRatio: 2 / 3,
+          aspectRatio: DramaCover.posterAspect,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: fill,

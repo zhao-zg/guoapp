@@ -64,6 +64,7 @@ void main() {
     () async {
       final files = MemoryFiles();
       final store = await openStore(const {}, null, files);
+      await store.setAdultContent(true);
       var syncCalls = 0;
       store.addSyncListener((_) => syncCalls++);
 
@@ -137,6 +138,7 @@ void main() {
     () async {
       final files = MemoryFiles();
       final store = await openStore(const {}, null, files);
+      await store.setAdultContent(true);
       await store.setSource('normal2');
       await store.setSource('adult1');
       expect(store.source, 'adult1');
@@ -161,6 +163,7 @@ void main() {
     () async {
       final files = MemoryFiles();
       final store = await openStore(const {}, null, files);
+      await store.setAdultContent(true);
       await store.setSource('normal2');
 
       await store.setIncognitoBrowse('all');
@@ -193,6 +196,7 @@ void main() {
   test('incognito setting is per-user and preserved across backup', () async {
     final files = MemoryFiles();
     final store = await openStore(const {}, null, files);
+    await store.setAdultContent(true);
     await store.saveProfile(
       id: 'default',
       name: '管理员',
@@ -239,6 +243,7 @@ void main() {
   test('follow updater skips incognito sources', () async {
     final files = MemoryFiles();
     final store = await openStore(const {}, null, files);
+    await store.setAdultContent(true);
     final adultDrama = drama('a1', source: 'adult1', episodes: 5);
     final normalDrama = drama('n1', source: 'hongguo', episodes: 5);
     await store.toggleFavorite(adultDrama);
@@ -258,6 +263,7 @@ void main() {
     await DiaryService.clear();
     final files = MemoryFiles();
     final store = await openStore(const {}, null, files);
+    await store.setAdultContent(true);
     await store.setIncognitoBrowse('adult');
 
     final repository = _TrackingRepository();

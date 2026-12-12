@@ -541,7 +541,21 @@ class SettingsSection extends StatelessWidget {
 
   List<Widget> _privacy(BuildContext context) {
     final television = AppScope.of(context).television;
+    final admin = store.profile.admin;
     return [
+      SettingsCard(
+        children: [
+          SwitchTile(
+            title: tr('限制级内容'),
+            subtitle: admin ? tr('关闭后隐藏所有限制级模块与站源') : adminOnly,
+            value: store.adultContent,
+            onChanged: admin
+                ? (value) =>
+                      saveSetting(context, () => store.setAdultContent(value))
+                : null,
+          ),
+        ],
+      ),
       SettingsCard(
         children: [
           ValueTile<String>(

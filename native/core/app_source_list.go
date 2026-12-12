@@ -18,6 +18,7 @@ type nativeSourceInfo struct {
 	Seasons         bool   `json:"seasons"`
 	Live            bool   `json:"live"`
 	Adult           bool   `json:"adult"`
+	Bundled         bool   `json:"bundled"`
 	VIPPrompt       bool   `json:"vipPrompt"`
 }
 
@@ -34,6 +35,7 @@ func (engine *nativeEngine) sourceList() []nativeSourceInfo {
 			ID: id, Name: descriptor.Name, Description: descriptor.Description,
 			Group: descriptor.Group, GroupName: descriptor.GroupName, EntryName: descriptor.EntryName,
 			Available: nativeSourceAvailable(id), VIPPrompt: !descriptor.SkipVIPPrompt, Adult: descriptor.Adult,
+			Bundled: isBundledModule(id),
 		}
 		_, search := providerAs[Searcher](p)
 		_, warningSearch := providerAs[WarningSearcher](p)
