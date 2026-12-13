@@ -1,8 +1,11 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -365,5 +368,49 @@ func TestDecodeCMSPageRejectsGarbage(t *testing.T) {
 		if _, err := decodeCMSPage([]byte(body)); err == nil {
 			t.Fatalf("应报错: %q", body)
 		}
+	}
+}
+
+func TestSubscriptionProbeSitesFiltersUnavailable(t *testing.T) {
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("ac") != "list" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":1,"class":[{"type_id":1,"type_name":"电影"}]}`))
+	}))
+	defer good.Close()
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html>domain parked</html>"))
+	}))
+	defer page.Close()
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close()
+
+	sites := classifySubscriptionSites([]subscriptionSite{
+		{Name: "good", API: good.URL, Type: 1},
+		{Name: "page", API: page.URL, Type: 1},
+		{Name: "dead", API: dead.URL, Type: 1},
+		{Name: "jar", API: "csp_FooGuard", Type: 3},
+	})
+	probed := subscriptionProbeSites(context.Background(), http.DefaultClient, sites)
+	if len(probed) != len(sites) {
+		t.Fatalf("probed %d sites, want %d", len(probed), len(sites))
+	}
+	if !probed[0].Supported {
+		t.Fatalf("good site dropped: %s", probed[0].Reason)
+	}
+	for _, index := range []int{1, 2} {
+		if probed[index].Supported {
+			t.Fatalf("site %s kept", probed[index].Name)
+		}
+		if !strings.HasPrefix(probed[index].Reason, "接口不可用：") {
+			t.Fatalf("site %s reason = %q", probed[index].Name, probed[index].Reason)
+		}
+	}
+	if probed[3].Supported || probed[3].Reason != sites[3].Reason {
+		t.Fatalf("jar site changed: %+v", probed[3])
 	}
 }

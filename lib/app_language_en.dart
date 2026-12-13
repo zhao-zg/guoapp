@@ -578,8 +578,13 @@ const englishTexts = <String, String>{
   '已导入 {0} 个站源': '{0} sources imported',
   '跳过 {0} 个站源': '{0} sources skipped',
   '可用 {0} 个 · 跳过 {1} 个 · 更新于 {2}': 'Available {0} · Skipped {1} · Updated {2}',
-  '填 FongMi / TVBox 的订阅地址，导入纯接口站源；jar 与 JS 规则站源会列出但跳过。':
-      'Paste a FongMi / TVBox subscription URL to import API sources. jar and JS rule sources are listed but skipped.',
+  '填 FongMi / TVBox 的订阅地址，导入纯接口站源；jar 与 JS 规则站源会列出但跳过。导入时会检测接口可用性，不可用的站源会跳过。':
+      'Paste a FongMi / TVBox subscription URL to import API sources. jar and JS rule sources are listed but skipped. Available endpoints are checked on import and unavailable sources are skipped.',
+  '正在导入并检测站源，请稍候…': 'Importing and checking sources, please wait…',
+  '正在处理…': 'Working…',
+  '正在切换订阅…': 'Switching subscription…',
+  '正在删除订阅…': 'Removing subscription…',
+  '正在清除订阅…': 'Clearing subscription…',
   '站源人机验证': 'Source verification',
   '{0} · 人机验证': '{0} · Verification',
   '站源': 'Source',

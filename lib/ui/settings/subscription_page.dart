@@ -18,6 +18,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   SubscriptionStatus _status = const SubscriptionStatus();
   String _error = '';
   bool _busy = false;
+  String _busyLabel = '';
   bool _loaded = false;
 
   AppRepository get _repository => AppScope.of(context).repository;
@@ -58,10 +59,14 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     }
   }
 
-  Future<void> _run(Future<SubscriptionStatus> Function() action) async {
+  Future<void> _run(
+    Future<SubscriptionStatus> Function() action, {
+    String label = '正在处理…',
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _busyLabel = label;
       _error = '';
     });
     try {
@@ -80,6 +85,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _busyLabel = '正在清除订阅…';
       _error = '';
     });
     try {
@@ -108,7 +114,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
               spacing: 12,
               children: [
                 Text(
-                  tr('填 FongMi / TVBox 的订阅地址，导入纯接口站源；jar 与 JS 规则站源会列出但跳过。'),
+                  tr(
+                    '填 FongMi / TVBox 的订阅地址，导入纯接口站源；jar 与 JS 规则站源会列出但跳过。导入时会检测接口可用性，不可用的站源会跳过。',
+                  ),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 FormTextField(
@@ -138,6 +146,23 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     ),
                   ],
                 ),
+                if (_busy)
+                  Row(
+                    spacing: 8,
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      Expanded(
+                        child: Text(
+                          tr(_busyLabel),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
                 if (_error.isNotEmpty)
                   Text(
                     _error,
@@ -258,22 +283,25 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     ),
   );
 
-  Future<void> _import() =>
-      _run(() => _repository.subscriptionImport(_controller.text.trim()));
+  Future<void> _import() => _run(
+    () => _repository.subscriptionImport(_controller.text.trim()),
+    label: '正在导入并检测站源，请稍候…',
+  );
 
-  Future<void> _refresh() => _run(_repository.subscriptionRefresh);
+  Future<void> _refresh() =>
+      _run(_repository.subscriptionRefresh, label: '正在导入并检测站源，请稍候…');
 
   Future<void> _switch(String url) => _run(() async {
     final status = await _repository.subscriptionSwitch(url);
     _controller.text = status.url;
     return status;
-  });
+  }, label: '正在切换订阅…');
 
   Future<void> _forget(String url) => _run(() async {
     final status = await _repository.subscriptionForget(url);
     if (!status.active) _controller.clear();
     return status;
-  });
+  }, label: '正在删除订阅…');
 }
 
 class _Summary extends StatelessWidget {

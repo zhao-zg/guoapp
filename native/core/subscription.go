@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,6 +25,9 @@ const (
 	subscriptionHistoryLimit = 10
 	subscriptionGroup        = "subscription"
 	subscriptionGroupCN      = "订阅站源"
+
+	subscriptionProbeConcurrency = 32
+	subscriptionProbeTimeout     = 8 * time.Second
 )
 
 var subscriptionUserAgents = []string{
@@ -149,6 +154,123 @@ func classifySubscriptionSites(sites []subscriptionSite) []subscriptionSite {
 		out = append(out, site)
 	}
 	return out
+}
+
+func (engine *nativeEngine) subscriptionProbeSites(ctx context.Context, sites []subscriptionSite) []subscriptionSite {
+	return subscriptionProbeSites(ctx, engine.downloader.client, sites)
+}
+
+func subscriptionProbeSites(ctx context.Context, client *http.Client, sites []subscriptionSite) []subscriptionSite {
+	out := make([]subscriptionSite, len(sites))
+	copy(out, sites)
+	semaphore := make(chan struct{}, subscriptionProbeConcurrency)
+	var group sync.WaitGroup
+	for index := range out {
+		site := &out[index]
+		if !site.Supported || site.Kind != "cms" {
+			continue
+		}
+		group.Add(1)
+		go func(site *subscriptionSite) {
+			defer group.Done()
+			semaphore <- struct{}{}
+			defer func() { <-semaphore }()
+			if err := probeSubscriptionSite(ctx, client, *site); err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
+				site.Supported = false
+				site.Reason = "接口不可用：" + subscriptionProbeReason(err)
+			}
+		}(site)
+	}
+	group.Wait()
+	return out
+}
+
+func probeSubscriptionSite(ctx context.Context, client *http.Client, site subscriptionSite) error {
+	listErr := probeSubscriptionPage(ctx, client, site.API, map[string]string{"ac": "list"})
+	if listErr == nil {
+		return nil
+	}
+	if subscriptionProbeUnreachable(listErr) {
+		return listErr
+	}
+	videoErr := probeSubscriptionPage(ctx, client, site.API, map[string]string{"ac": "videolist", "pg": "1"})
+	if videoErr == nil {
+		return nil
+	}
+	return listErr
+}
+
+func subscriptionProbeUnreachable(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	var urlError *url.Error
+	if errors.As(err, &urlError) && urlError.Timeout() {
+		return true
+	}
+	var dnsError *net.DNSError
+	if errors.As(err, &dnsError) {
+		return true
+	}
+	var operationError *net.OpError
+	if errors.As(err, &operationError) {
+		return true
+	}
+	return false
+}
+
+func probeSubscriptionPage(ctx context.Context, client *http.Client, api string, params map[string]string) error {
+	address := cmsAPI(api, params)
+	if address == "" {
+		return errors.New("接口地址为空")
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, subscriptionProbeTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, address, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("User-Agent", cmsUserAgent)
+	request.Header.Set("Accept", "application/json, text/xml, */*")
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, subscriptionBytes))
+	if err != nil {
+		return err
+	}
+	if response.StatusCode >= http.StatusBadRequest {
+		return fmt.Errorf("接口返回 HTTP %d", response.StatusCode)
+	}
+	page, err := decodeCMSPage(body)
+	if err != nil {
+		return errors.New("接口返回网页或异常数据")
+	}
+	if len(page.Classes) == 0 {
+		return errors.New("接口没有返回分类")
+	}
+	return nil
+}
+
+func subscriptionProbeReason(err error) string {
+	message := err.Error()
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), strings.Contains(message, "deadline exceeded"), strings.Contains(message, "timeout"):
+		return "连接超时"
+	case strings.Contains(message, "HTTP "):
+		return message
+	case strings.Contains(message, "网页"), strings.Contains(message, "分类"), strings.Contains(message, "JSON"):
+		return message
+	case strings.Contains(message, "no such host"):
+		return "域名无法解析"
+	default:
+		return "无法连接"
+	}
 }
 
 func registerSubscriptionSites(sites []subscriptionSite) []string {
@@ -443,7 +565,7 @@ func (engine *nativeEngine) subscriptionImport(ctx context.Context, address stri
 	config := &subscriptionConfig{
 		URL:       address,
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
-		Sites:     classifySubscriptionSites(document.Sites),
+		Sites:     engine.subscriptionProbeSites(ctx, classifySubscriptionSites(document.Sites)),
 	}
 	if err := engine.applySubscription(config); err != nil {
 		return nativeSubscriptionStatus{}, err
