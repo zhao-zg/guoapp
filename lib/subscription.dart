@@ -70,8 +70,12 @@ class SubscriptionHistoryEntry {
   final bool current;
 
   String get label {
-    final host = Uri.tryParse(url)?.host ?? '';
-    return host.isEmpty ? url : host;
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return url;
+    final path = uri.path.endsWith('/')
+        ? uri.path.substring(0, uri.path.length - 1)
+        : uri.path;
+    return path.isEmpty ? uri.host : '${uri.host}$path';
   }
 }
 

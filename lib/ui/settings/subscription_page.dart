@@ -166,7 +166,11 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                         ? Icons.check_circle_outline
                         : Icons.history_rounded,
                   ),
-                  title: Text(entry.label),
+                  title: Text(
+                    entry.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -181,6 +185,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                           entry.skippedCount,
                           entry.updatedAt.isEmpty ? tr('未知') : entry.updatedAt,
                         ]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -195,6 +201,11 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                         )
                       else
                         TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: Size.zero,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           onPressed: _busy ? null : () => _switch(entry.url),
                           child: Text(tr('切换')),
                         ),
