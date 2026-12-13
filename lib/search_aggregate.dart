@@ -287,7 +287,8 @@ class AggregateSearch extends ChangeNotifier {
     Future<void> worker() async {
       while (next < slow.length) {
         if (generation != _generation || _disposed) return;
-        if (DateTime.now().difference(began) > rescueBudget) {
+        final remaining = rescueBudget - DateTime.now().difference(began);
+        if (remaining <= Duration.zero) {
           // 超预算就收手，剩下的按原来的超时结果展示，不无限拖尾。
           _rescuingDone = _rescuingTotal;
           return;
@@ -300,7 +301,11 @@ class AggregateSearch extends ChangeNotifier {
           ..loading = true
           ..error = '';
         _notify();
-        await _searchOne(result, generation, timeout: _rescueTimeout);
+        await _searchOne(
+          result,
+          generation,
+          timeout: remaining < _rescueTimeout ? remaining : _rescueTimeout,
+        );
         if (generation != _generation || _disposed) return;
         _rescuingDone += 1;
         _notify();
