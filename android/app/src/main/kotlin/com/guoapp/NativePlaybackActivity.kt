@@ -29,6 +29,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import com.guoapp.player.BufferLevels
 import com.guoapp.player.render.ExoRenderersFactory
 import com.guoapp.player.OutputPolicy
 import com.guoapp.player.PlaybackOutputProfile
@@ -221,11 +222,15 @@ class NativePlaybackActivity : Activity(), Player.Listener {
         profile: PlaybackOutputProfile,
     ): ExoPlayer {
         val renderers = ExoRenderersFactory(this, profile, false, true)
-        val minBufferMs = minOf(15_000 * bufferLevel, 60_000)
-        val maxBufferMs = minOf(35_000 * bufferLevel, 120_000)
+        val slice = BufferLevels.index(bufferLevel)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMsForStreaming(minBufferMs, maxBufferMs, 500, 1_500)
-            .setTargetBufferBytes(minOf(32 * 1024 * 1024 * bufferLevel, 128 * 1024 * 1024))
+            .setBufferDurationsMsForStreaming(
+                BufferLevels.minBufferMs[slice],
+                BufferLevels.maxBufferMs[slice],
+                BufferLevels.bufferForPlaybackMs[slice],
+                BufferLevels.bufferForRebufferMs[slice],
+            )
+            .setTargetBufferBytes(BufferLevels.targetBufferBytes[slice])
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val builder = ExoPlayer.Builder(this, renderers)

@@ -163,15 +163,23 @@ internal class ExoPlayerHost(
             !software && !lowMemory,
         )
         val level = if (lowMemory) minOf(bufferLevel, 2) else bufferLevel
-        val minBufferMs = minOf((if (lowMemory) 8_000 else 15_000) * level, 60_000)
-        val maxBufferMs = minOf((if (lowMemory) 20_000 else 35_000) * level, 120_000)
+        val slice = BufferLevels.index(level)
+        val minBufferMs = if (lowMemory) 8_000 * level else BufferLevels.minBufferMs[slice]
+        val maxBufferMs = if (lowMemory) 20_000 * level else BufferLevels.maxBufferMs[slice]
         val targetBufferBytes = if (lowMemory) {
             12 * 1024 * 1024 * level
         } else {
-            minOf(32 * 1024 * 1024 * level, 128 * 1024 * 1024)
+            BufferLevels.targetBufferBytes[slice]
         }
+        val bufferForPlaybackMs = if (lowMemory) 500 else BufferLevels.bufferForPlaybackMs[slice]
+        val bufferForRebufferMs = if (lowMemory) 1_500 else BufferLevels.bufferForRebufferMs[slice]
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMsForStreaming(minBufferMs, maxBufferMs, 500, 1_500)
+            .setBufferDurationsMsForStreaming(
+                minBufferMs,
+                maxBufferMs,
+                bufferForPlaybackMs,
+                bufferForRebufferMs,
+            )
             .setTargetBufferBytes(targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .setBackBuffer(if (lowMemory) 5_000 else 10_000, true)

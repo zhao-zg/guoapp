@@ -36,7 +36,7 @@ void ensureMediaKitInitialized() {
 
 int _playbackBufferSize(int level) =>
     (32 * 1024 * 1024 * level)
-        .clamp(32 * 1024 * 1024, 128 * 1024 * 1024)
+        .clamp(32 * 1024 * 1024, 192 * 1024 * 1024)
         .toInt();
 
 Player _mpvPlayer({required int bufferLevel, bool audioPassthrough = false}) {
