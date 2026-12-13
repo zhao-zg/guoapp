@@ -8,6 +8,8 @@ import '../widgets/form_text_field.dart';
 
 const _officialSubscriptionUrl =
     'https://cdn.jsdelivr.net/gh/zhao-zg/index@main/subscriptions/cms.json';
+const _officialSubscriptionRawUrl =
+    'https://raw.githubusercontent.com/zhao-zg/index/main/subscriptions/cms.json';
 
 class SubscriptionPage extends StatefulWidget {
   const SubscriptionPage({super.key});
@@ -294,7 +296,13 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
   Future<void> _importOfficial() {
     _controller.text = _officialSubscriptionUrl;
-    return _import();
+    return _run(() async {
+      try {
+        return await _repository.subscriptionImport(_officialSubscriptionUrl);
+      } on AppFailure {
+        return _repository.subscriptionImport(_officialSubscriptionRawUrl);
+      }
+    }, label: '正在导入并检测站源，请稍候…');
   }
 
   Future<void> _refresh() =>
