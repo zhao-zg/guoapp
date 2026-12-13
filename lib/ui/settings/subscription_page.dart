@@ -6,6 +6,9 @@ import '../../subscription.dart';
 import '../app_scope.dart';
 import '../widgets/form_text_field.dart';
 
+const _officialSubscriptionUrl =
+    'https://cdn.jsdelivr.net/gh/zhao-zg/index@main/subscriptions/cms.json';
+
 class SubscriptionPage extends StatefulWidget {
   const SubscriptionPage({super.key});
 
@@ -119,6 +122,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                   ),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
+                _OfficialEntry(busy: _busy, onTap: _importOfficial),
                 FormTextField(
                   controller: _controller,
                   url: true,
@@ -288,6 +292,11 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     label: '正在导入并检测站源，请稍候…',
   );
 
+  Future<void> _importOfficial() {
+    _controller.text = _officialSubscriptionUrl;
+    return _import();
+  }
+
   Future<void> _refresh() =>
       _run(_repository.subscriptionRefresh, label: '正在导入并检测站源，请稍候…');
 
@@ -302,6 +311,53 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     if (!status.active) _controller.clear();
     return status;
   }, label: '正在删除订阅…');
+}
+
+class _OfficialEntry extends StatelessWidget {
+  const _OfficialEntry({required this.busy, required this.onTap});
+
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(12);
+    return Material(
+      color: scheme.primaryContainer.withValues(alpha: 0.45),
+      borderRadius: radius,
+      child: InkWell(
+        onTap: busy ? null : onTap,
+        borderRadius: radius,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            spacing: 10,
+            children: [
+              Icon(Icons.verified_outlined, color: scheme.primary, size: 20),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      tr('官方采集订阅'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    Text(
+                      tr('项目维护的接口订阅，导入时自动检测可用性'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              Text(tr('导入'), style: TextStyle(color: scheme.primary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Summary extends StatelessWidget {

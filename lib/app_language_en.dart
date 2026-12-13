@@ -564,6 +564,9 @@ const englishTexts = <String, String>{
   '从订阅地址批量导入接口站源': 'Import API sources from a subscription',
   '订阅地址': 'Subscription URL',
   '导入': 'Import',
+  '官方采集订阅': 'Official API subscription',
+  '项目维护的接口订阅，导入时自动检测可用性':
+      'API subscription maintained by the project; availability is checked on import.',
   '历史订阅': 'Subscription history',
   '切换': 'Switch',
   '清除订阅': 'Clear subscription',
