@@ -35,7 +35,7 @@ func (stream *nativeStreamServer) nativeOpenLocalCENC(filePath string, key []byt
 		lastUsed:     time.Now(),
 		diagnosticID: nativeStreamID(token),
 		orders:       map[string][]string{},
-		fetching:     map[string]bool{},
+		fetching:     map[string]chan struct{}{},
 		readahead:    make(chan struct{}, nativeStreamReadAheadConcurrency),
 	}
 	stream.mu.Lock()

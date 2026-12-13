@@ -75,7 +75,7 @@ type nativeStreamSession struct {
 	orders          map[string][]string
 	cached          int64
 	cachedAt        []string
-	fetching        map[string]bool
+	fetching        map[string]chan struct{}
 	readahead       chan struct{}
 }
 
@@ -233,7 +233,7 @@ func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia)
 	stream.listenerMu.Lock()
 	origin := stream.address
 	stream.listenerMu.Unlock()
-	session := &nativeStreamSession{origin: origin, assets: map[string]nativeStreamAsset{}, referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...), ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials, source: source, diagnosticID: nativeStreamID(token), orders: map[string][]string{}, fetching: map[string]bool{}, readahead: make(chan struct{}, nativeStreamReadAheadConcurrency)}
+	session := &nativeStreamSession{origin: origin, assets: map[string]nativeStreamAsset{}, referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...), ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials, source: source, diagnosticID: nativeStreamID(token), orders: map[string][]string{}, fetching: map[string]chan struct{}{}, readahead: make(chan struct{}, nativeStreamReadAheadConcurrency)}
 	stream.mu.Lock()
 	for id, old := range stream.sessions {
 		if time.Since(old.lastUsed) > 10*time.Minute {
@@ -452,6 +452,12 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 	session.mu.Lock()
 	asset, found := session.assets[parts[1]]
 	session.mu.Unlock()
+	if found && asset.kind == "segment" && request.Method == http.MethodGet {
+		stream.nativeAwaitSegment(session, parts[1], request.Context())
+		session.mu.Lock()
+		asset, found = session.assets[parts[1]]
+		session.mu.Unlock()
+	}
 	info := nativeStreamDiagnostic{session: session.diagnosticID, asset: asset.kind, source: session.source}
 	if !found {
 		stream.nativeLog(info, "asset_missing", "", "", 0, "")

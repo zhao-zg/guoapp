@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	nativeStreamReadAheadDepth       = 2
-	nativeStreamReadAheadConcurrency = 3
+	nativeStreamReadAheadDepth       = 1
+	nativeStreamReadAheadConcurrency = 1
 	nativeStreamSegmentLimit         = 32 << 20
 	nativeStreamFetchAttempts        = 3
 	nativeStreamFetchTimeout         = 20 * time.Second
@@ -56,34 +56,63 @@ func (stream *nativeStreamServer) nativeReadAhead(session *nativeStreamSession, 
 		default:
 			return
 		}
-		go func(assetID string) {
+		done, claimed := stream.nativeClaimPrefetch(session, next)
+		if !claimed {
+			<-session.readahead
+			continue
+		}
+		go func(assetID string, finished chan struct{}) {
 			defer func() { <-session.readahead }()
-			stream.nativeWarmSegment(session, assetID)
-		}(next)
+			stream.nativeWarmSegment(session, assetID, finished)
+		}(next, done)
 	}
 }
 
-func (stream *nativeStreamServer) nativeWarmSegment(session *nativeStreamSession, id string) {
+func (stream *nativeStreamServer) nativeClaimPrefetch(session *nativeStreamSession, id string) (chan struct{}, bool) {
+	if session.ctx.Err() != nil {
+		return nil, false
+	}
 	session.mu.Lock()
+	defer session.mu.Unlock()
 	asset, found := session.assets[id]
-	ready := found && asset.total > 0 && int64(len(asset.data)) >= asset.total
-	busy := session.fetching[id]
-	session.mu.Unlock()
-	if !found || asset.kind != "segment" || ready || busy || session.ctx.Err() != nil {
-		return
+	if !found || asset.kind != "segment" || (asset.total > 0 && int64(len(asset.data)) >= asset.total) {
+		return nil, false
 	}
+	if _, busy := session.fetching[id]; busy {
+		return nil, false
+	}
+	done := make(chan struct{})
+	session.fetching[id] = done
+	return done, true
+}
+
+func (stream *nativeStreamServer) nativeAwaitSegment(session *nativeStreamSession, id string, ctx context.Context) {
 	session.mu.Lock()
-	if session.fetching[id] {
-		session.mu.Unlock()
+	done, busy := session.fetching[id]
+	session.mu.Unlock()
+	if !busy {
 		return
 	}
-	session.fetching[id] = true
-	session.mu.Unlock()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-session.ctx.Done():
+	}
+}
+
+func (stream *nativeStreamServer) nativeWarmSegment(session *nativeStreamSession, id string, done chan struct{}) {
 	defer func() {
 		session.mu.Lock()
 		delete(session.fetching, id)
+		close(done)
 		session.mu.Unlock()
 	}()
+	session.mu.Lock()
+	asset, found := session.assets[id]
+	session.mu.Unlock()
+	if !found || asset.kind != "segment" {
+		return
+	}
 	ctx, cancel := context.WithTimeout(providerMediaContext(session.ctx, session.credentials), nativeStreamFetchTimeout)
 	defer cancel()
 	body, err := stream.nativeFetchSegment(ctx, session, &asset)
