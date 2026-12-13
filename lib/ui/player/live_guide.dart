@@ -124,11 +124,19 @@ class _LiveGuideBody extends StatefulWidget {
   State<_LiveGuideBody> createState() => _LiveGuideBodyState();
 }
 
+class _GuideDay {
+  const _GuideDay(this.day, this.label, this.programs);
+  final DateTime day;
+  final String label;
+  final List<LiveProgram> programs;
+}
+
 class _LiveGuideBodyState extends State<_LiveGuideBody> {
   late final DateTime _today;
   late final ScrollController _scroll;
-  late Future<List<LiveProgram>> _programs;
+  late Future<void> _ready;
   final _focus = FocusNode(debugLabel: 'live-guide');
+  List<_GuideDay> _guideDays = const [];
   int _day = 0;
   bool _revealed = false;
 
@@ -138,7 +146,7 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
     final now = DateTime.now();
     _today = DateTime(now.year, now.month, now.day);
     _scroll = widget.scrollController ?? ScrollController();
-    _programs = _load();
+    _ready = _load();
   }
 
   @override
@@ -148,20 +156,62 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
     super.dispose();
   }
 
-  Future<List<LiveProgram>> _load() async {
-    final from = _today;
-    final to = _today.add(const Duration(days: 2));
+  Future<void> _load() async {
+    const fallback = Duration(days: 2);
+    List<LiveProgram> items;
     try {
       final result = await widget.repository.livePrograms(
         widget.source,
         [widget.channelId],
-        from: from,
-        to: to,
+        from: _today.subtract(fallback),
+        to: _today.add(fallback + const Duration(days: 1)),
       );
-      return result[widget.channelId] ?? const [];
+      items = result[widget.channelId] ?? const [];
     } catch (_) {
-      return const [];
+      items = const [];
     }
+    final byDay = <DateTime, List<LiveProgram>>{};
+    for (final program in items) {
+      final day = DateTime(
+        program.start.year,
+        program.start.month,
+        program.start.day,
+      );
+      byDay.putIfAbsent(day, () => []).add(program);
+    }
+    final days = <_GuideDay>[
+      for (final (offset, label) in [(0, tr('今天')), (1, tr('明天'))])
+        _GuideDay(
+          _today.add(Duration(days: offset)),
+          label,
+          byDay[_today.add(Duration(days: offset))] ?? const [],
+        ),
+    ];
+    final extra =
+        byDay.keys
+            .where(
+              (day) =>
+                  day.isBefore(_today) ||
+                  day.isAfter(_today.add(const Duration(days: 1))),
+            )
+            .toList()
+          ..sort();
+    for (final day in extra) {
+      days.add(
+        _GuideDay(day, tr('{0}月{1}日', [day.month, day.day]), byDay[day]!),
+      );
+    }
+    final now = DateTime.now();
+    var day = days.indexWhere(
+      (item) => item.programs.any((program) => program.contains(now)),
+    );
+    if (day < 0) day = days.indexWhere((item) => item.programs.isNotEmpty);
+    if (day < 0) day = 0;
+    if (!mounted) return;
+    setState(() {
+      _guideDays = days;
+      _day = day;
+    });
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
@@ -201,7 +251,8 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
   }
 
   void _switchDay(int day) {
-    final next = day.clamp(0, 1);
+    final last = _guideDays.length <= 1 ? 1 : _guideDays.length - 1;
+    final next = day.clamp(0, last);
     if (next == _day) return;
     setState(() => _day = next);
     _revealed = false;
@@ -243,19 +294,15 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
         _header(television, colors),
         _days(television),
         Expanded(
-          child: FutureBuilder<List<LiveProgram>>(
-            future: _programs,
+          child: FutureBuilder<void>(
+            future: _ready,
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
                 return const Center(child: CircularProgressIndicator());
               }
-              final items = (snapshot.data ?? const <LiveProgram>[])
-                  .where((program) {
-                    final start = program.start;
-                    return !start.isBefore(_today.add(Duration(days: _day))) &&
-                        start.isBefore(_today.add(Duration(days: _day + 1)));
-                  })
-                  .toList(growable: false);
+              final items = _day < _guideDays.length
+                  ? _guideDays[_day].programs
+                  : const <LiveProgram>[];
               if (items.isEmpty) {
                 return Center(
                   child: Text(
@@ -326,15 +373,18 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
   );
 
   Widget _days(bool television) {
+    final labels = _guideDays.isEmpty
+        ? [tr('今天'), tr('明天')]
+        : [for (final day in _guideDays) day.label];
     if (!television) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: SegmentedButton<int>(
           segments: [
-            ButtonSegment(value: 0, label: Text(tr('今天'))),
-            ButtonSegment(value: 1, label: Text(tr('明天'))),
+            for (final (index, label) in labels.indexed)
+              ButtonSegment(value: index, label: Text(label)),
           ],
-          selected: {_day},
+          selected: {_day.clamp(0, labels.length - 1)},
           showSelectedIcon: false,
           onSelectionChanged: (value) => _switchDay(value.first),
         ),
@@ -344,7 +394,7 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
       child: Row(
         children: [
-          for (final (index, label) in [tr('今天'), tr('明天')].indexed)
+          for (final (index, label) in labels.indexed)
             Padding(
               padding: const EdgeInsets.only(right: 10),
               child: Container(

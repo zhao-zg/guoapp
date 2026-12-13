@@ -332,6 +332,7 @@ const englishTexts = <String, String>{
   '云端直播收藏记录过多': 'Too many live favorites in the cloud file',  '该频道暂时无法播放': 'This channel cannot be played right now',
   '节目单': 'TV guide',
   '节目单暂缺': 'No guide data',
+  '{0}月{1}日': '{0}/{1}',
   '正在播': 'Now',
   '接下来': 'Next',
   '接下来 {0}': 'Next · {0}',
