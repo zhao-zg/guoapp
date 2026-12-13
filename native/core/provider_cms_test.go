@@ -1,7 +1,10 @@
 package core
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -65,5 +68,140 @@ func TestCMSPlayLinesKeepsEpisodeOrder(t *testing.T) {
 		if episode.URL != fmt.Sprintf("https://a/%d.m3u8", index+1) {
 			t.Fatalf("第 %d 集地址不对: %q", index+1, episode.URL)
 		}
+	}
+}
+
+func TestCMSPlayLinesPrefersDirectLine(t *testing.T) {
+	playURL := strings.Join([]string{
+		"第1集$https://a/play/1#第2集$https://a/play/2",
+		"第1集$https://a/play/1/index.m3u8#第2集$https://a/play/2/index.m3u8",
+	}, cmsEpisodeLineSep)
+	episodes := cmsPlayLines("网页$$$直链", playURL)
+	if len(episodes) != 2 {
+		t.Fatalf("集数不对: %d", len(episodes))
+	}
+	if episodes[0].URL != "https://a/play/1/index.m3u8" {
+		t.Fatalf("应选直链线路，实际 %q", episodes[0].URL)
+	}
+	if !strings.Contains(episodes[0].Name, "直链") {
+		t.Fatalf("线路名没跟上所选线路: %q", episodes[0].Name)
+	}
+}
+
+func TestCMSPlayLinesKeepsFirstLineWithoutDirectURLs(t *testing.T) {
+	playURL := strings.Join([]string{
+		"第1集$https://a/play/1#第2集$https://a/play/2",
+		"第1集$https://b/play/1",
+	}, cmsEpisodeLineSep)
+	episodes := cmsPlayLines("网页$$$网页2", playURL)
+	if len(episodes) != 2 || episodes[0].URL != "https://a/play/1" {
+		t.Fatalf("无直链时应保留第一条线路: %+v", episodes)
+	}
+}
+
+func TestCMSDecodeClassParents(t *testing.T) {
+	body := []byte(`{"class":[{"type_id":1,"type_pid":0,"type_name":"电视剧"},{"type_id":20,"type_pid":1,"type_name":"内地剧"},{"type_id":2,"type_pid":"0","type_name":"电影"}],"list":[]}`)
+	page, err := decodeCMSPage(body)
+	if err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	if len(page.Classes) != 3 {
+		t.Fatalf("分类数量不对: %d", len(page.Classes))
+	}
+	if page.Classes[0].Parent != "" || page.Classes[1].Parent != "1" {
+		t.Fatalf("父子关系解析不对: %+v", page.Classes)
+	}
+	if len(page.Categories) != 3 || page.Categories[1].Name != "内地剧" {
+		t.Fatalf("分类列表不对: %+v", page.Categories)
+	}
+}
+
+type cmsTestHost struct {
+	Host
+	bodies map[string]string
+}
+
+func (h *cmsTestHost) FetchText(ctx context.Context, request TextRequest) (TextResponse, error) {
+	parsed, err := url.Parse(request.URL)
+	if err != nil {
+		return TextResponse{}, err
+	}
+	query := parsed.Query()
+	key := query.Get("ac") + "|" + query.Get("t") + "|" + query.Get("pg")
+	body, ok := h.bodies[key]
+	if !ok {
+		return TextResponse{}, fmt.Errorf("未预期的请求: %s", request.URL)
+	}
+	return TextResponse{Body: body}, nil
+}
+
+func cmsTestPageJSON(total, page, pageCount int, ids []string) string {
+	list := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		list = append(list, map[string]any{"vod_id": id, "vod_name": "剧" + id})
+	}
+	body, _ := json.Marshal(map[string]any{"total": total, "page": page, "pagecount": pageCount, "list": list})
+	return string(body)
+}
+
+func cmsTestIDs(prefix string, from, to int) []string {
+	ids := make([]string, 0, to-from+1)
+	for index := from; index <= to; index++ {
+		ids = append(ids, fmt.Sprintf("%s%d", prefix, index))
+	}
+	return ids
+}
+
+func TestCMSAggregatePaging(t *testing.T) {
+	host := &cmsTestHost{bodies: map[string]string{
+		"list||":        `{"class":[{"type_id":"1","type_pid":"0","type_name":"电视剧"},{"type_id":"3","type_pid":"1","type_name":"欧美剧"},{"type_id":"4","type_pid":"1","type_name":"香港剧"}],"list":[]}`,
+		"videolist|1|1": cmsTestPageJSON(0, 1, 0, nil),
+		"videolist|3|1": cmsTestPageJSON(25, 1, 3, cmsTestIDs("a", 1, 10)),
+		"videolist|3|2": cmsTestPageJSON(25, 2, 3, cmsTestIDs("a", 11, 20)),
+		"videolist|3|3": cmsTestPageJSON(25, 3, 3, cmsTestIDs("a", 21, 25)),
+		"videolist|4|1": cmsTestPageJSON(5, 1, 1, cmsTestIDs("b", 1, 5)),
+	}}
+	provider := &cmsProvider{id: "sub_test", site: subscriptionSite{API: "https://cms.test/api.php/provide/vod/"}, host: host}
+	first, more, err := provider.CatalogPage(context.Background(), 1, "1")
+	if err != nil {
+		t.Fatalf("第一页失败: %v", err)
+	}
+	if len(first) != cmsAggregatePageSize || !more {
+		t.Fatalf("第一页应有 %d 条并还有更多，实际 %d/%v", cmsAggregatePageSize, len(first), more)
+	}
+	if first[0].SourceID != "a1" || first[len(first)-1].SourceID != "a20" {
+		t.Fatalf("第一页顺序不对: %q … %q", first[0].SourceID, first[len(first)-1].SourceID)
+	}
+	second, more, err := provider.CatalogPage(context.Background(), 2, "1")
+	if err != nil {
+		t.Fatalf("第二页失败: %v", err)
+	}
+	if len(second) != 10 || more {
+		t.Fatalf("第二页应有 10 条且没有更多，实际 %d/%v", len(second), more)
+	}
+	if second[0].SourceID != "a21" || second[4].SourceID != "a25" || second[5].SourceID != "b1" {
+		t.Fatalf("子分类拼接顺序不对: %+v", []string{second[0].SourceID, second[4].SourceID, second[5].SourceID})
+	}
+	third, more, err := provider.CatalogPage(context.Background(), 3, "1")
+	if err != nil {
+		t.Fatalf("第三页失败: %v", err)
+	}
+	if len(third) != 0 || more {
+		t.Fatalf("超出范围应为空: %d/%v", len(third), more)
+	}
+}
+
+func TestCMSAggregateLeavesFlatCategory(t *testing.T) {
+	host := &cmsTestHost{bodies: map[string]string{
+		"list||":        `{"class":[{"type_id":"1","type_pid":"0","type_name":"电视剧"},{"type_id":"3","type_pid":"1","type_name":"欧美剧"}],"list":[]}`,
+		"videolist|3|1": cmsTestPageJSON(1, 1, 1, cmsTestIDs("a", 1, 1)),
+	}}
+	provider := &cmsProvider{id: "sub_test", site: subscriptionSite{API: "https://cms.test/api.php/provide/vod/"}, host: host}
+	dramas, more, err := provider.CatalogPage(context.Background(), 1, "3")
+	if err != nil {
+		t.Fatalf("分类查询失败: %v", err)
+	}
+	if len(dramas) != 1 || dramas[0].SourceID != "a1" || more {
+		t.Fatalf("普通分类应直接走原接口: %+v/%v", dramas, more)
 	}
 }

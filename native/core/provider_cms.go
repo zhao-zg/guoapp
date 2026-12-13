@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 )
 
 const (
@@ -38,10 +39,17 @@ type cmsItem struct {
 	PageCount int
 }
 
+type cmsClass struct {
+	ID     string
+	Name   string
+	Parent string
+}
+
 type cmsPage struct {
 	Page       int
 	PageCount  int
 	Total      int
+	Classes    []cmsClass
 	Categories []Category
 	Items      []cmsItem
 }
@@ -53,6 +61,7 @@ type cmsJSONBody struct {
 	Total     any `json:"total"`
 	Class     []struct {
 		TypeID   any    `json:"type_id"`
+		TypePid  any    `json:"type_pid"`
 		TypeName string `json:"type_name"`
 	} `json:"class"`
 	List []struct {
@@ -108,8 +117,25 @@ type cmsXMLBody struct {
 		Types []struct {
 			ID   string `xml:"id,attr"`
 			Name string `xml:"name,attr"`
+			Pid  string `xml:"pid,attr"`
 		} `xml:"ty"`
 	} `xml:"class"`
+}
+
+func cmsClassParent(parent string) string {
+	parent = strings.TrimSpace(parent)
+	if parent == "0" {
+		return ""
+	}
+	return parent
+}
+
+func cmsCategories(classes []cmsClass) []Category {
+	out := make([]Category, 0, len(classes))
+	for _, class := range classes {
+		out = append(out, Category{ID: class.ID, Name: class.Name})
+	}
+	return out
 }
 
 func cmsNumeric(value any) int {
@@ -202,11 +228,13 @@ func decodeCMSJSON(body []byte) (cmsPage, error) {
 	page := cmsPage{Page: cmsNumeric(raw.Page), PageCount: cmsNumeric(raw.PageCount), Total: cmsNumeric(raw.Total)}
 	for _, class := range raw.Class {
 		id := cmsText(class.TypeID)
-		if id == "" || strings.TrimSpace(class.TypeName) == "" {
+		name := strings.TrimSpace(class.TypeName)
+		if id == "" || name == "" {
 			continue
 		}
-		page.Categories = append(page.Categories, Category{ID: id, Name: strings.TrimSpace(class.TypeName)})
+		page.Classes = append(page.Classes, cmsClass{ID: id, Name: name, Parent: cmsClassParent(cmsText(class.TypePid))})
 	}
+	page.Categories = cmsCategories(page.Classes)
 	for _, vod := range raw.List {
 		category := strings.TrimSpace(vod.TypeName)
 		if category == "" {
@@ -240,11 +268,14 @@ func decodeCMSXML(body []byte) (cmsPage, error) {
 	}
 	page := cmsPage{Page: raw.List.Page, PageCount: raw.List.PageCount, Total: raw.List.Total}
 	for _, class := range raw.Class.Types {
-		if strings.TrimSpace(class.ID) == "" || strings.TrimSpace(class.Name) == "" {
+		id := strings.TrimSpace(class.ID)
+		name := strings.TrimSpace(class.Name)
+		if id == "" || name == "" {
 			continue
 		}
-		page.Categories = append(page.Categories, Category{ID: strings.TrimSpace(class.ID), Name: strings.TrimSpace(class.Name)})
+		page.Classes = append(page.Classes, cmsClass{ID: id, Name: name, Parent: cmsClassParent(class.Pid)})
 	}
+	page.Categories = cmsCategories(page.Classes)
 	for _, vod := range raw.List.Videos {
 		item := cmsItem{
 			ID:       strings.TrimSpace(vod.ID),
@@ -282,13 +313,21 @@ type cmsEpisode struct {
 func cmsPlayLines(playFrom, playURL string) []cmsEpisode {
 	lines := strings.Split(playURL, cmsEpisodeLineSep)
 	flags := strings.Split(playFrom, cmsEpisodeLineSep)
+	var picked []cmsEpisode
+	pickedDirect, pickedAll := -1, false
 	for index, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
+		episodes := cmsEpisodesFromLine(strings.TrimSpace(line))
+		if len(episodes) == 0 {
 			continue
 		}
-		episodes := cmsEpisodesFromLine(line)
-		if len(episodes) == 0 {
+		direct := 0
+		for _, episode := range episodes {
+			if cmsMediaURL(episode.URL) {
+				direct++
+			}
+		}
+		all := direct == len(episodes)
+		if picked != nil && (!all && pickedAll || all == pickedAll && direct <= pickedDirect) {
 			continue
 		}
 		flag := ""
@@ -300,9 +339,9 @@ func cmsPlayLines(playFrom, playURL string) []cmsEpisode {
 				episodes[position].Name = cmsEpisodeTitle(episodes[position].Name, position+1, flag)
 			}
 		}
-		return episodes
+		picked, pickedDirect, pickedAll = episodes, direct, all
 	}
-	return nil
+	return picked
 }
 
 func cmsEpisodesFromLine(line string) []cmsEpisode {
@@ -435,7 +474,24 @@ type cmsProvider struct {
 	id   string
 	site subscriptionSite
 	host Host
+
+	classesMu sync.Mutex
+	classes   []cmsClass
+
+	aggMu      sync.Mutex
+	aggregates map[string]*cmsAggregate
 }
+
+type cmsAggregate struct {
+	ids []string
+
+	mu     sync.Mutex
+	totals map[string]int
+	sizes  map[string]int
+	pages  map[string]map[int][]cmsItem
+}
+
+const cmsAggregatePageSize = 20
 
 func (p *cmsProvider) Descriptor() SourceDescriptor {
 	descriptor, _ := registeredDescriptor(p.id)
@@ -454,19 +510,37 @@ func (p *cmsProvider) request(ctx context.Context, params map[string]string) (cm
 	return decodeCMSPage([]byte(response.Body))
 }
 
-func (p *cmsProvider) Categories(ctx context.Context, force bool) ([]Category, error) {
+func (p *cmsProvider) classList(ctx context.Context, force bool) ([]cmsClass, error) {
+	p.classesMu.Lock()
+	defer p.classesMu.Unlock()
+	if !force && len(p.classes) > 0 {
+		return p.classes, nil
+	}
 	page, err := p.request(ctx, map[string]string{"ac": "list"})
-	if err == nil && len(page.Categories) > 0 {
-		return p.withAll(page.Categories), nil
+	if err == nil && len(page.Classes) > 0 {
+		p.classes = page.Classes
+		return p.classes, nil
 	}
 	fallback, fallbackErr := p.request(ctx, map[string]string{"ac": "videolist", "pg": "1"})
-	if fallbackErr == nil && len(fallback.Categories) > 0 {
-		return p.withAll(fallback.Categories), nil
+	if fallbackErr == nil && len(fallback.Classes) > 0 {
+		p.classes = fallback.Classes
+		return p.classes, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return p.withAll(nil), nil
+	if fallbackErr != nil {
+		return nil, fallbackErr
+	}
+	return nil, nil
+}
+
+func (p *cmsProvider) Categories(ctx context.Context, force bool) ([]Category, error) {
+	classes, err := p.classList(ctx, force)
+	if err != nil {
+		return nil, err
+	}
+	return p.withAll(cmsCategories(classes)), nil
 }
 
 func (p *cmsProvider) withAll(categories []Category) []Category {
@@ -484,9 +558,212 @@ func (p *cmsProvider) withAll(categories []Category) []Category {
 	return out
 }
 
+func (p *cmsProvider) aggregateFor(ctx context.Context, category string) (*cmsAggregate, error) {
+	p.aggMu.Lock()
+	aggregate, cached := p.aggregates[category]
+	p.aggMu.Unlock()
+	if cached {
+		return aggregate, nil
+	}
+	classes, err := p.classList(ctx, false)
+	if err != nil || len(classes) == 0 {
+		return nil, err
+	}
+	known := false
+	children := make([]string, 0, 4)
+	for _, class := range classes {
+		if class.ID == category {
+			known = true
+			continue
+		}
+		if class.Parent == category {
+			children = append(children, class.ID)
+		}
+	}
+	if !known || len(children) == 0 {
+		return nil, nil
+	}
+	aggregate = &cmsAggregate{
+		ids:    append([]string{category}, children...),
+		totals: map[string]int{},
+		sizes:  map[string]int{},
+		pages:  map[string]map[int][]cmsItem{},
+	}
+	p.aggMu.Lock()
+	if p.aggregates == nil {
+		p.aggregates = map[string]*cmsAggregate{}
+	}
+	p.aggregates[category] = aggregate
+	p.aggMu.Unlock()
+	return aggregate, nil
+}
+
+func (agg *cmsAggregate) total() int {
+	sum := 0
+	for _, total := range agg.totals {
+		sum += total
+	}
+	return sum
+}
+
+func cmsAggregateTotal(page cmsPage) int {
+	if page.Total > 0 {
+		return page.Total
+	}
+	if page.PageCount > 0 && len(page.Items) > 0 {
+		return page.PageCount * len(page.Items)
+	}
+	return len(page.Items)
+}
+
+func (agg *cmsAggregate) measure(ctx context.Context, p *cmsProvider) error {
+	missing := make([]string, 0, len(agg.ids))
+	for _, id := range agg.ids {
+		if _, ok := agg.totals[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	type cmsMeasured struct {
+		id   string
+		page cmsPage
+		err  error
+	}
+	measured := make([]cmsMeasured, len(missing))
+	var wait sync.WaitGroup
+	for index, id := range missing {
+		wait.Add(1)
+		go func(index int, id string) {
+			defer wait.Done()
+			page, err := p.request(ctx, map[string]string{"ac": "videolist", "t": id, "pg": "1"})
+			measured[index] = cmsMeasured{id: id, page: page, err: err}
+		}(index, id)
+	}
+	wait.Wait()
+	var failure error
+	for _, entry := range measured {
+		if entry.err != nil {
+			if failure == nil {
+				failure = entry.err
+			}
+			continue
+		}
+		agg.totals[entry.id] = cmsAggregateTotal(entry.page)
+		agg.sizes[entry.id] = len(entry.page.Items)
+		if agg.pages[entry.id] == nil {
+			agg.pages[entry.id] = map[int][]cmsItem{}
+		}
+		agg.pages[entry.id][1] = entry.page.Items
+	}
+	if failure != nil && len(agg.totals) == 0 {
+		return failure
+	}
+	return nil
+}
+
+func (agg *cmsAggregate) fetchPage(ctx context.Context, p *cmsProvider, id string, offset int) ([]cmsItem, error) {
+	size := agg.sizes[id]
+	if size <= 0 {
+		size = cmsAggregatePageSize
+	}
+	number := offset/size + 1
+	if items, ok := agg.pages[id][number]; ok {
+		return items, nil
+	}
+	result, err := p.request(ctx, map[string]string{
+		"ac": "videolist",
+		"t":  id,
+		"pg": fmt.Sprintf("%d", number),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if agg.pages[id] == nil {
+		agg.pages[id] = map[int][]cmsItem{}
+	}
+	agg.pages[id][number] = result.Items
+	return result.Items, nil
+}
+
+func (agg *cmsAggregate) slice(ctx context.Context, p *cmsProvider, page int) ([]cmsItem, bool, error) {
+	agg.mu.Lock()
+	defer agg.mu.Unlock()
+	if err := agg.measure(ctx, p); err != nil {
+		return nil, false, err
+	}
+	cursor := (page - 1) * cmsAggregatePageSize
+	items := make([]cmsItem, 0, cmsAggregatePageSize)
+	passed := 0
+	for _, id := range agg.ids {
+		total := agg.totals[id]
+		start := passed
+		passed += total
+		offset := cursor - start
+		if total <= 0 || offset >= total {
+			continue
+		}
+		if offset < 0 {
+			offset = 0
+		}
+		for len(items) < cmsAggregatePageSize && offset < total {
+			pageItems, err := agg.fetchPage(ctx, p, id, offset)
+			if err != nil {
+				return nil, false, err
+			}
+			size := agg.sizes[id]
+			if size <= 0 || len(pageItems) == 0 {
+				break
+			}
+			inner := offset % size
+			if inner >= len(pageItems) {
+				break
+			}
+			take := len(pageItems) - inner
+			if remain := cmsAggregatePageSize - len(items); take > remain {
+				take = remain
+			}
+			items = append(items, pageItems[inner:inner+take]...)
+			offset += take
+		}
+		if len(items) >= cmsAggregatePageSize {
+			break
+		}
+	}
+	return items, cursor+len(items) < agg.total(), nil
+}
+
+func (p *cmsProvider) aggregateCatalog(ctx context.Context, aggregate *cmsAggregate, page int) ([]Drama, bool, error) {
+	items, more, err := aggregate.slice(ctx, p, page)
+	if err != nil {
+		return nil, false, err
+	}
+	dramas := make([]Drama, 0, len(items))
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		if item.ID == "" || item.Name == "" || seen[item.ID] {
+			continue
+		}
+		seen[item.ID] = true
+		dramas = append(dramas, cmsDrama(item.ID, p.id, item))
+	}
+	return dramas, more, nil
+}
+
 func (p *cmsProvider) CatalogPage(ctx context.Context, page int, category string) ([]Drama, bool, error) {
 	if page < 1 {
 		page = 1
+	}
+	category = strings.TrimSpace(category)
+	if category != "" {
+		aggregate, err := p.aggregateFor(ctx, category)
+		if err != nil {
+			return nil, false, err
+		}
+		if aggregate != nil {
+			return p.aggregateCatalog(ctx, aggregate, page)
+		}
 	}
 	result, err := p.request(ctx, map[string]string{
 		"ac": "videolist",

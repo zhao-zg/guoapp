@@ -169,12 +169,17 @@ func registerSubscriptionSites(sites []subscriptionSite) []string {
 			BaseURL:        api,
 			SkipVIPPrompt:  true,
 			NoHostRotation: true,
+			ValidCategory:  validSubscriptionCategory,
 		}, func(host Host) Provider {
 			return &cmsProvider{id: id, site: siteCopy, host: host}
 		})
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+func validSubscriptionCategory(category string) bool {
+	return strings.TrimSpace(category) != ""
 }
 
 func unregisterSubscriptionSites(sites []subscriptionSite) {
