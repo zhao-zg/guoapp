@@ -5,9 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 
 class _AggregateRepository extends FakeRepository {
-  _AggregateRepository(this.pages);
+  _AggregateRepository(this.pages, {this.failing = const {}});
 
   final Map<String, List<Drama>> pages;
+  final Set<String> failing;
 
   @override
   Future<CatalogPage> catalog(
@@ -17,7 +18,10 @@ class _AggregateRepository extends FakeRepository {
     String category = '',
     String lane = '',
     bool force = false,
-  }) async => CatalogPage(pages[source] ?? const []);
+  }) async {
+    if (failing.contains(source)) throw StateError('$source 不可用');
+    return CatalogPage(pages[source] ?? const []);
+  }
 }
 
 void main() {
@@ -115,4 +119,81 @@ void main() {
     );
     expect(search.alternativesOf(filtered).first.drama.id, 'c:c1');
   });
+
+  test('第二轮先搜上次成功的站源，失败过的排到后面', () async {
+    final repository = _AggregateRepository(
+      {
+        'p1': [drama('x1', source: 'p1', title: 'Shape')],
+        'p2': [drama('x2', source: 'p2', title: 'Shape')],
+        'p3': [drama('x3', source: 'p3', title: 'Shape')],
+      },
+      failing: {'p1'},
+    );
+    final search = AggregateSearch(
+      repository: repository,
+      sources: const [
+        SourceSite('p1', '甲', ''),
+        SourceSite('p2', '乙', ''),
+        SourceSite('p3', '丙', ''),
+      ],
+    );
+    addTearDown(search.dispose);
+
+    await search.search('shape');
+    expect(search.results.map((result) => result.source.id), [
+      'p1',
+      'p2',
+      'p3',
+    ]);
+
+    await search.search('shape');
+    final order = [for (final result in search.results) result.source.id];
+    expect(order.last, 'p1');
+    expect(order.first, isNot('p1'));
+  });
+
+  test('上百个站源时在途请求不超过窗口', () async {
+    final repository = _WindowRepository();
+    final search = AggregateSearch(
+      repository: repository,
+      sources: [
+        for (var index = 0; index < 60; index += 1)
+          SourceSite('w$index', '源$index', ''),
+      ],
+      maxInFlight: 4,
+      perSourceTimeout: const Duration(seconds: 2),
+    );
+    addTearDown(search.dispose);
+
+    await search.search('同名剧');
+
+    expect(repository.peak, lessThanOrEqualTo(4));
+    expect(repository.requests, 60);
+    expect(search.doneCount, 60);
+    expect(search.items.length, 1);
+    expect(search.items.single.title, '同名剧');
+  });
+}
+
+class _WindowRepository extends FakeRepository {
+  int active = 0;
+  int peak = 0;
+  int requests = 0;
+
+  @override
+  Future<CatalogPage> catalog(
+    String source, {
+    int page = 1,
+    String query = '',
+    String category = '',
+    String lane = '',
+    bool force = false,
+  }) async {
+    requests += 1;
+    active += 1;
+    if (active > peak) peak = active;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    active -= 1;
+    return CatalogPage([drama('$source:1', source: source, title: '同名剧')]);
+  }
 }

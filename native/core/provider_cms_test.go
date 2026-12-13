@@ -99,6 +99,38 @@ func TestCMSPlayLinesKeepsFirstLineWithoutDirectURLs(t *testing.T) {
 	}
 }
 
+func TestCMSSearchMarksSearchLane(t *testing.T) {
+	host := &cmsTestHost{bodies: map[string]string{
+		"videolist||1": cmsTestPageJSON(1, 1, 1, []string{"9"}),
+	}}
+	provider := &cmsProvider{id: "sub_test", site: subscriptionSite{API: "https://cms.test/api.php/provide/vod/"}, host: host}
+	dramas, _, err := provider.Search(context.Background(), 1, "女帝")
+	if err != nil {
+		t.Fatalf("搜索失败: %v", err)
+	}
+	if len(dramas) != 1 || dramas[0].SourceID != "9" {
+		t.Fatalf("搜索结果不对: %+v", dramas)
+	}
+	if !host.searchLane {
+		t.Fatal("搜索请求没有标上搜索车道")
+	}
+}
+
+func TestCMSCatalogStaysOffSearchLane(t *testing.T) {
+	host := &cmsTestHost{bodies: map[string]string{
+		"list||":        `{"class":[],"list":[]}`,
+		"videolist||1":  cmsTestPageJSON(1, 1, 1, []string{"7"}),
+		"videolist|1|1": cmsTestPageJSON(1, 1, 1, []string{"7"}),
+	}}
+	provider := &cmsProvider{id: "sub_test", site: subscriptionSite{API: "https://cms.test/api.php/provide/vod/"}, host: host}
+	if _, _, err := provider.CatalogPage(context.Background(), 1, "1"); err != nil {
+		t.Fatalf("分类查询失败: %v", err)
+	}
+	if host.searchLane {
+		t.Fatal("普通分类查询不应该走搜索车道")
+	}
+}
+
 func TestCMSDecodeClassParents(t *testing.T) {
 	body := []byte(`{"class":[{"type_id":1,"type_pid":0,"type_name":"电视剧"},{"type_id":20,"type_pid":1,"type_name":"内地剧"},{"type_id":2,"type_pid":"0","type_name":"电影"}],"list":[]}`)
 	page, err := decodeCMSPage(body)
@@ -118,10 +150,14 @@ func TestCMSDecodeClassParents(t *testing.T) {
 
 type cmsTestHost struct {
 	Host
-	bodies map[string]string
+	bodies     map[string]string
+	searchLane bool
 }
 
 func (h *cmsTestHost) FetchText(ctx context.Context, request TextRequest) (TextResponse, error) {
+	if searchLaneRequest(ctx) {
+		h.searchLane = true
+	}
 	parsed, err := url.Parse(request.URL)
 	if err != nil {
 		return TextResponse{}, err

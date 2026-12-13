@@ -813,6 +813,7 @@ func (p *cmsProvider) Search(ctx context.Context, page int, query string) ([]Dra
 	if query == "" {
 		return nil, false, nil
 	}
+	ctx = WithSearchLane(ctx)
 	if page < 1 {
 		page = 1
 	}

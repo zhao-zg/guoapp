@@ -599,9 +599,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(inset, 8, inset, television ? 27 : 16),
-          sliver: SliverToBoxAdapter(
-            child: _aggregateFooter(context, search),
-          ),
+          sliver: SliverToBoxAdapter(child: _aggregateFooter(context, search)),
         ),
       ],
     );
@@ -631,12 +629,18 @@ class _SearchPageState extends State<SearchPage> {
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
           const SizedBox(width: 8),
-          Text(tr('正在搜索 {0} 个站源', [search.pendingCount]), style: style),
+          Text(
+            tr('已搜 {0}/{1} 个站源', [search.doneCount, search.sourceCount]),
+            style: style,
+          ),
         ],
       );
     }
     if (search.failedCount > 0) {
-      return Text(tr('{0} 个站源未返回结果', [search.failedCount]), style: style);
+      return Text(
+        tr('已搜索 {0} 个站源，{1} 个未返回结果', [search.doneCount, search.failedCount]),
+        style: style,
+      );
     }
     return Text(tr('已搜索 {0} 个站源', [search.doneCount]), style: style);
   }

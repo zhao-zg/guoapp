@@ -86,6 +86,16 @@ class _Hit {
   final int rank;
 }
 
+/// 站源在一次会话里的搜索手感：成功次数、失败次数、最近响应耗时。
+///
+/// 站源多到几十上百个时，请求是排队发出的；先发响应快的源，
+/// 再发经常超时的源，用户能更快看到结果，名额也不会被慢源白占。
+class _SourceHealth {
+  int ok = 0;
+  int fail = 0;
+  double latencyMs = 0;
+}
+
 class _Merged {
   final List<_Hit> hits = [];
 
@@ -129,13 +139,22 @@ class AggregateSearch extends ChangeNotifier {
   AggregateSearch({
     required this.repository,
     required this.sources,
-    this.perSourceTimeout = const Duration(seconds: 10),
+    this.perSourceTimeout = const Duration(seconds: 8),
+    this.maxInFlight = 12,
     this.minimumChars = 1,
   });
+
+  static final Map<String, _SourceHealth> _health = {};
 
   final AppRepository repository;
   final List<SourceSite> sources;
   final Duration perSourceTimeout;
+
+  /// 同时发出去的站源请求数上限。
+  ///
+  /// native 侧搜索车道默认 6 个名额，这里排队的请求超过一轮就会被误判超时，
+  /// 所以保持「在途数 ≈ 名额的 2 倍」，既不让车道空转也不让请求排太久。
+  final int maxInFlight;
   final int minimumChars;
 
   final List<AggregateSourceResult> _results = [];
@@ -206,23 +225,78 @@ class AggregateSearch extends ChangeNotifier {
     _alternatives.clear();
     _results
       ..clear()
-      ..addAll([for (final site in sources) AggregateSourceResult(site)]);
+      ..addAll([
+        for (final site in _rankedSources()) AggregateSourceResult(site),
+      ]);
     _notify();
     if (_results.isEmpty) return;
+    var next = 0;
+    Future<void> worker() async {
+      while (next < _results.length) {
+        if (generation != _generation || _disposed) return;
+        final result = _results[next];
+        next += 1;
+        await _searchOne(result, generation);
+      }
+    }
+
+    final workers = maxInFlight < _results.length
+        ? maxInFlight
+        : _results.length;
     await Future.wait([
-      for (final result in _results) _searchOne(result, generation),
+      for (var index = 0; index < workers; index += 1) worker(),
     ]);
   }
 
   /// 重跑当前关键词（跳过已成功且有结果的源太复杂，直接全量重来）。
   Future<void> retry() => search(_query);
 
+  /// 本次搜索的站源总数（含排队中、已失败）。
+  int get sourceCount => _results.length;
+
+  /// 按站源手感排序：有成功记录的快源在前，从没成功过的排最后。
+  List<SourceSite> _rankedSources() {
+    final ranked = [
+      for (var index = 0; index < sources.length; index += 1)
+        (index: index, site: sources[index]),
+    ];
+    ranked.sort((a, b) {
+      final byScore = _healthScore(
+        a.site.id,
+      ).compareTo(_healthScore(b.site.id));
+      return byScore != 0 ? byScore : a.index.compareTo(b.index);
+    });
+    return [for (final entry in ranked) entry.site];
+  }
+
+  double _healthScore(String id) {
+    final health = _health[id];
+    if (health == null) return 10000;
+    if (health.ok == 0) return 100000 + health.fail * 1000;
+    return health.latencyMs + health.fail * 2000;
+  }
+
+  void _record(String id, Duration elapsed, {required bool ok}) {
+    final health = _health.putIfAbsent(id, _SourceHealth.new);
+    if (!ok) {
+      health.fail += 1;
+      return;
+    }
+    health.ok += 1;
+    final millis = elapsed.inMilliseconds.toDouble();
+    health.latencyMs = health.latencyMs == 0
+        ? millis
+        : health.latencyMs * 0.6 + millis * 0.4;
+  }
+
   Future<void> _searchOne(AggregateSourceResult result, int generation) async {
+    final watch = Stopwatch()..start();
     try {
       final page = await repository
           .catalog(result.source.id, query: _query)
           .timeout(perSourceTimeout);
       if (generation != _generation || _disposed) return;
+      _record(result.source.id, watch.elapsed, ok: true);
       result.items = page.items;
       // warning 且有结果说明是「部分结果」的提示，不当成失败；
       // 没结果又带 warning，才需要如实告诉用户这个源没搜到。
@@ -231,9 +305,11 @@ class AggregateSearch extends ChangeNotifier {
       }
     } on TimeoutException {
       if (generation != _generation || _disposed) return;
+      _record(result.source.id, watch.elapsed, ok: false);
       result.error = tr('超过 {0} 秒未响应', [perSourceTimeout.inSeconds]);
     } on Object catch (error) {
       if (generation != _generation || _disposed) return;
+      _record(result.source.id, watch.elapsed, ok: false);
       result.error = '$error';
     } finally {
       if (generation == _generation && !_disposed) {

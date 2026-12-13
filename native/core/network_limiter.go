@@ -78,6 +78,7 @@ func (d *Downloader) catalogResponseError(request *http.Request, response *http.
 
 type requestLimiter struct {
 	concurrency        int
+	searchConcurrency  int
 	active             int
 	foregroundWaiting  int
 	lastForeground     time.Time
@@ -96,11 +97,40 @@ type BackgroundCatalogKey struct{}
 
 type requestLaneKey struct{}
 
+// SearchLaneKey 标记聚合搜索的目录请求：一次搜索会同时在几十个站源上发请求，
+// 用专门的并发上限排队，不然 3 个名额要排很久。
+type SearchLaneKey struct{}
+
+func WithSearchLane(ctx context.Context) context.Context {
+	return context.WithValue(ctx, SearchLaneKey{}, true)
+}
+
+func searchLaneRequest(ctx context.Context) bool {
+	search, _ := ctx.Value(SearchLaneKey{}).(bool)
+	return search
+}
+
+const (
+	searchLaneMinConcurrency = 6
+	searchLaneMaxConcurrency = 16
+)
+
+func searchLaneConcurrency(concurrency int) int {
+	limit := concurrency * 2
+	if limit < searchLaneMinConcurrency {
+		limit = searchLaneMinConcurrency
+	}
+	if limit > searchLaneMaxConcurrency {
+		limit = searchLaneMaxConcurrency
+	}
+	return limit
+}
+
 func newRequestLimiter(concurrency int, interval time.Duration) *requestLimiter {
 	if concurrency < 1 {
 		concurrency = 1
 	}
-	return &requestLimiter{concurrency: concurrency, interval: interval, gates: map[string]*requestGate{}, backoffs: map[string]*RequestBackoff{}, backgroundBackoffs: map[string]*RequestBackoff{}, forbiddenStreaks: map[string]int{}, changed: make(chan struct{})}
+	return &requestLimiter{concurrency: concurrency, searchConcurrency: searchLaneConcurrency(concurrency), interval: interval, gates: map[string]*requestGate{}, backoffs: map[string]*RequestBackoff{}, backgroundBackoffs: map[string]*RequestBackoff{}, forbiddenStreaks: map[string]int{}, changed: make(chan struct{})}
 }
 
 func (limiter *requestLimiter) notifyLocked() {
@@ -137,9 +167,14 @@ func (limiter *requestLimiter) acquire(ctx context.Context, request *http.Reques
 		limiter.gates[source] = gate
 	}
 	limiter.mu.Unlock()
+	search := searchLaneRequest(ctx)
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+		limit := limiter.concurrency
+		if search {
+			limit = limiter.searchConcurrency
 		}
 		limiter.mu.Lock()
 		if backoff := limiter.backoffs[host]; backoff != nil && time.Now().Before(backoff.until) {
@@ -158,7 +193,7 @@ func (limiter *requestLimiter) acquire(ctx context.Context, request *http.Reques
 			}
 		}
 		lowPriorityReady := !background || limiter.foregroundWaiting == 0 && limiter.active == 0
-		if lowPriorityReady && !gate.busy && limiter.active < limiter.concurrency && delay <= 0 {
+		if lowPriorityReady && !gate.busy && limiter.active < limit && delay <= 0 {
 			gate.busy = true
 			gate.lastStart = time.Now()
 			limiter.active++

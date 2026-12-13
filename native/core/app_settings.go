@@ -196,6 +196,7 @@ func (engine *nativeEngine) applyResourceSettings(settings nativeResourceSetting
 	limiter := engine.downloader.limiter
 	limiter.mu.Lock()
 	limiter.concurrency = settings.CatalogConcurrency
+	limiter.searchConcurrency = searchLaneConcurrency(settings.CatalogConcurrency)
 	limiter.notifyLocked()
 	limiter.mu.Unlock()
 	engine.downloader.disableHLSAdFilter.Store(!settings.FilterHLSAds)
