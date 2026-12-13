@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -87,6 +88,157 @@ func TestSubscriptionTypeAcceptsString(t *testing.T) {
 	}
 	if int(config.Sites[0].Type) != 4 {
 		t.Fatalf("type 解析错误: %d", int(config.Sites[0].Type))
+	}
+}
+
+func TestSubscriptionHistoryAddKeepsOrderAndLimit(t *testing.T) {
+	entries := []subscriptionConfig{}
+	for index := 0; index < subscriptionHistoryLimit+2; index++ {
+		entries = subscriptionHistoryAdd(entries, subscriptionConfig{
+			URL: fmt.Sprintf("https://example.com/%d.json", index),
+		})
+	}
+	if len(entries) != subscriptionHistoryLimit {
+		t.Fatalf("历史数量应截断到 %d，实际 %d", subscriptionHistoryLimit, len(entries))
+	}
+	if got := entries[0].URL; got != "https://example.com/11.json" {
+		t.Fatalf("最新订阅应排在最前: %q", got)
+	}
+	entries = subscriptionHistoryAdd(entries, subscriptionConfig{
+		URL:       "https://example.com/10.json",
+		UpdatedAt: "2026-12-13T00:00:00Z",
+	})
+	if len(entries) != subscriptionHistoryLimit {
+		t.Fatalf("重复地址不该新增条目: %d", len(entries))
+	}
+	if entries[0].URL != "https://example.com/10.json" || entries[0].UpdatedAt == "" {
+		t.Fatalf("重复地址应更新内容并置顶: %+v", entries[0])
+	}
+	seen := 0
+	for _, entry := range entries {
+		if entry.URL == "https://example.com/10.json" {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Fatalf("重复地址应只保留一条，实际 %d", seen)
+	}
+}
+
+func TestSubscriptionHistoryMoveFront(t *testing.T) {
+	entries := []subscriptionConfig{
+		{URL: "https://a.example.com"},
+		{URL: "https://b.example.com"},
+		{URL: "https://c.example.com"},
+	}
+	moved := subscriptionHistoryMoveFront(entries, "https://c.example.com")
+	if moved[0].URL != "https://c.example.com" || moved[1].URL != "https://a.example.com" || moved[2].URL != "https://b.example.com" {
+		t.Fatalf("切换后应移到最前: %+v", moved)
+	}
+	if moved := subscriptionHistoryMoveFront(moved, "https://missing.example.com"); len(moved) != 3 {
+		t.Fatalf("未知地址不该改动列表: %+v", moved)
+	}
+	if moved := subscriptionHistoryMoveFront(moved, "https://c.example.com"); moved[0].URL != "https://c.example.com" {
+		t.Fatalf("已在最前的条目应保持不变: %+v", moved)
+	}
+}
+
+func TestSubscriptionHistoryRemove(t *testing.T) {
+	entries := []subscriptionConfig{{URL: "a"}, {URL: "b"}}
+	rest := subscriptionHistoryRemove(entries, "a")
+	if len(rest) != 1 || rest[0].URL != "b" {
+		t.Fatalf("删除结果不对: %+v", rest)
+	}
+	if rest := subscriptionHistoryRemove(entries, "missing"); len(rest) != 2 {
+		t.Fatalf("删除未知地址不该改动列表: %+v", rest)
+	}
+}
+
+func TestSubscriptionHistoryStatusMarksCurrentAndCounts(t *testing.T) {
+	entries := []subscriptionConfig{
+		{URL: "https://a.example.com", UpdatedAt: "now", Sites: []subscriptionSite{{Supported: true}, {Supported: false}, {Supported: false}}},
+		{URL: "https://b.example.com", Sites: []subscriptionSite{{Supported: true}}},
+	}
+	current := &subscriptionConfig{URL: "https://a.example.com"}
+	status := subscriptionHistoryStatusOf(entries, current)
+	if len(status) != 2 {
+		t.Fatalf("历史条目数不对: %+v", status)
+	}
+	if !status[0].Current || status[0].SupportedCount != 1 || status[0].SkippedCount != 2 || status[0].UpdatedAt != "now" {
+		t.Fatalf("当前条目统计不对: %+v", status[0])
+	}
+	if status[1].Current || status[1].SupportedCount != 1 {
+		t.Fatalf("非当前条目统计不对: %+v", status[1])
+	}
+	if status := subscriptionHistoryStatusOf(entries, nil); status[0].Current || status[1].Current {
+		t.Fatalf("没有当前订阅时不该标记 Current: %+v", status)
+	}
+}
+
+func TestSubscriptionHistoryPersistsAndSwitches(t *testing.T) {
+	dir := t.TempDir()
+	engine, err := newNativeEngine(dir, dir, dir)
+	if err != nil {
+		t.Fatalf("engine: %v", err)
+	}
+	first := &subscriptionConfig{
+		URL:       "https://a.example.com/config.json",
+		UpdatedAt: "2026-12-13T00:00:00Z",
+		Sites: classifySubscriptionSites([]subscriptionSite{
+			{Key: "a", Name: "A", API: "https://a.example.com/api", Type: 1},
+		}),
+	}
+	second := &subscriptionConfig{
+		URL:       "https://b.example.com/config.json",
+		UpdatedAt: "2026-12-13T01:00:00Z",
+		Sites: classifySubscriptionSites([]subscriptionSite{
+			{Key: "b", Name: "B", API: "https://b.example.com/api", Type: 1},
+			{Key: "c", Name: "C", API: "csp_Foo", Type: 3},
+		}),
+	}
+	if err := engine.applySubscription(first); err != nil {
+		t.Fatalf("apply first: %v", err)
+	}
+	engine.subscriptionHistoryRemember(*first)
+	if err := engine.applySubscription(second); err != nil {
+		t.Fatalf("apply second: %v", err)
+	}
+	engine.subscriptionHistoryRemember(*second)
+
+	status := engine.subscriptionStatus()
+	if len(status.History) != 2 || status.History[0].URL != second.URL || !status.History[0].Current {
+		t.Fatalf("历史顺序或当前标记不对: %+v", status.History)
+	}
+	if status.History[0].SupportedCount != 1 || status.History[0].SkippedCount != 1 {
+		t.Fatalf("历史统计不对: %+v", status.History[0])
+	}
+
+	reloaded, err := newNativeEngine(dir, dir, dir)
+	if err != nil {
+		t.Fatalf("reload engine: %v", err)
+	}
+	loaded := reloaded.subscriptionStatus()
+	if loaded.URL != second.URL || len(loaded.History) != 2 {
+		t.Fatalf("重启后订阅或历史丢失: %+v", loaded)
+	}
+
+	switched, err := reloaded.subscriptionSwitch(first.URL)
+	if err != nil {
+		t.Fatalf("switch: %v", err)
+	}
+	if switched.URL != first.URL || switched.History[0].URL != first.URL || !switched.History[0].Current {
+		t.Fatalf("切换结果不对: %+v", switched.History)
+	}
+	if switched.History[1].URL != second.URL || switched.History[1].Current {
+		t.Fatalf("切换后旧订阅应保留且不再是当前: %+v", switched.History)
+	}
+
+	cleared, err := reloaded.subscriptionForget(first.URL)
+	if err != nil {
+		t.Fatalf("forget: %v", err)
+	}
+	if cleared.URL != "" || len(cleared.History) != 1 || cleared.History[0].URL != second.URL {
+		t.Fatalf("删除当前订阅应清空当前但保留其它历史: %+v", cleared.History)
 	}
 }
 

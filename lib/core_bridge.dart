@@ -297,6 +297,10 @@ abstract class AppRepository {
       throw AppFailure(tr('当前环境不支持订阅导入'));
   Future<SubscriptionStatus> subscriptionRefresh() async =>
       throw AppFailure(tr('当前环境不支持订阅导入'));
+  Future<SubscriptionStatus> subscriptionSwitch(String url) async =>
+      throw AppFailure(tr('当前环境不支持订阅导入'));
+  Future<SubscriptionStatus> subscriptionForget(String url) async =>
+      subscriptionStatus();
   Future<void> subscriptionClear() async {}
   Future<List<SourceVerification>> webVerifyStatus() async => const [];
   Future<void> webVerifyRegister({
@@ -1295,6 +1299,22 @@ class NativeRepository extends AppRepository {
   Future<SubscriptionStatus> subscriptionRefresh() async {
     _adminPermission();
     final result = await _call({'action': 'subscriptionRefresh'});
+    _installSources(result['sources']);
+    return SubscriptionStatus.fromJson(result);
+  }
+
+  @override
+  Future<SubscriptionStatus> subscriptionSwitch(String url) async {
+    _adminPermission();
+    final result = await _call({'action': 'subscriptionSwitch', 'url': url});
+    _installSources(result['sources']);
+    return SubscriptionStatus.fromJson(result);
+  }
+
+  @override
+  Future<SubscriptionStatus> subscriptionForget(String url) async {
+    _adminPermission();
+    final result = await _call({'action': 'subscriptionForget', 'url': url});
     _installSources(result['sources']);
     return SubscriptionStatus.fromJson(result);
   }

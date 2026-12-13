@@ -161,49 +161,51 @@ type nativeSearchEntry struct {
 }
 
 type nativeEngine struct {
-	settingsMu            sync.Mutex
-	settings              nativeResourceSettings
-	readMu                sync.Mutex
-	reads                 map[string]nativeReadRequest
-	readCount             int
-	work                  map[string]bool
-	downloads             *nativeDownloads
-	downloader            *Downloader
-	directory             string
-	cacheDirectory        string
-	defaultDownloads      string
-	mu                    sync.Mutex
-	installIDMu           sync.Mutex
-	catalogs              map[string][]LibraryDrama
-	catalogIndex          map[string]map[string]int
-	catalogStates         map[string]nativeCatalogState
-	categoryOptions       map[string][]Category
-	categoryVersions      map[string]string
-	providerStates        map[string]json.RawMessage
-	providerStatesSaved   []byte
-	recommendations       map[string]nativeRecommendationState
-	incognitoSources      map[string]bool
-	catalogSaveError      error
-	catalogSaveErrVersion uint64
-	catalogDiskVersion    uint64
-	catalogWrittenVersion uint64
-	catalogWriteMu        sync.Mutex
-	catalogFlushMu        sync.Mutex
-	catalogFlushToken     uint64
-	catalogFlushTimer     *time.Timer
-	searchCacheMu         sync.RWMutex
-	searchCache           map[string]nativeSearchEntry
-	covers                *nativeCoverCache
-	stream                *nativeStreamServer
-	cast                  nativeCast
-	playbacks             map[string]nativePlaybackChoice
-	playbackMu            sync.Mutex
-	playbackSequence      int64
-	playbackCancel        context.CancelFunc
-	sourceCatalogMu       sync.Mutex
-	sourceCatalogs        map[string]chan struct{}
-	subscriptionLoaded    bool
-	subscription          *subscriptionConfig
+	settingsMu                sync.Mutex
+	settings                  nativeResourceSettings
+	readMu                    sync.Mutex
+	reads                     map[string]nativeReadRequest
+	readCount                 int
+	work                      map[string]bool
+	downloads                 *nativeDownloads
+	downloader                *Downloader
+	directory                 string
+	cacheDirectory            string
+	defaultDownloads          string
+	mu                        sync.Mutex
+	installIDMu               sync.Mutex
+	catalogs                  map[string][]LibraryDrama
+	catalogIndex              map[string]map[string]int
+	catalogStates             map[string]nativeCatalogState
+	categoryOptions           map[string][]Category
+	categoryVersions          map[string]string
+	providerStates            map[string]json.RawMessage
+	providerStatesSaved       []byte
+	recommendations           map[string]nativeRecommendationState
+	incognitoSources          map[string]bool
+	catalogSaveError          error
+	catalogSaveErrVersion     uint64
+	catalogDiskVersion        uint64
+	catalogWrittenVersion     uint64
+	catalogWriteMu            sync.Mutex
+	catalogFlushMu            sync.Mutex
+	catalogFlushToken         uint64
+	catalogFlushTimer         *time.Timer
+	searchCacheMu             sync.RWMutex
+	searchCache               map[string]nativeSearchEntry
+	covers                    *nativeCoverCache
+	stream                    *nativeStreamServer
+	cast                      nativeCast
+	playbacks                 map[string]nativePlaybackChoice
+	playbackMu                sync.Mutex
+	playbackSequence          int64
+	playbackCancel            context.CancelFunc
+	sourceCatalogMu           sync.Mutex
+	sourceCatalogs            map[string]chan struct{}
+	subscriptionLoaded        bool
+	subscription              *subscriptionConfig
+	subscriptionHistoryLoaded bool
+	subscriptionHistory       []subscriptionConfig
 }
 
 var nativeState struct {
@@ -479,6 +481,10 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.subscriptionImport(ctx, input.URL)
 	case "subscriptionRefresh":
 		return engine.subscriptionRefresh(ctx)
+	case "subscriptionSwitch":
+		return engine.subscriptionSwitch(input.URL)
+	case "subscriptionForget":
+		return engine.subscriptionForget(input.URL)
 	case "subscriptionClear":
 		return engine.subscriptionClear()
 	case "webVerifyStatus":

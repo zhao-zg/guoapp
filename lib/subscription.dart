@@ -45,11 +45,42 @@ class SubscriptionSite {
   };
 }
 
+class SubscriptionHistoryEntry {
+  const SubscriptionHistoryEntry({
+    this.url = '',
+    this.updatedAt = '',
+    this.supportedCount = 0,
+    this.skippedCount = 0,
+    this.current = false,
+  });
+
+  factory SubscriptionHistoryEntry.fromJson(Map<String, dynamic> json) =>
+      SubscriptionHistoryEntry(
+        url: json['url'] as String? ?? '',
+        updatedAt: json['updatedAt'] as String? ?? '',
+        supportedCount: (json['supportedCount'] as num?)?.toInt() ?? 0,
+        skippedCount: (json['skippedCount'] as num?)?.toInt() ?? 0,
+        current: json['current'] == true,
+      );
+
+  final String url;
+  final String updatedAt;
+  final int supportedCount;
+  final int skippedCount;
+  final bool current;
+
+  String get label {
+    final host = Uri.tryParse(url)?.host ?? '';
+    return host.isEmpty ? url : host;
+  }
+}
+
 class SubscriptionStatus {
   const SubscriptionStatus({
     this.url = '',
     this.updatedAt = '',
     this.sites = const [],
+    this.history = const [],
     this.supportedCount = 0,
     this.skippedCount = 0,
   });
@@ -65,11 +96,17 @@ class SubscriptionStatus {
             if (row is Map)
               SubscriptionSite.fromJson(row.cast<String, dynamic>()),
         ],
+        history: [
+          for (final row in json['history'] as List? ?? const [])
+            if (row is Map)
+              SubscriptionHistoryEntry.fromJson(row.cast<String, dynamic>()),
+        ],
       );
 
   final String url;
   final String updatedAt;
   final List<SubscriptionSite> sites;
+  final List<SubscriptionHistoryEntry> history;
   final int supportedCount;
   final int skippedCount;
 

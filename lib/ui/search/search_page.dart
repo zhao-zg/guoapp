@@ -621,6 +621,9 @@ class _SearchPageState extends State<SearchPage> {
   Widget _aggregateFooter(BuildContext context, AggregateSearch search) {
     final style = Theme.of(context).textTheme.bodySmall;
     if (search.loading) {
+      final label = search.rescuing
+          ? tr('正在补搜慢站源 {0}/{1}', [search.rescuingDone, search.rescuingTotal])
+          : tr('已搜 {0}/{1} 个站源', [search.doneCount, search.sourceCount]);
       return Row(
         children: [
           const SizedBox(
@@ -629,10 +632,7 @@ class _SearchPageState extends State<SearchPage> {
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
           const SizedBox(width: 8),
-          Text(
-            tr('已搜 {0}/{1} 个站源', [search.doneCount, search.sourceCount]),
-            style: style,
-          ),
+          Text(label, style: style),
         ],
       );
     }

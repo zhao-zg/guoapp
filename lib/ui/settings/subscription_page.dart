@@ -45,8 +45,11 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       if (!mounted) return;
       setState(() {
         _status = status;
-        if (status.url.isNotEmpty && _controller.text.trim().isEmpty) {
-          _controller.text = status.url;
+        if (_controller.text.trim().isEmpty) {
+          final recent = status.url.isNotEmpty
+              ? status.url
+              : (status.history.isNotEmpty ? status.history.first.url : '');
+          if (recent.isNotEmpty) _controller.text = recent;
         }
       });
     } catch (error) {
@@ -138,12 +141,74 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                 if (_error.isNotEmpty)
                   Text(
                     _error,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
               ],
             ),
           ),
         ),
+        if (_status.history.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _Section(
+            title: tr('历史订阅'),
+            children: [
+              for (final entry in _status.history)
+                ListTile(
+                  dense: true,
+                  enabled: !_busy,
+                  onTap: _busy || entry.current
+                      ? null
+                      : () => _switch(entry.url),
+                  leading: Icon(
+                    entry.current
+                        ? Icons.check_circle_outline
+                        : Icons.history_rounded,
+                  ),
+                  title: Text(entry.label),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.url,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        tr('可用 {0} 个 · 跳过 {1} 个 · 更新于 {2}', [
+                          entry.supportedCount,
+                          entry.skippedCount,
+                          entry.updatedAt.isEmpty ? tr('未知') : entry.updatedAt,
+                        ]),
+                      ),
+                    ],
+                  ),
+                  isThreeLine: true,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (entry.current)
+                        Text(
+                          tr('当前'),
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        )
+                      else
+                        TextButton(
+                          onPressed: _busy ? null : () => _switch(entry.url),
+                          child: Text(tr('切换')),
+                        ),
+                      IconButton(
+                        tooltip: tr('删除'),
+                        onPressed: _busy ? null : () => _forget(entry.url),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (_status.active) ...[
           const SizedBox(height: 12),
           _Summary(status: _status),
@@ -186,6 +251,18 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       _run(() => _repository.subscriptionImport(_controller.text.trim()));
 
   Future<void> _refresh() => _run(_repository.subscriptionRefresh);
+
+  Future<void> _switch(String url) => _run(() async {
+    final status = await _repository.subscriptionSwitch(url);
+    _controller.text = status.url;
+    return status;
+  });
+
+  Future<void> _forget(String url) => _run(() async {
+    final status = await _repository.subscriptionForget(url);
+    if (!status.active) _controller.clear();
+    return status;
+  });
 }
 
 class _Summary extends StatelessWidget {

@@ -64,6 +64,10 @@ class AggregateSourceResult {
 
   final SourceSite source;
   bool loading = true;
+
+  /// 超过单源时限没响应：主扫结束后会再给一次更长的机会。
+  bool timedOut = false;
+  bool rescuing = false;
   String error = '';
   List<Drama> items = const [];
 
@@ -73,6 +77,7 @@ class AggregateSourceResult {
   bool get ok => !loading && !failed && items.isNotEmpty;
 
   String get statusLabel {
+    if (rescuing) return tr('补搜中');
     if (loading) return tr('搜索中');
     if (failed) return tr('失败');
     return '$count';
@@ -139,7 +144,10 @@ class AggregateSearch extends ChangeNotifier {
   AggregateSearch({
     required this.repository,
     required this.sources,
-    this.perSourceTimeout = const Duration(seconds: 8),
+    this.perSourceTimeout = const Duration(seconds: 12),
+    this.rescueTimeout,
+    this.rescueConcurrency = 3,
+    this.rescueBudget = const Duration(seconds: 30),
     this.maxInFlight = 12,
     this.minimumChars = 1,
   });
@@ -149,6 +157,13 @@ class AggregateSearch extends ChangeNotifier {
   final AppRepository repository;
   final List<SourceSite> sources;
   final Duration perSourceTimeout;
+
+  /// 主扫超时的站源补搜时给的单源时限，默认是主扫的两倍。
+  final Duration? rescueTimeout;
+  final int rescueConcurrency;
+
+  /// 补搜的总时长上限：慢源再多也不让尾部时间无限拖长。
+  final Duration rescueBudget;
 
   /// 同时发出去的站源请求数上限。
   ///
@@ -166,7 +181,10 @@ class AggregateSearch extends ChangeNotifier {
   String _filter = '';
   int _generation = 0;
   bool _disposed = false;
+  int _rescuingTotal = 0;
+  int _rescuingDone = 0;
 
+  Duration get _rescueTimeout => rescueTimeout ?? perSourceTimeout * 2;
   List<AggregateSourceResult> get results => List.unmodifiable(_results);
   List<Drama> get items => _items;
 
@@ -180,6 +198,11 @@ class AggregateSearch extends ChangeNotifier {
   int get pendingCount => _results.where((result) => result.loading).length;
   int get failedCount => _results.where((result) => result.failed).length;
   int get doneCount => _results.where((result) => !result.loading).length;
+
+  /// 主扫超时、正在用更长时限补搜的站源。
+  bool get rescuing => _rescuingTotal > 0;
+  int get rescuingTotal => _rescuingTotal;
+  int get rescuingDone => _rescuingDone;
 
   /// 结果里这条剧还被哪些站源收录（至少包含展示出来的那个源）。
   List<SourceSite> originsOf(Drama drama) => _origins[drama.id] ?? const [];
@@ -223,6 +246,8 @@ class AggregateSearch extends ChangeNotifier {
     _total = 0;
     _origins.clear();
     _alternatives.clear();
+    _rescuingTotal = 0;
+    _rescuingDone = 0;
     _results
       ..clear()
       ..addAll([
@@ -243,6 +268,48 @@ class AggregateSearch extends ChangeNotifier {
     final workers = maxInFlight < _results.length
         ? maxInFlight
         : _results.length;
+    await Future.wait([
+      for (var index = 0; index < workers; index += 1) worker(),
+    ]);
+    await _rescueTimedOut(generation);
+  }
+
+  Future<void> _rescueTimedOut(int generation) async {
+    final slow = [
+      for (final result in _results)
+        if (result.timedOut) result,
+    ];
+    if (slow.isEmpty) return;
+    _rescuingTotal = slow.length;
+    _rescuingDone = 0;
+    final began = DateTime.now();
+    var next = 0;
+    Future<void> worker() async {
+      while (next < slow.length) {
+        if (generation != _generation || _disposed) return;
+        if (DateTime.now().difference(began) > rescueBudget) {
+          // 超预算就收手，剩下的按原来的超时结果展示，不无限拖尾。
+          _rescuingDone = _rescuingTotal;
+          return;
+        }
+        final result = slow[next];
+        next += 1;
+        result
+          ..timedOut = false
+          ..rescuing = true
+          ..loading = true
+          ..error = '';
+        _notify();
+        await _searchOne(result, generation, timeout: _rescueTimeout);
+        if (generation != _generation || _disposed) return;
+        _rescuingDone += 1;
+        _notify();
+      }
+    }
+
+    final workers = rescueConcurrency < slow.length
+        ? rescueConcurrency
+        : slow.length;
     await Future.wait([
       for (var index = 0; index < workers; index += 1) worker(),
     ]);
@@ -289,12 +356,17 @@ class AggregateSearch extends ChangeNotifier {
         : health.latencyMs * 0.6 + millis * 0.4;
   }
 
-  Future<void> _searchOne(AggregateSourceResult result, int generation) async {
+  Future<void> _searchOne(
+    AggregateSourceResult result,
+    int generation, {
+    Duration? timeout,
+  }) async {
+    final limit = timeout ?? perSourceTimeout;
     final watch = Stopwatch()..start();
     try {
       final page = await repository
           .catalog(result.source.id, query: _query)
-          .timeout(perSourceTimeout);
+          .timeout(limit);
       if (generation != _generation || _disposed) return;
       _record(result.source.id, watch.elapsed, ok: true);
       result.items = page.items;
@@ -306,7 +378,8 @@ class AggregateSearch extends ChangeNotifier {
     } on TimeoutException {
       if (generation != _generation || _disposed) return;
       _record(result.source.id, watch.elapsed, ok: false);
-      result.error = tr('超过 {0} 秒未响应', [perSourceTimeout.inSeconds]);
+      result.timedOut = true;
+      result.error = tr('超过 {0} 秒未响应', [limit.inSeconds]);
     } on Object catch (error) {
       if (generation != _generation || _disposed) return;
       _record(result.source.id, watch.elapsed, ok: false);
@@ -314,6 +387,7 @@ class AggregateSearch extends ChangeNotifier {
     } finally {
       if (generation == _generation && !_disposed) {
         result.loading = false;
+        result.rescuing = false;
         _rebuild();
         _notify();
       }

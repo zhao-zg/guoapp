@@ -173,6 +173,53 @@ void main() {
     expect(search.items.length, 1);
     expect(search.items.single.title, '同名剧');
   });
+
+  test('主扫超时的慢站源会用更长时限补搜', () async {
+    final repository = _RescueRepository();
+    final search = AggregateSearch(
+      repository: repository,
+      sources: const [
+        SourceSite('fast', '快源', ''),
+        SourceSite('slow', '慢源', ''),
+      ],
+      perSourceTimeout: const Duration(milliseconds: 50),
+      rescueTimeout: const Duration(seconds: 2),
+      rescueConcurrency: 1,
+    );
+    addTearDown(search.dispose);
+
+    await search.search('慢剧');
+
+    expect(repository.calls['slow'], 2);
+    expect(search.failedCount, 0);
+    expect(search.rescuingTotal, 1);
+    expect(
+      search.results.firstWhere((result) => result.source.id == 'slow').items,
+      isNotEmpty,
+    );
+    expect(search.items.map((item) => item.title), contains('慢剧'));
+  });
+}
+
+class _RescueRepository extends FakeRepository {
+  final Map<String, int> calls = {};
+
+  @override
+  Future<CatalogPage> catalog(
+    String source, {
+    int page = 1,
+    String query = '',
+    String category = '',
+    String lane = '',
+    bool force = false,
+  }) async {
+    final count = (calls[source] ?? 0) + 1;
+    calls[source] = count;
+    if (source == 'slow' && count == 1) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    return CatalogPage([drama('$source:1', source: source, title: '慢剧')]);
+  }
 }
 
 class _WindowRepository extends FakeRepository {

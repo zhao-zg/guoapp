@@ -17,10 +17,12 @@ import (
 )
 
 const (
-	subscriptionBytes   = 4 << 20
-	subscriptionFile    = "subscription.json"
-	subscriptionGroup   = "subscription"
-	subscriptionGroupCN = "订阅站源"
+	subscriptionBytes        = 4 << 20
+	subscriptionFile         = "subscription.json"
+	subscriptionHistoryFile  = "subscription-history.json"
+	subscriptionHistoryLimit = 10
+	subscriptionGroup        = "subscription"
+	subscriptionGroupCN      = "订阅站源"
 )
 
 var subscriptionUserAgents = []string{
@@ -74,13 +76,22 @@ type nativeSubscriptionSite struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
+type nativeSubscriptionHistoryEntry struct {
+	URL            string `json:"url"`
+	UpdatedAt      string `json:"updatedAt,omitempty"`
+	SupportedCount int    `json:"supportedCount"`
+	SkippedCount   int    `json:"skippedCount"`
+	Current        bool   `json:"current"`
+}
+
 type nativeSubscriptionStatus struct {
-	URL            string                   `json:"url"`
-	UpdatedAt      string                   `json:"updatedAt,omitempty"`
-	SupportedCount int                      `json:"supportedCount"`
-	SkippedCount   int                      `json:"skippedCount"`
-	Sites          []nativeSubscriptionSite `json:"sites"`
-	Sources        []nativeSourceInfo       `json:"sources,omitempty"`
+	URL            string                           `json:"url"`
+	UpdatedAt      string                           `json:"updatedAt,omitempty"`
+	SupportedCount int                              `json:"supportedCount"`
+	SkippedCount   int                              `json:"skippedCount"`
+	Sites          []nativeSubscriptionSite         `json:"sites"`
+	History        []nativeSubscriptionHistoryEntry `json:"history,omitempty"`
+	Sources        []nativeSourceInfo               `json:"sources,omitempty"`
 }
 
 func classifySubscriptionSite(site subscriptionSite) (string, bool, string) {
@@ -239,16 +250,174 @@ func (engine *nativeEngine) subscriptionEnsureLoaded() {
 	engine.subscription = &config
 }
 
-func (engine *nativeEngine) subscriptionStatus() nativeSubscriptionStatus {
-	engine.subscriptionEnsureLoaded()
+func subscriptionHistoryIndex(entries []subscriptionConfig, address string) int {
+	for index, entry := range entries {
+		if entry.URL == address {
+			return index
+		}
+	}
+	return -1
+}
+
+func subscriptionHistoryAdd(entries []subscriptionConfig, config subscriptionConfig) []subscriptionConfig {
+	out := make([]subscriptionConfig, 0, len(entries)+1)
+	out = append(out, config)
+	for _, entry := range entries {
+		if entry.URL == config.URL {
+			continue
+		}
+		out = append(out, entry)
+	}
+	if len(out) > subscriptionHistoryLimit {
+		out = out[:subscriptionHistoryLimit]
+	}
+	return out
+}
+
+func subscriptionHistoryMoveFront(entries []subscriptionConfig, address string) []subscriptionConfig {
+	index := subscriptionHistoryIndex(entries, address)
+	if index <= 0 {
+		return entries
+	}
+	out := make([]subscriptionConfig, 0, len(entries))
+	out = append(out, entries[index])
+	out = append(out, entries[:index]...)
+	out = append(out, entries[index+1:]...)
+	return out
+}
+
+func subscriptionHistoryRemove(entries []subscriptionConfig, address string) []subscriptionConfig {
+	out := make([]subscriptionConfig, 0, len(entries))
+	for _, entry := range entries {
+		if entry.URL == address {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+func subscriptionHistoryStatusOf(entries []subscriptionConfig, current *subscriptionConfig) []nativeSubscriptionHistoryEntry {
+	result := make([]nativeSubscriptionHistoryEntry, 0, len(entries))
+	for _, entry := range entries {
+		item := nativeSubscriptionHistoryEntry{
+			URL:       entry.URL,
+			UpdatedAt: entry.UpdatedAt,
+			Current:   current != nil && entry.URL == current.URL,
+		}
+		for _, site := range entry.Sites {
+			if site.Supported {
+				item.SupportedCount++
+			} else {
+				item.SkippedCount++
+			}
+		}
+		result = append(result, item)
+	}
+	return result
+}
+
+func (engine *nativeEngine) subscriptionHistoryPath() string {
+	if engine.directory == "" {
+		return ""
+	}
+	return filepath.Join(engine.directory, subscriptionHistoryFile)
+}
+
+func (engine *nativeEngine) subscriptionHistoryEnsureLoaded() {
 	subscriptionMu.Lock()
 	defer subscriptionMu.Unlock()
-	if engine.subscription == nil {
-		return nativeSubscriptionStatus{}
+	if engine.subscriptionHistoryLoaded {
+		return
 	}
-	status := subscriptionStatusOf(engine.subscription)
+	engine.subscriptionHistoryLoaded = true
+	path := engine.subscriptionHistoryPath()
+	if path == "" {
+		return
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var entries []subscriptionConfig
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return
+	}
+	loaded := make([]subscriptionConfig, 0, subscriptionHistoryLimit)
+	for _, entry := range entries {
+		entry.URL = strings.TrimSpace(entry.URL)
+		if entry.URL == "" {
+			continue
+		}
+		entry.Sites = classifySubscriptionSites(entry.Sites)
+		loaded = append(loaded, entry)
+		if len(loaded) >= subscriptionHistoryLimit {
+			break
+		}
+	}
+	engine.subscriptionHistory = loaded
+}
+
+func (engine *nativeEngine) subscriptionHistorySaveLocked() {
+	path := engine.subscriptionHistoryPath()
+	if path == "" {
+		return
+	}
+	if encoded, err := json.MarshalIndent(engine.subscriptionHistory, "", "  "); err == nil {
+		_ = os.WriteFile(path, encoded, 0o600)
+	}
+}
+
+func (engine *nativeEngine) subscriptionHistoryRemember(config subscriptionConfig) {
+	engine.subscriptionHistoryEnsureLoaded()
+	subscriptionMu.Lock()
+	defer subscriptionMu.Unlock()
+	engine.subscriptionHistory = subscriptionHistoryAdd(engine.subscriptionHistory, config)
+	engine.subscriptionHistorySaveLocked()
+}
+
+func (engine *nativeEngine) subscriptionHistoryTouch(address string) {
+	engine.subscriptionHistoryEnsureLoaded()
+	subscriptionMu.Lock()
+	defer subscriptionMu.Unlock()
+	engine.subscriptionHistory = subscriptionHistoryMoveFront(engine.subscriptionHistory, address)
+	engine.subscriptionHistorySaveLocked()
+}
+
+func (engine *nativeEngine) subscriptionHistorySeed() {
+	engine.subscriptionEnsureLoaded()
+	engine.subscriptionHistoryEnsureLoaded()
+	subscriptionMu.Lock()
+	current := engine.subscription
+	if current == nil || subscriptionHistoryIndex(engine.subscriptionHistory, current.URL) >= 0 {
+		subscriptionMu.Unlock()
+		return
+	}
+	config := *current
+	subscriptionMu.Unlock()
+	engine.subscriptionHistoryRemember(config)
+}
+
+func (engine *nativeEngine) subscriptionStatusWithHistory(config *subscriptionConfig) nativeSubscriptionStatus {
+	engine.subscriptionHistoryEnsureLoaded()
+	subscriptionMu.Lock()
+	status := nativeSubscriptionStatus{}
+	if config != nil {
+		status = subscriptionStatusOf(config)
+	}
+	status.History = subscriptionHistoryStatusOf(engine.subscriptionHistory, config)
+	subscriptionMu.Unlock()
 	status.Sources = engine.sourceList()
 	return status
+}
+
+func (engine *nativeEngine) subscriptionStatus() nativeSubscriptionStatus {
+	engine.subscriptionEnsureLoaded()
+	engine.subscriptionHistorySeed()
+	subscriptionMu.Lock()
+	current := engine.subscription
+	subscriptionMu.Unlock()
+	return engine.subscriptionStatusWithHistory(current)
 }
 
 func (engine *nativeEngine) subscriptionImport(ctx context.Context, address string) (nativeSubscriptionStatus, error) {
@@ -276,11 +445,11 @@ func (engine *nativeEngine) subscriptionImport(ctx context.Context, address stri
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 		Sites:     classifySubscriptionSites(document.Sites),
 	}
-	status, err := engine.applySubscription(config)
-	if err != nil {
+	if err := engine.applySubscription(config); err != nil {
 		return nativeSubscriptionStatus{}, err
 	}
-	return status, nil
+	engine.subscriptionHistoryRemember(*config)
+	return engine.subscriptionStatusWithHistory(config), nil
 }
 
 func (engine *nativeEngine) subscriptionRefresh(ctx context.Context) (nativeSubscriptionStatus, error) {
@@ -294,25 +463,62 @@ func (engine *nativeEngine) subscriptionRefresh(ctx context.Context) (nativeSubs
 	return engine.subscriptionImport(ctx, current.URL)
 }
 
-func (engine *nativeEngine) subscriptionClear() (nativeSubscriptionStatus, error) {
-	engine.subscriptionEnsureLoaded()
+func (engine *nativeEngine) subscriptionSwitch(address string) (nativeSubscriptionStatus, error) {
+	address = strings.TrimSpace(address)
+	engine.subscriptionHistoryEnsureLoaded()
 	subscriptionMu.Lock()
+	index := subscriptionHistoryIndex(engine.subscriptionHistory, address)
+	var entry subscriptionConfig
+	if index >= 0 {
+		entry = engine.subscriptionHistory[index]
+	}
+	subscriptionMu.Unlock()
+	if index < 0 {
+		return nativeSubscriptionStatus{}, errors.New("历史订阅里没有这个地址")
+	}
+	config := &subscriptionConfig{
+		URL:       entry.URL,
+		UpdatedAt: entry.UpdatedAt,
+		Sites:     classifySubscriptionSites(entry.Sites),
+	}
+	if err := engine.applySubscription(config); err != nil {
+		return nativeSubscriptionStatus{}, err
+	}
+	engine.subscriptionHistoryTouch(address)
+	return engine.subscriptionStatusWithHistory(config), nil
+}
+
+func (engine *nativeEngine) subscriptionForget(address string) (nativeSubscriptionStatus, error) {
+	address = strings.TrimSpace(address)
+	engine.subscriptionHistoryEnsureLoaded()
+	subscriptionMu.Lock()
+	engine.subscriptionHistory = subscriptionHistoryRemove(engine.subscriptionHistory, address)
+	engine.subscriptionHistorySaveLocked()
 	current := engine.subscription
 	subscriptionMu.Unlock()
-	if current == nil {
-		return nativeSubscriptionStatus{Sources: engine.sourceList()}, nil
+	if current != nil && strings.TrimSpace(current.URL) == address {
+		return engine.subscriptionClear()
 	}
-	unregisterSubscriptionSites(current.Sites)
+	return engine.subscriptionStatus(), nil
+}
+
+func (engine *nativeEngine) subscriptionClear() (nativeSubscriptionStatus, error) {
+	engine.subscriptionEnsureLoaded()
+	engine.subscriptionHistoryEnsureLoaded()
 	subscriptionMu.Lock()
+	current := engine.subscription
 	engine.subscription = nil
 	subscriptionMu.Unlock()
+	if current != nil {
+		unregisterSubscriptionSites(current.Sites)
+	}
 	if path := engine.subscriptionPath(); path != "" {
 		_ = os.Remove(path)
 	}
-	return nativeSubscriptionStatus{Sources: engine.sourceList()}, nil
+	return engine.subscriptionStatusWithHistory(nil), nil
 }
 
-func (engine *nativeEngine) applySubscription(config *subscriptionConfig) (nativeSubscriptionStatus, error) {
+func (engine *nativeEngine) applySubscription(config *subscriptionConfig) error {
 	engine.subscriptionEnsureLoaded()
 	subscriptionMu.Lock()
 	previous := engine.subscription
@@ -322,14 +528,12 @@ func (engine *nativeEngine) applySubscription(config *subscriptionConfig) (nativ
 		unregisterSubscriptionSites(previous.Sites)
 	}
 	registerSubscriptionSites(config.Sites)
-	status := subscriptionStatusOf(config)
 	if path := engine.subscriptionPath(); path != "" {
 		if encoded, err := json.MarshalIndent(config, "", "  "); err == nil {
 			_ = os.WriteFile(path, encoded, 0o600)
 		}
 	}
-	status.Sources = engine.sourceList()
-	return status, nil
+	return nil
 }
 
 func (engine *nativeEngine) fetchSubscription(ctx context.Context, address string) ([]byte, error) {
