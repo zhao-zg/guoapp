@@ -231,7 +231,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
                 BufferLevels.bufferForRebufferMs[slice],
             )
             .setTargetBufferBytes(BufferLevels.targetBufferBytes[slice])
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val builder = ExoPlayer.Builder(this, renderers)
             .setLoadControl(loadControl)

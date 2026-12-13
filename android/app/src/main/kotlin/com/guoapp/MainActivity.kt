@@ -3,7 +3,6 @@ package com.guoapp
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterSurfaceView
 import android.Manifest
-import android.app.UiModeManager
 import android.app.ActivityManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -36,7 +35,6 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Rational
-import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.SurfaceHolder
@@ -46,6 +44,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterShellArgs
+import com.guoapp.player.DeviceClassification
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
@@ -152,37 +151,7 @@ class MainActivity : FlutterActivity() {
 
     private fun isTelevisionDevice(): Boolean = televisionDevice
 
-    @Suppress("DEPRECATION")
-    private fun computeTelevisionDevice(): Boolean {
-        val configuration = resources.configuration
-        val mode = (getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager)?.currentModeType
-            ?: (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK)
-        if (mode == Configuration.UI_MODE_TYPE_TELEVISION ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK_ONLY) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
-            packageManager.hasSystemFeature("amazon.hardware.fire_tv")) {
-            return true
-        }
-        if (mode == Configuration.UI_MODE_TYPE_CAR ||
-            mode == Configuration.UI_MODE_TYPE_WATCH ||
-            mode == Configuration.UI_MODE_TYPE_VR_HEADSET ||
-            configuration.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_ACCELEROMETER) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PC)) {
-            return false
-        }
-        val remoteNavigation = configuration.navigation == Configuration.NAVIGATION_DPAD ||
-            InputDevice.getDeviceIds().any { id ->
-                val device = InputDevice.getDevice(id)
-                device != null && !device.isVirtual && device.supportsSource(InputDevice.SOURCE_DPAD)
-            }
-        return remoteNavigation || packageManager.hasSystemFeature(PackageManager.FEATURE_LIVE_TV)
-    }
+    private fun computeTelevisionDevice(): Boolean = DeviceClassification.isTelevision(this)
 
     private fun renderingPreferences() =
         getSharedPreferences("duanju_rendering", Context.MODE_PRIVATE)

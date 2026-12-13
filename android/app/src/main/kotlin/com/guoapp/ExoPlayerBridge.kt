@@ -2,7 +2,7 @@ package com.guoapp
 
 import android.app.ActivityManager
 import android.content.Context
-import android.content.res.Configuration
+import com.guoapp.player.DeviceClassification
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -52,7 +52,7 @@ class ExoPlayerBridge(
             "create" -> {
                 val id = nextId++
                 val software = call.argument<Boolean>("software") == true
-                val lowMemory = call.argument<Boolean>("lowMemory") == true || (isLowMemoryDevice() && !isTelevision())
+                val lowMemory = call.argument<Boolean>("lowMemory") == true || (isLowMemoryDevice() && !DeviceClassification.isTelevision(appContext))
                 val bufferLevel = (call.argument<Number>("bufferLevel")?.toInt() ?: 1).coerceIn(1, 5)
                 val requested = PlaybackOutputProfile.from(call.arguments as? Map<*, *>)
                 val surfaceView =
@@ -218,11 +218,6 @@ class ExoPlayerBridge(
     private fun isLowMemoryDevice(): Boolean {
         val activity = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         return activity?.isLowRamDevice ?: false
-    }
-
-    private fun isTelevision(): Boolean {
-        val uiMode = appContext.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
-        return uiMode == Configuration.UI_MODE_TYPE_TELEVISION
     }
 
     private fun readHeaders(raw: Map<*, *>?): Map<String, String> {

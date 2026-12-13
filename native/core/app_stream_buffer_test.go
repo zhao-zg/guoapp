@@ -273,7 +273,7 @@ func TestStreamCacheEvictsOldestSegment(t *testing.T) {
 	t.Cleanup(func() { nativeStreamCacheLimit = previous })
 
 	stream := &nativeStreamServer{}
-	session := &nativeStreamSession{assets: map[string]nativeStreamAsset{}, orders: map[string][]string{}, fetching: map[string]chan struct{}{}}
+	session := &nativeStreamSession{assets: map[string]nativeStreamAsset{}, orders: map[string][]string{}, fetching: map[string]*nativeStreamPrefetch{}}
 	for _, id := range []string{"a", "b", "c"} {
 		data := bytes.Repeat([]byte("c"), 1<<20)
 		stream.nativeCacheSegment(session, id, nativeStreamAsset{kind: "segment", address: id, data: data, total: int64(len(data))})
@@ -326,7 +326,7 @@ func TestStreamCopySegmentResumesAfterShortBody(t *testing.T) {
 	defer upstream.Close()
 
 	stream := &nativeStreamServer{downloader: &Downloader{client: upstream.Client()}}
-	session := &nativeStreamSession{assets: map[string]nativeStreamAsset{}, orders: map[string][]string{}, fetching: map[string]chan struct{}{}}
+	session := &nativeStreamSession{assets: map[string]nativeStreamAsset{}, orders: map[string][]string{}, fetching: map[string]*nativeStreamPrefetch{}}
 	asset := nativeStreamAsset{kind: "segment", address: upstream.URL + "/seg.ts", contentType: "video/mp2t"}
 	body := io.MultiReader(bytes.NewReader(payload[:len(payload)/2]), streamBrokenReader{})
 	var output bytes.Buffer
@@ -340,5 +340,41 @@ func TestStreamCopySegmentResumesAfterShortBody(t *testing.T) {
 	}
 	if !bytes.Equal(output.Bytes(), payload) {
 		t.Fatalf("续传后内容长度 %d，期望 %d", output.Len(), len(payload))
+	}
+}
+
+func TestStreamPrefetchAwaitBudget(t *testing.T) {
+	previous := nativeStreamAwaitBudget
+	nativeStreamAwaitBudget = 120 * time.Millisecond
+	t.Cleanup(func() { nativeStreamAwaitBudget = previous })
+
+	session := &nativeStreamSession{
+		assets:   map[string]nativeStreamAsset{"a": nativeStreamAsset{kind: "segment", address: "a"}},
+		fetching: map[string]*nativeStreamPrefetch{},
+		ctx:      context.Background(),
+	}
+	canceled := make(chan struct{}, 1)
+	prefetch := &nativeStreamPrefetch{
+		ctx: context.Background(),
+		cancel: func() {
+			select {
+			case canceled <- struct{}{}:
+			default:
+			}
+		},
+		done: make(chan struct{}),
+	}
+	session.fetching["a"] = prefetch
+
+	stream := &nativeStreamServer{}
+	start := time.Now()
+	stream.nativeAwaitSegment(session, "a", context.Background())
+	if elapsed := time.Since(start); elapsed < 50*time.Millisecond || elapsed > 2*time.Second {
+		t.Fatalf("前台等待 %v，期望约 %v", elapsed, nativeStreamAwaitBudget)
+	}
+	select {
+	case <-canceled:
+	default:
+		t.Fatal("等待超时后没有取消预取")
 	}
 }
