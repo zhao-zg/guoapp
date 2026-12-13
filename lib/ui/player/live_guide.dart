@@ -125,8 +125,7 @@ class _LiveGuideBody extends StatefulWidget {
 }
 
 class _GuideDay {
-  const _GuideDay(this.day, this.label, this.programs);
-  final DateTime day;
+  const _GuideDay(this.label, this.programs);
   final String label;
   final List<LiveProgram> programs;
 }
@@ -181,11 +180,7 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
     }
     final days = <_GuideDay>[
       for (final (offset, label) in [(0, tr('今天')), (1, tr('明天'))])
-        _GuideDay(
-          _today.add(Duration(days: offset)),
-          label,
-          byDay[_today.add(Duration(days: offset))] ?? const [],
-        ),
+        _GuideDay(label, byDay[_today.add(Duration(days: offset))] ?? const []),
     ];
     final extra =
         byDay.keys
@@ -197,9 +192,7 @@ class _LiveGuideBodyState extends State<_LiveGuideBody> {
             .toList()
           ..sort();
     for (final day in extra) {
-      days.add(
-        _GuideDay(day, tr('{0}月{1}日', [day.month, day.day]), byDay[day]!),
-      );
+      days.add(_GuideDay(tr('{0}月{1}日', [day.month, day.day]), byDay[day]!));
     }
     final now = DateTime.now();
     var day = days.indexWhere(
