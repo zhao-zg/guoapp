@@ -51,6 +51,7 @@ type nativeStreamAsset struct {
 	rewritten     string
 	rewrittenAds  bool
 	rewrittenDone bool
+	playlist      string
 }
 
 type nativeStreamSession struct {
@@ -71,6 +72,11 @@ type nativeStreamSession struct {
 	cenc            *cencLayout
 	cencPrefix      []byte
 	cencPrefixTotal int64
+	orders          map[string][]string
+	cached          int64
+	cachedAt        []string
+	fetching        map[string]bool
+	readahead       chan struct{}
 }
 
 type nativeStreamServer struct {
@@ -227,7 +233,7 @@ func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia)
 	stream.listenerMu.Lock()
 	origin := stream.address
 	stream.listenerMu.Unlock()
-	session := &nativeStreamSession{origin: origin, assets: map[string]nativeStreamAsset{}, referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...), ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials, source: source, diagnosticID: nativeStreamID(token)}
+	session := &nativeStreamSession{origin: origin, assets: map[string]nativeStreamAsset{}, referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...), ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials, source: source, diagnosticID: nativeStreamID(token), orders: map[string][]string{}, fetching: map[string]bool{}, readahead: make(chan struct{}, nativeStreamReadAheadConcurrency)}
 	stream.mu.Lock()
 	for id, old := range stream.sessions {
 		if time.Since(old.lastUsed) > 10*time.Minute {
@@ -305,14 +311,18 @@ func nativeAssetID(address, parsedPath, contentType string) string {
 func (stream *nativeStreamServer) nativeAsset(token string, session *nativeStreamSession, asset nativeStreamAsset) string {
 	id := nativeAssetID(asset.address, "", asset.contentType)
 	session.mu.Lock()
-	if previous, found := session.assets[id]; !found || len(previous.data) == 0 || len(asset.data) > 0 {
+	previous, found := session.assets[id]
+	if asset.playlist == "" {
+		asset.playlist = previous.playlist
+	}
+	if !found || len(previous.data) == 0 || len(asset.data) > 0 {
 		session.assets[id] = asset
 	}
 	session.mu.Unlock()
 	return session.origin + "/" + token + "/" + id
 }
 
-func (stream *nativeStreamServer) nativeRewrite(token string, session *nativeStreamSession, body, base string) (string, error) {
+func (stream *nativeStreamServer) nativeRewrite(token, playlist string, session *nativeStreamSession, body, base string) (string, error) {
 	if stream.downloader.filterHLSAdsEnabled() {
 		body = FilterHLSAds(body, base)
 	}
@@ -324,6 +334,7 @@ func (stream *nativeStreamServer) nativeRewrite(token string, session *nativeStr
 		asset nativeStreamAsset
 	}
 	staged := make([]stagedAsset, 0, len(lines)/2)
+	segmentIDs := make([]string, 0, len(lines)/2)
 	prefix := session.origin + "/" + token + "/"
 	nextPlaylist := false
 	for _, line := range lines {
@@ -359,6 +370,10 @@ func (stream *nativeStreamServer) nativeRewrite(token string, session *nativeStr
 				asset.contentType = "application/octet-stream"
 			}
 			id := nativeAssetID(asset.address, resolved.Path, asset.contentType)
+			if kind == "segment" && !key && contentType == "" {
+				asset.playlist = playlist
+				segmentIDs = append(segmentIDs, id)
+			}
 			staged = append(staged, stagedAsset{id: id, asset: asset})
 			return prefix + id
 		}
@@ -410,6 +425,7 @@ func (stream *nativeStreamServer) nativeRewrite(token string, session *nativeStr
 		}
 		session.mu.Unlock()
 	}
+	session.recordOrder(playlist, segmentIDs)
 	return strings.Join(output, "\n"), nil
 }
 
@@ -442,6 +458,7 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 		http.NotFound(writer, request)
 		return
 	}
+	defer stream.nativeReadAhead(session, parts[1])
 	ctx, cancel := context.WithCancel(providerMediaContext(withProxySource(request.Context(), session.source), session.credentials))
 	defer cancel()
 	ctx = context.WithValue(ctx, nativeStreamDiagnosticKey{}, info)
@@ -466,7 +483,7 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 			if asset.rewrittenDone && asset.rewrittenAds == filterAds {
 				body = asset.rewritten
 			} else {
-				body, err = stream.nativeRewrite(parts[0], session, string(asset.data), asset.address)
+				body, err = stream.nativeRewrite(parts[0], parts[1], session, string(asset.data), asset.address)
 				if err != nil {
 					stream.nativeLog(info, "playlist_rewrite", asset.address, "kind="+nativePlaylistKind(string(asset.data))+" error="+nativeStreamError(err), 0, "")
 					http.Error(writer, err.Error(), http.StatusBadGateway)
@@ -506,7 +523,7 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 			upstream.Header.Set(name, value)
 		}
 	}
-	response, err := stream.nativeRequest(upstream)
+	response, err := stream.nativeSegmentRequest(upstream)
 	if err != nil {
 		http.Error(writer, "读取媒体失败，请重试", http.StatusBadGateway)
 		return
@@ -568,7 +585,7 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 			http.Error(writer, "播放列表无效", http.StatusBadGateway)
 			return
 		}
-		rewritten, err := stream.nativeRewrite(parts[0], session, text, finalURL.String())
+		rewritten, err := stream.nativeRewrite(parts[0], nativeAssetID(finalURL.String(), finalURL.Path, contentType), session, text, finalURL.String())
 		if err != nil {
 			stream.nativeLog(info, "playlist_rewrite", finalURL.String(), "kind="+nativePlaylistKind(text)+" error="+nativeStreamError(err), 0, contentType)
 			http.Error(writer, err.Error(), http.StatusBadGateway)
@@ -585,8 +602,13 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 	}
 	writer.WriteHeader(response.StatusCode)
 	if request.Method == http.MethodGet {
-		buf := getStreamCopyBuffer()
-		defer putStreamCopyBuffer(buf)
-		_, _ = io.CopyBuffer(streamWriterOnly{writer}, streamReaderOnly{reader}, buf[:])
+		if asset.kind == "segment" {
+			declared, _ := strconv.ParseInt(response.Header.Get("Content-Length"), 10, 64)
+			stream.nativeCopySegment(writer, reader, ctx, session, asset, declared, request.Header.Get("Range") != "")
+		} else {
+			buf := getStreamCopyBuffer()
+			defer putStreamCopyBuffer(buf)
+			_, _ = io.CopyBuffer(streamWriterOnly{writer}, streamReaderOnly{reader}, buf[:])
+		}
 	}
 }

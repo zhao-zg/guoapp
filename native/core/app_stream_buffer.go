@@ -1,0 +1,235 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+const (
+	nativeStreamReadAheadDepth       = 2
+	nativeStreamReadAheadConcurrency = 3
+	nativeStreamSegmentLimit         = 32 << 20
+	nativeStreamFetchAttempts        = 3
+	nativeStreamFetchTimeout         = 20 * time.Second
+)
+
+var nativeStreamCacheLimit int64 = 64 << 20
+
+func (session *nativeStreamSession) recordOrder(playlist string, ids []string) {
+	if playlist == "" || len(ids) == 0 {
+		return
+	}
+	session.mu.Lock()
+	session.orders[playlist] = ids
+	session.mu.Unlock()
+}
+
+func (stream *nativeStreamServer) nativeReadAhead(session *nativeStreamSession, id string) {
+	if len(session.cencKey) > 0 {
+		return
+	}
+	session.mu.Lock()
+	asset, found := session.assets[id]
+	order := session.orders[asset.playlist]
+	session.mu.Unlock()
+	if !found || asset.kind != "segment" || len(order) == 0 {
+		return
+	}
+	index := -1
+	for position, candidate := range order {
+		if candidate == id {
+			index = position
+			break
+		}
+	}
+	if index < 0 {
+		return
+	}
+	for _, next := range order[index+1 : min(index+1+nativeStreamReadAheadDepth, len(order))] {
+		select {
+		case session.readahead <- struct{}{}:
+		default:
+			return
+		}
+		go func(assetID string) {
+			defer func() { <-session.readahead }()
+			stream.nativeWarmSegment(session, assetID)
+		}(next)
+	}
+}
+
+func (stream *nativeStreamServer) nativeWarmSegment(session *nativeStreamSession, id string) {
+	session.mu.Lock()
+	asset, found := session.assets[id]
+	ready := found && asset.total > 0 && int64(len(asset.data)) >= asset.total
+	busy := session.fetching[id]
+	session.mu.Unlock()
+	if !found || asset.kind != "segment" || ready || busy || session.ctx.Err() != nil {
+		return
+	}
+	session.mu.Lock()
+	if session.fetching[id] {
+		session.mu.Unlock()
+		return
+	}
+	session.fetching[id] = true
+	session.mu.Unlock()
+	defer func() {
+		session.mu.Lock()
+		delete(session.fetching, id)
+		session.mu.Unlock()
+	}()
+	ctx, cancel := context.WithTimeout(providerMediaContext(session.ctx, session.credentials), nativeStreamFetchTimeout)
+	defer cancel()
+	body, err := stream.nativeFetchSegment(ctx, session, &asset)
+	if err != nil || len(body) == 0 {
+		return
+	}
+	asset.data = body
+	asset.total = int64(len(body))
+	stream.nativeCacheSegment(session, id, asset)
+}
+
+func (stream *nativeStreamServer) nativeFetchSegment(ctx context.Context, session *nativeStreamSession, asset *nativeStreamAsset) ([]byte, error) {
+	var lastErr error
+	for attempt := 0; attempt < nativeStreamFetchAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.address, nil)
+		if err != nil {
+			return nil, err
+		}
+		request.Header.Set("User-Agent", UserAgent)
+		request.Header.Set("Referer", session.referer)
+		response, err := stream.nativeRequest(request)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, readErr := io.ReadAll(io.LimitReader(response.Body, nativeStreamSegmentLimit+1))
+		contentType := response.Header.Get("Content-Type")
+		etag, modified := response.Header.Get("ETag"), response.Header.Get("Last-Modified")
+		declared, _ := strconv.ParseInt(response.Header.Get("Content-Length"), 10, 64)
+		status := response.StatusCode
+		address := asset.address
+		if response.Request != nil && response.Request.URL != nil {
+			address = response.Request.URL.String()
+		}
+		response.Body.Close()
+		switch {
+		case readErr != nil:
+			lastErr = readErr
+		case status != http.StatusOK && status != http.StatusPartialContent:
+			lastErr = fmt.Errorf("视频服务器返回 HTTP %d", status)
+		case len(body) == 0:
+			lastErr = errors.New("视频服务器返回空分片")
+		case len(body) > nativeStreamSegmentLimit:
+			return nil, errors.New("视频分片过大")
+		case declared > 0 && int64(len(body)) != declared:
+			lastErr = fmt.Errorf("视频分片不完整 %d/%d", len(body), declared)
+		default:
+			asset.address = address
+			asset.contentType = contentType
+			asset.etag, asset.modified = etag, modified
+			return body, nil
+		}
+	}
+	return nil, lastErr
+}
+
+func (stream *nativeStreamServer) nativeCacheSegment(session *nativeStreamSession, id string, asset nativeStreamAsset) {
+	session.mu.Lock()
+	session.assets[id] = asset
+	session.cachedAt = nativeStreamTouch(session.cachedAt, id)
+	session.cached = session.cachedBytesLocked()
+	for session.cached > nativeStreamCacheLimit && len(session.cachedAt) > 1 {
+		victim := session.cachedAt[0]
+		if victim == id {
+			session.cachedAt = append(session.cachedAt[1:], victim)
+			continue
+		}
+		session.cachedAt = session.cachedAt[1:]
+		entry, found := session.assets[victim]
+		if !found {
+			continue
+		}
+		session.cached -= int64(len(entry.data))
+		entry.data, entry.total = nil, 0
+		session.assets[victim] = entry
+	}
+	session.mu.Unlock()
+}
+
+func (session *nativeStreamSession) cachedBytesLocked() int64 {
+	var total int64
+	for _, asset := range session.assets {
+		total += int64(len(asset.data))
+	}
+	return total
+}
+
+func nativeStreamTouch(ids []string, id string) []string {
+	for position, candidate := range ids {
+		if candidate == id {
+			return append(append(ids[:position:position], ids[position+1:]...), id)
+		}
+	}
+	return append(ids, id)
+}
+
+func (stream *nativeStreamServer) nativeSegmentRequest(request *http.Request) (*http.Response, error) {
+	response, err := stream.nativeRequest(request)
+	retry := func() (*http.Response, error) {
+		if request.Context().Err() != nil || request.Body != nil {
+			return response, err
+		}
+		return stream.nativeRequest(request.Clone(request.Context()))
+	}
+	if err != nil {
+		return retry()
+	}
+	if response.StatusCode < 500 {
+		return response, nil
+	}
+	response.Body.Close()
+	return retry()
+}
+
+func (stream *nativeStreamServer) nativeCopySegment(writer io.Writer, body io.Reader, ctx context.Context, session *nativeStreamSession, asset nativeStreamAsset, declared int64, ranged bool) int64 {
+	buf := getStreamCopyBuffer()
+	defer putStreamCopyBuffer(buf)
+	copied, _ := io.CopyBuffer(streamWriterOnly{writer}, streamReaderOnly{body}, buf[:])
+	if ranged || declared <= 0 || copied >= declared || ctx.Err() != nil {
+		return copied
+	}
+	for attempt := 0; attempt < 2 && copied < declared; attempt++ {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.address, nil)
+		if err != nil {
+			break
+		}
+		request.Header.Set("User-Agent", UserAgent)
+		request.Header.Set("Referer", session.referer)
+		request.Header.Set("Range", "bytes="+strconv.FormatInt(copied, 10)+"-")
+		response, err := stream.nativeRequest(request)
+		if err != nil || response.StatusCode != http.StatusPartialContent {
+			if response != nil {
+				response.Body.Close()
+			}
+			break
+		}
+		chunk, _ := io.CopyN(streamWriterOnly{writer}, response.Body, declared-copied)
+		response.Body.Close()
+		copied += chunk
+	}
+	if copied < declared {
+		info, _ := ctx.Value(nativeStreamDiagnosticKey{}).(nativeStreamDiagnostic)
+		stream.nativeLog(info, "segment_short", asset.address, fmt.Sprintf("copied=%d total=%d", copied, declared), 0, asset.contentType)
+	}
+	return copied
+}

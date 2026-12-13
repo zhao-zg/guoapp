@@ -129,7 +129,7 @@ func (stream *nativeStreamServer) nativePrefetch(ctx context.Context, token, ent
 			return true
 		}
 		lines, _, master := nativeHLSSelect(strings.Split(string(asset.data), "\n"), quality)
-		rewritten, err := stream.nativeRewrite(token, session, strings.Join(lines, "\n"), asset.address)
+		rewritten, err := stream.nativeRewrite(token, id, session, strings.Join(lines, "\n"), asset.address)
 		if err != nil {
 			return false
 		}

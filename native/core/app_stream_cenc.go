@@ -34,6 +34,9 @@ func (stream *nativeStreamServer) nativeOpenLocalCENC(filePath string, key []byt
 		cancel:       cancel,
 		lastUsed:     time.Now(),
 		diagnosticID: nativeStreamID(token),
+		orders:       map[string][]string{},
+		fetching:     map[string]bool{},
+		readahead:    make(chan struct{}, nativeStreamReadAheadConcurrency),
 	}
 	stream.mu.Lock()
 	for id, old := range stream.sessions {
