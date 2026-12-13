@@ -52,7 +52,9 @@ class ExoPlayerBridge(
             "create" -> {
                 val id = nextId++
                 val software = call.argument<Boolean>("software") == true
-                val lowMemory = call.argument<Boolean>("lowMemory") == true || (isLowMemoryDevice() && !DeviceClassification.isTelevision(appContext))
+                val lowRam = isLowMemoryDevice()
+                val television = DeviceClassification.isTelevision(appContext)
+                val lowMemory = call.argument<Boolean>("lowMemory") == true || (lowRam && !television)
                 val bufferLevel = (call.argument<Number>("bufferLevel")?.toInt() ?: 1).coerceIn(1, 5)
                 val requested = PlaybackOutputProfile.from(call.arguments as? Map<*, *>)
                 val surfaceView =
@@ -69,6 +71,7 @@ class ExoPlayerBridge(
                     handler = mainHandler,
                     software = software,
                     lowMemory = lowMemory,
+                    memoryConstrained = lowRam && television,
                     bufferLevel = bufferLevel,
                     profile = profile,
                     useImageReader = software && shouldUseImageReaderSurface(),

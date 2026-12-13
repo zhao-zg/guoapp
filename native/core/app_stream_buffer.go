@@ -16,6 +16,7 @@ const (
 	nativeStreamSegmentLimit         = 32 << 20
 	nativeStreamFetchAttempts        = 3
 	nativeStreamFetchTimeout         = 20 * time.Second
+	nativeStreamPrefetchMaxFetch     = 1500 * time.Millisecond
 )
 
 type nativeStreamPrefetch struct {
@@ -26,7 +27,7 @@ type nativeStreamPrefetch struct {
 
 var nativeStreamCacheLimit int64 = 64 << 20
 
-var nativeStreamAwaitBudget = 400 * time.Millisecond
+var nativeStreamAwaitBudget = 300 * time.Millisecond
 
 func (session *nativeStreamSession) recordOrder(playlist string, ids []string) {
 	if playlist == "" || len(ids) == 0 {
@@ -56,6 +57,11 @@ func (stream *nativeStreamServer) nativeReadAhead(session *nativeStreamSession, 
 		}
 	}
 	if index < 0 {
+		return
+	}
+	if fetch, slow := session.segmentFetchStatus(); slow {
+		info := nativeStreamDiagnostic{session: session.diagnosticID, asset: "segment", source: session.source}
+		stream.nativeLog(info, "prefetch_skip", asset.address, "reason=slow_fetch fetch="+fetch.Round(time.Millisecond).String(), 0, asset.contentType)
 		return
 	}
 	for _, next := range order[index+1 : min(index+1+nativeStreamReadAheadDepth, len(order))] {
@@ -95,7 +101,7 @@ func (stream *nativeStreamServer) nativeClaimPrefetch(session *nativeStreamSessi
 	return pending, true
 }
 
-func (stream *nativeStreamServer) nativeAwaitSegment(session *nativeStreamSession, id string, ctx context.Context) {
+func (stream *nativeStreamServer) nativeAwaitSegment(session *nativeStreamSession, id string, ctx context.Context, info nativeStreamDiagnostic) {
 	session.mu.Lock()
 	pending, busy := session.fetching[id]
 	session.mu.Unlock()
@@ -114,6 +120,7 @@ func (stream *nativeStreamServer) nativeAwaitSegment(session *nativeStreamSessio
 		session.mu.Unlock()
 		if still && current == pending {
 			pending.cancel()
+			stream.nativeLog(info, "prefetch_timeout", "", "wait="+nativeStreamAwaitBudget.String(), 0, "")
 		}
 	}
 }
@@ -132,13 +139,40 @@ func (stream *nativeStreamServer) nativeWarmSegment(session *nativeStreamSession
 	if !found || asset.kind != "segment" {
 		return
 	}
+	info := nativeStreamDiagnostic{session: session.diagnosticID, asset: asset.kind, source: session.source}
+	started := time.Now()
 	body, err := stream.nativeFetchSegment(pending.ctx, session, &asset)
 	if err != nil || len(body) == 0 {
+		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			stream.nativeLog(info, "prefetch_failed", asset.address, "error="+nativeStreamError(err), 0, asset.contentType)
+		}
 		return
 	}
+	elapsed := time.Since(started)
+	session.recordSegmentFetch(elapsed)
 	asset.data = body
 	asset.total = int64(len(body))
 	stream.nativeCacheSegment(session, id, asset)
+	stream.nativeLog(info, "prefetch_ready", asset.address, fmt.Sprintf("bytes=%d fetch=%s", len(body), elapsed.Round(time.Millisecond)), 0, asset.contentType)
+}
+
+func (session *nativeStreamSession) recordSegmentFetch(elapsed time.Duration) {
+	if elapsed <= 0 {
+		return
+	}
+	session.mu.Lock()
+	if session.segmentFetch <= 0 {
+		session.segmentFetch = elapsed
+	} else {
+		session.segmentFetch = (session.segmentFetch*7 + elapsed*3) / 10
+	}
+	session.mu.Unlock()
+}
+
+func (session *nativeStreamSession) segmentFetchStatus() (time.Duration, bool) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	return session.segmentFetch, session.segmentFetch > nativeStreamPrefetchMaxFetch
 }
 
 func (stream *nativeStreamServer) nativeFetchSegment(ctx context.Context, session *nativeStreamSession, asset *nativeStreamAsset) ([]byte, error) {

@@ -13,5 +13,7 @@ internal object BufferLevels {
     val bufferForPlaybackMs = intArrayOf(500, 1_000, 2_000, 3_000, 4_000)
     val bufferForRebufferMs = intArrayOf(1_500, 2_500, 4_000, 6_000, 8_000)
 
+    const val constrainedTargetBufferBytes = 64 * 1024 * 1024
+
     fun index(level: Int): Int = level.coerceIn(1, 5) - 1
 }

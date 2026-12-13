@@ -44,6 +44,7 @@ internal class ExoPlayerHost(
     private val handler: Handler,
     private val software: Boolean,
     private val lowMemory: Boolean,
+    private val memoryConstrained: Boolean,
     private val bufferLevel: Int,
     val profile: PlaybackOutputProfile,
     useImageReader: Boolean,
@@ -160,16 +161,16 @@ internal class ExoPlayerHost(
             context,
             profile,
             software,
-            !software && !lowMemory,
+            !software && !lowMemory && !memoryConstrained,
         )
         val level = if (lowMemory) minOf(bufferLevel, 2) else bufferLevel
         val slice = BufferLevels.index(level)
         val minBufferMs = if (lowMemory) 8_000 * level else BufferLevels.minBufferMs[slice]
         val maxBufferMs = if (lowMemory) 20_000 * level else BufferLevels.maxBufferMs[slice]
-        val targetBufferBytes = if (lowMemory) {
-            12 * 1024 * 1024 * level
-        } else {
-            BufferLevels.targetBufferBytes[slice]
+        val targetBufferBytes = when {
+            lowMemory -> 12 * 1024 * 1024 * level
+            memoryConstrained -> minOf(BufferLevels.targetBufferBytes[slice], BufferLevels.constrainedTargetBufferBytes)
+            else -> BufferLevels.targetBufferBytes[slice]
         }
         val bufferForPlaybackMs = if (lowMemory) 500 else BufferLevels.bufferForPlaybackMs[slice]
         val bufferForRebufferMs = if (lowMemory) 1_500 else BufferLevels.bufferForRebufferMs[slice]

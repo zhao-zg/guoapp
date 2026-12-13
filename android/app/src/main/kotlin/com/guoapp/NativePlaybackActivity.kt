@@ -1,6 +1,8 @@
 package com.guoapp
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
@@ -221,8 +223,14 @@ class NativePlaybackActivity : Activity(), Player.Listener {
         tunnel: Boolean,
         profile: PlaybackOutputProfile,
     ): ExoPlayer {
-        val renderers = ExoRenderersFactory(this, profile, false, true)
+        val lowRam = (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+        val renderers = ExoRenderersFactory(this, profile, false, !lowRam)
         val slice = BufferLevels.index(bufferLevel)
+        val targetBufferBytes = if (lowRam) {
+            minOf(BufferLevels.targetBufferBytes[slice], BufferLevels.constrainedTargetBufferBytes)
+        } else {
+            BufferLevels.targetBufferBytes[slice]
+        }
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMsForStreaming(
                 BufferLevels.minBufferMs[slice],
@@ -230,7 +238,7 @@ class NativePlaybackActivity : Activity(), Player.Listener {
                 BufferLevels.bufferForPlaybackMs[slice],
                 BufferLevels.bufferForRebufferMs[slice],
             )
-            .setTargetBufferBytes(BufferLevels.targetBufferBytes[slice])
+            .setTargetBufferBytes(targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val builder = ExoPlayer.Builder(this, renderers)

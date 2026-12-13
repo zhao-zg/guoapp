@@ -76,6 +76,7 @@ type nativeStreamSession struct {
 	cached          int64
 	cachedAt        []string
 	fetching        map[string]*nativeStreamPrefetch
+	segmentFetch    time.Duration
 	readahead       chan struct{}
 }
 
@@ -453,7 +454,8 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 	asset, found := session.assets[parts[1]]
 	session.mu.Unlock()
 	if found && asset.kind == "segment" && request.Method == http.MethodGet {
-		stream.nativeAwaitSegment(session, parts[1], request.Context())
+		info := nativeStreamDiagnostic{session: session.diagnosticID, asset: asset.kind, source: session.source}
+		stream.nativeAwaitSegment(session, parts[1], request.Context(), info)
 		session.mu.Lock()
 		asset, found = session.assets[parts[1]]
 		session.mu.Unlock()
@@ -610,7 +612,11 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 	if request.Method == http.MethodGet {
 		if asset.kind == "segment" {
 			declared, _ := strconv.ParseInt(response.Header.Get("Content-Length"), 10, 64)
-			stream.nativeCopySegment(writer, reader, ctx, session, asset, declared, request.Header.Get("Range") != "")
+			started := time.Now()
+			copied := stream.nativeCopySegment(writer, reader, ctx, session, asset, declared, request.Header.Get("Range") != "")
+			if copied > 0 {
+				session.recordSegmentFetch(time.Since(started))
+			}
 		} else {
 			buf := getStreamCopyBuffer()
 			defer putStreamCopyBuffer(buf)

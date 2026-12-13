@@ -368,7 +368,7 @@ func TestStreamPrefetchAwaitBudget(t *testing.T) {
 
 	stream := &nativeStreamServer{}
 	start := time.Now()
-	stream.nativeAwaitSegment(session, "a", context.Background())
+	stream.nativeAwaitSegment(session, "a", context.Background(), nativeStreamDiagnostic{})
 	if elapsed := time.Since(start); elapsed < 50*time.Millisecond || elapsed > 2*time.Second {
 		t.Fatalf("前台等待 %v，期望约 %v", elapsed, nativeStreamAwaitBudget)
 	}
@@ -376,5 +376,40 @@ func TestStreamPrefetchAwaitBudget(t *testing.T) {
 	case <-canceled:
 	default:
 		t.Fatal("等待超时后没有取消预取")
+	}
+}
+
+func TestStreamReadAheadSkipsSlowLink(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+		_, _ = w.Write(bytes.Repeat([]byte("q"), 1024))
+	}))
+	defer upstream.Close()
+	defer close(release)
+
+	stream := &nativeStreamServer{downloader: &Downloader{client: upstream.Client()}}
+	session := &nativeStreamSession{
+		assets: map[string]nativeStreamAsset{
+			"s0": {kind: "segment", address: upstream.URL + "/seg0.ts", playlist: "list"},
+			"s1": {kind: "segment", address: upstream.URL + "/seg1.ts", playlist: "list"},
+		},
+		orders:    map[string][]string{"list": {"s0", "s1"}},
+		fetching:  map[string]*nativeStreamPrefetch{},
+		readahead: make(chan struct{}, nativeStreamReadAheadConcurrency),
+		ctx:       context.Background(),
+	}
+	session.segmentFetch = 2 * time.Second
+
+	stream.nativeReadAhead(session, "s0")
+	select {
+	case <-started:
+		t.Fatal("慢链路仍启动了预取")
+	case <-time.After(300 * time.Millisecond):
 	}
 }
