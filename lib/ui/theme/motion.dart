@@ -291,3 +291,12 @@ Route<T> fadeRoute<T>(WidgetBuilder builder, {RouteSettings? settings}) =>
               child: child,
             ),
     );
+
+Route<T> instantRoute<T>(WidgetBuilder builder, {RouteSettings? settings}) =>
+    PageRouteBuilder<T>(
+      settings: settings,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (context, _, _) => builder(context),
+      transitionsBuilder: (context, animation, _, child) => child,
+    );

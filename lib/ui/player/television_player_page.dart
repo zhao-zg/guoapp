@@ -89,6 +89,8 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
 
   PlaybackSession get _session => widget.handle.session;
 
+  bool _videoMounted = false;
+
   @override
   void initState() {
     super.initState();
@@ -97,9 +99,11 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     _changed();
     _scheduleHide();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _play.requestFocus();
+      if (!mounted) return;
+      setState(() => _videoMounted = true);
+      _play.requestFocus();
       unawaited(_launchNativeTelevision());
-      if (mounted && _session.live) {
+      if (_session.live) {
         unawaited(_loadLiveInfo());
       }
     });
@@ -791,12 +795,13 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
                 body: Stack(
                   fit: StackFit.expand,
                   children: [
-                    PlayerVideo(
-                      key: ValueKey(_session.player),
-                      handle: widget.handle,
-                      player: _session.player,
-                      fit: _session.videoFit,
-                    ),
+                    if (_videoMounted)
+                      PlayerVideo(
+                        key: ValueKey(_session.player),
+                        handle: widget.handle,
+                        player: _session.player,
+                        fit: _session.videoFit,
+                      ),
                     DanmakuOverlay(
                       controller: _session.danmaku,
                       video: _session.videoSize,

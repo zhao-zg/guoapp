@@ -439,9 +439,13 @@ class _DetailPageState extends State<DetailPage> {
     }
     _watching = true;
     _watched = handle;
-    final route = MaterialPageRoute<void>(
-      builder: (_) => PlaybackPage(store: widget.store, handle: handle),
-    );
+    final route = AppScope.of(context).television
+        ? instantRoute<void>(
+            (_) => PlaybackPage(store: widget.store, handle: handle),
+          )
+        : MaterialPageRoute<void>(
+            builder: (_) => PlaybackPage(store: widget.store, handle: handle),
+          );
     final closed = Navigator.of(context, rootNavigator: true).push(route);
     if (_curtain && !_direct) _liftCurtainAfter(route.animation!);
     await closed;
