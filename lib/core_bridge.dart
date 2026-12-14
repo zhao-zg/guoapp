@@ -251,6 +251,8 @@ abstract class AppRepository {
     required int durationMs,
   }) async => throw AppFailure(tr('当前环境不支持弹幕'));
   Future<void> cancelCatalog() async {}
+  Future<void> cancelCatalogSearches() async {}
+  Future<void> cancelCatalogSearch(String source) async {}
   Future<void> cancelSuggestions() async {}
   Future<void> cancelRecommendations() async {}
   Future<Drama?> supplementMetadata(Drama drama) async => null;
@@ -508,9 +510,12 @@ class NativeRepository extends AppRepository {
     }
   }
 
-  Future<void> _cancelReads(String prefix) async {
+  Future<void> _cancelReads(String prefix) =>
+      _cancelReadsMatching((scope) => scope.startsWith(prefix));
+
+  Future<void> _cancelReadsMatching(bool Function(String) match) async {
     final reads = _activeReads.entries
-        .where((entry) => entry.key.startsWith(prefix))
+        .where((entry) => match(entry.key))
         .toList();
     await Future.wait(
       reads.map((entry) async {
@@ -619,7 +624,14 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<void> cancelCatalog() => _cancelReads('catalog-');
+  Future<void> cancelCatalog() => _cancelReadsMatching(
+    (scope) => scope.startsWith('catalog-') || scope.startsWith('catalogSearch-'),
+  );
+  @override
+  Future<void> cancelCatalogSearches() => _cancelReads('catalogSearch-');
+  @override
+  Future<void> cancelCatalogSearch(String source) =>
+      _cancelReadsMatching((scope) => scope == 'catalogSearch-$source');
   @override
   Future<void> cancelSuggestions() => _cancelReads('suggestions');
   @override
@@ -1529,7 +1541,7 @@ class NativeRepository extends AppRepository {
   }) async {
     final result = await _read(
       switch ((query.isEmpty, lane.isEmpty)) {
-        (false, _) => 'catalog-$source-search',
+        (false, _) => 'catalogSearch-$source',
         (true, true) => 'catalog-$source',
         (true, false) => 'catalog-$source-$lane',
       },

@@ -1,4 +1,4 @@
-package com.guoapp
+package com.buliao
 
 import android.app.Activity
 import android.app.ActivityManager
@@ -31,10 +31,10 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
-import com.guoapp.player.BufferLevels
-import com.guoapp.player.render.ExoRenderersFactory
-import com.guoapp.player.OutputPolicy
-import com.guoapp.player.PlaybackOutputProfile
+import com.buliao.player.BufferLevels
+import com.buliao.player.render.ExoRenderersFactory
+import com.buliao.player.OutputPolicy
+import com.buliao.player.PlaybackOutputProfile
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector

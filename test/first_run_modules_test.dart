@@ -1,4 +1,4 @@
-import 'package:duanju_app/source_modules.dart';
+import 'package:buliao_app/source_modules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ModuleIndexEntry entry(

@@ -8,6 +8,16 @@ bool sourceAccountAvailable(String source) {
   return site.available && site.account;
 }
 
+List<SourceAccountField> sourceManifestFields(String source) {
+  final site = SourceSite.byId(source);
+  final fields = <SourceAccountField>[];
+  for (final spec in site.loginFields) {
+    final field = SourceAccountField.fromJson(spec);
+    if (field.key.isNotEmpty) fields.add(field);
+  }
+  return fields;
+}
+
 bool validAccountRegisterUrl(String raw) {
   final uri = Uri.tryParse(raw.trim());
   return uri != null &&
@@ -26,8 +36,12 @@ class SourceAccountField {
   });
 
   factory SourceAccountField.fromJson(Map<String, dynamic> json) {
-    final key = (json['key'] as String? ?? json['name'] as String? ?? '')
-        .trim();
+    final key =
+        (json['key'] as String? ??
+                json['name'] as String? ??
+                json['id'] as String? ??
+                '')
+            .trim();
     final label = (json['label'] as String? ?? '').trim();
     final rawType = (json['type'] as String? ?? 'text').trim().toLowerCase();
     final type = switch (rawType) {

@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:duanju_app/slider_captcha_solver.dart';
-import 'package:duanju_app/source_account.dart';
+import 'package:buliao_app/slider_captcha_solver.dart';
+import 'package:buliao_app/source_account.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Uint8List _grayImage(int width, int height, int background) {

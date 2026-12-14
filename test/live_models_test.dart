@@ -1,5 +1,5 @@
-import 'package:duanju_app/live_neighbors.dart';
-import 'package:duanju_app/models.dart';
+import 'package:buliao_app/live_neighbors.dart';
+import 'package:buliao_app/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 LiveChannel _channel(String id, {String source = 'zhibo'}) => LiveChannel(

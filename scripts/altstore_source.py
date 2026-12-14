@@ -11,18 +11,18 @@ from urllib.parse import quote
 ICON_PATH = 'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png'
 TINT_COLOR = '#FF664F'
 DEVELOPER_NAME = os.environ.get('ALTSTORE_DEVELOPER_NAME', 'Xanerix')
-DISPLAY_NAME = '小果影视'
+DISPLAY_NAME = '不了影视'
 DESCRIPTION = '影视聚合播放器，支持红果等站源、下载、弹幕与多用户。'
 
 CHANNELS = {
     'stable': {
-        'identifier': 'com.guoapp.altstore.stable',
-        'name': '小果影视',
+        'identifier': 'com.buliao.altstore.stable',
+        'name': '不了影视',
         'subtitle': '正式版更新源',
     },
     'nightly': {
-        'identifier': 'com.guoapp.altstore.nightly',
-        'name': '小果影视 每夜测试版',
+        'identifier': 'com.buliao.altstore.nightly',
+        'name': '不了影视 每夜测试版',
         'subtitle': '每日自动构建的测试版更新源',
     },
 }

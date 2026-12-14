@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:duanju_app/content_translation.dart';
+import 'package:buliao_app/content_translation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

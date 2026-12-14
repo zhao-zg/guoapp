@@ -529,7 +529,7 @@ if options.platform == 'android':
         artifacts.append(target)
 elif options.platform == 'windows':
     bundle = root / 'build' / 'windows' / 'x64' / 'runner' / 'Release'
-    bundle_executable = 'guoapp.exe'
+    bundle_executable = 'buliao.exe'
     required = [bundle_executable, 'duanju_core.dll', 'flutter_windows.dll', 'libffmpegkit.dll',
                 'libmpv-2.dll', 'vulkan-1.dll', 'msvcp140.dll', 'vcruntime140.dll',
                 'data/icudtl.dat', 'data/app.so']
@@ -560,7 +560,7 @@ elif options.platform == 'linux':
         raise SystemExit('缺少 Linux 构建产物：' + str(bundle))
     artifacts.append(package_linux(bundle))
 else:
-    application = root / 'build' / 'macos' / 'Build' / 'Products' / 'Release' / 'duanju_app.app'
+    application = root / 'build' / 'macos' / 'Build' / 'Products' / 'Release' / 'buliao_app.app'
     if not application.is_dir():
         raise SystemExit('缺少 macOS 应用：' + str(application))
     verify_macos_application(application)

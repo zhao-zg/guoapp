@@ -1,4 +1,4 @@
-import 'package:duanju_app/page_animation.dart';
+import 'package:buliao_app/page_animation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

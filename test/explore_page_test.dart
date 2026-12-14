@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:duanju_app/core_bridge.dart';
-import 'package:duanju_app/local_store.dart';
-import 'package:duanju_app/models.dart';
-import 'package:duanju_app/ui/app_scope.dart';
-import 'package:duanju_app/ui/explore/explore_page.dart';
-import 'package:duanju_app/ui/widgets/drama_grid.dart';
+import 'package:buliao_app/core_bridge.dart';
+import 'package:buliao_app/local_store.dart';
+import 'package:buliao_app/models.dart';
+import 'package:buliao_app/ui/app_scope.dart';
+import 'package:buliao_app/ui/explore/explore_page.dart';
+import 'package:buliao_app/ui/widgets/drama_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

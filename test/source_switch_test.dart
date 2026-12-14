@@ -1,5 +1,5 @@
-import 'package:duanju_app/models.dart';
-import 'package:duanju_app/source_switch.dart';
+import 'package:buliao_app/models.dart';
+import 'package:buliao_app/source_switch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

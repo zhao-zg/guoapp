@@ -1,4 +1,4 @@
-package com.guoapp
+package com.buliao
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterSurfaceView
@@ -44,7 +44,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterShellArgs
-import com.guoapp.player.DeviceClassification
+import com.buliao.player.DeviceClassification
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
@@ -58,7 +58,7 @@ private const val STORAGE_PERMISSION_REQUEST = 7302
 private const val TV_PLAYBACK_REQUEST = 7303
 private const val INSTALL_PERMISSION_REQUEST = 7304
 private const val PROGRESS_INTERVAL_MS = 200L
-private const val PICTURE_IN_PICTURE_ACTION = "com.guoapp.PICTURE_IN_PICTURE_ACTION"
+private const val PICTURE_IN_PICTURE_ACTION = "com.buliao.PICTURE_IN_PICTURE_ACTION"
 
 private const val LARGE_CANVAS_DP = 1000f
 private const val TARGET_CANVAS_DP = 720f
@@ -931,7 +931,7 @@ class MainActivity : FlutterActivity() {
         val channel = updateChannel
         val safeVersion = version.trim().ifEmpty { "latest" }
             .replace(Regex("[^0-9A-Za-z._+-]"), "_")
-        val target = File(ApkInstaller.directory(this), "guoapp-$safeVersion.apk")
+        val target = File(ApkInstaller.directory(this), "buliao-$safeVersion.apk")
         var lastProgressAt = 0L
         installExecutor.execute {
             try {

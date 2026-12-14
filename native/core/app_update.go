@@ -61,7 +61,7 @@ func nativeReleasePrefix() string {
 	return project + "/releases/"
 }
 
-func nativeAppBuildSlug() string { return "guoapp" }
+func nativeAppBuildSlug() string { return "buliao" }
 
 func nativeAppBuildNumber(version string) (int, bool) {
 	match := nativeAppVersionPattern.FindStringSubmatch(version)
@@ -385,7 +385,7 @@ func (engine *nativeEngine) fetchLatestFromRedirect(ctx context.Context, slug st
 	if err != nil {
 		return nativeUpdate{}, err
 	}
-	request.Header.Set("User-Agent", "guoapp-update")
+	request.Header.Set("User-Agent", "buliao-update")
 	client := engine.updateHTTPClient(func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	})
@@ -424,7 +424,7 @@ func (engine *nativeEngine) fetchLatestFromAtom(ctx context.Context, slug string
 	if err != nil {
 		return nativeUpdate{}, err
 	}
-	request.Header.Set("User-Agent", "guoapp-update")
+	request.Header.Set("User-Agent", "buliao-update")
 	response, err := engine.updateHTTPClient(nil).Do(request)
 	if err != nil {
 		return nativeUpdate{}, err
@@ -481,7 +481,7 @@ func (engine *nativeEngine) fetchLatestFromAPI(ctx context.Context, slug string)
 		return nativeUpdate{}, err
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
-	request.Header.Set("User-Agent", "guoapp-update")
+	request.Header.Set("User-Agent", "buliao-update")
 	response, err := engine.updateHTTPClient(nil).Do(request)
 	if err != nil {
 		return nativeUpdate{}, err

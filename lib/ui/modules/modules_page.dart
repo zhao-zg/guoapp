@@ -10,6 +10,7 @@ import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../lan_module_server.dart';
 import '../../local_store.dart';
+import '../../module_category.dart';
 import '../../models.dart';
 import '../../source_account.dart';
 import '../../source_modules.dart';
@@ -89,6 +90,7 @@ class _ModulesPageState extends State<ModulesPage>
   );
   final _groupFocus = [for (final _ in _tabLabels) FocusNode()];
   var _detailFocused = false;
+  ModuleCategory? _categoryFilter;
 
   LocalStore get _store => widget.store;
 
@@ -426,6 +428,52 @@ class _ModulesPageState extends State<ModulesPage>
     separatorBuilder: (_, _) => const SizedBox(height: 12),
   );
 
+  ModuleCategory? _selectedCategory(Map<ModuleCategory, int> counts) =>
+      counts.containsKey(_categoryFilter) ? _categoryFilter : null;
+
+  List<Widget> _categoryFilters(Map<ModuleCategory, int> counts) {
+    final categories = [
+      for (final category in ModuleCategory.values)
+        if (counts[category] case final count?) (category, count),
+    ];
+    if (categories.length < 2) return const [];
+    final selected = _selectedCategory(counts);
+    return [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 8,
+          children: [
+            _categoryChip(tr('全部'), selected == null, () {
+              setState(() => _categoryFilter = null);
+            }),
+            for (final (category, count) in categories)
+              _categoryChip(
+                '${moduleCategoryLabel(category)} $count',
+                selected == category,
+                () => setState(
+                  () => _categoryFilter = _categoryFilter == category
+                      ? null
+                      : category,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  Widget _categoryChip(String label, bool selected, VoidCallback onSelected) =>
+      FocusRing(
+        radius: 8,
+        child: ChoiceChip(
+          label: Text(label),
+          showCheckmark: false,
+          selected: selected,
+          onSelected: (_) => onSelected(),
+        ),
+      );
+
   Future<void> _reorder(List<SourceModule> modules, int from, int to) async {
     final ids = [for (final module in modules) module.id];
     ids.insert(to, ids.removeAt(from));
@@ -496,22 +544,45 @@ class _ModulesPageState extends State<ModulesPage>
       onUpdate: enabled ? () => _installIndexed(latest[module.id]!) : null,
       onUninstall: enabled ? () => _uninstall(module) : null,
     );
-    final header = [if (_error case final error?) _Note(error)];
-    if (modules != null &&
-        modules.length > 1 &&
+    final counts = countModulesByCategory(
+      modules ?? const <SourceModule>[],
+      moduleCategoryOfModule,
+    );
+    final selected = _selectedCategory(counts);
+    final visible = selected == null || modules == null
+        ? modules
+        : [
+            for (final module in modules)
+              if (moduleCategoryOfModule(module) == selected) module,
+          ];
+    final draggable =
         _store.profile.admin &&
         !_store.locked &&
-        !AppScope.of(context).television) {
-      return _reorderable(modules, header, card);
+        !AppScope.of(context).television;
+    final header = [
+      ..._categoryFilters(counts),
+      if (_error case final error?) _Note(error),
+      if (selected != null && draggable && (visible?.length ?? 0) > 1)
+        _Note(tr('分类筛选下不支持拖动排序')),
+    ];
+    if (draggable &&
+        selected == null &&
+        visible != null &&
+        visible.length > 1) {
+      return _reorderable(visible, header, card);
     }
     return _list([
       ...header,
-      if (modules == null && _error == null)
+      if (visible == null && _error == null)
         const _Loading()
-      else if (modules != null && modules.isEmpty)
-        _Note(tr('还没有安装模块。站源以模块的形式提供，可以从在线仓库、内置或手动安装。'))
-      else if (modules != null)
-        for (final module in modules) card(module),
+      else if (visible != null && visible.isEmpty)
+        _Note(
+          selected == null
+              ? tr('还没有安装模块。站源以模块的形式提供，可以从在线仓库、内置或手动安装。')
+              : tr('该分类下没有模块'),
+        )
+      else if (visible != null)
+        for (final module in visible) card(module),
     ]);
   }
 
@@ -534,22 +605,15 @@ class _ModulesPageState extends State<ModulesPage>
             missing.containsKey(b.id) ? 0 : 1,
           ),
         );
-    final groups = [
-      (
-        tr('非限制级'),
-        [
-          for (final entry in entries)
-            if (!entry.adult) entry,
-        ],
-      ),
-      (
-        tr('限制级'),
-        [
-          for (final entry in entries)
-            if (entry.adult) entry,
-        ],
-      ),
-    ];
+    final counts = countModulesByCategory(entries, moduleCategoryOfEntry);
+    final selected = _selectedCategory(counts);
+    final visible = selected == null
+        ? entries
+        : [
+            for (final entry in entries)
+              if (moduleCategoryOfEntry(entry) == selected) entry,
+          ];
+    final groups = groupModulesByCategory(visible, moduleCategoryOfEntry);
     final repository = bundled ? null : _index?.repository;
     return _list([
       if (warning.isNotEmpty) _Note(warning),
@@ -577,6 +641,7 @@ class _ModulesPageState extends State<ModulesPage>
             ),
           ],
         ),
+      ..._categoryFilters(counts),
       if (_indexError ?? _error case final error?)
         _Note(error)
       else if (_index == null || _modules == null)
@@ -585,21 +650,22 @@ class _ModulesPageState extends State<ModulesPage>
         _Note(bundled ? tr('这个安装包没有内置模块。') : tr('仓库里还没有模块。'))
       else if (entries.isEmpty && listed.isNotEmpty)
         _Note(bundled ? tr('内置模块都已安装。') : tr('仓库里的模块都已安装。'))
+      else if (visible.isEmpty)
+        _Note(tr('该分类下没有模块'))
       else
-        for (final (title, group) in groups)
-          if (group.isNotEmpty) ...[
-            _CatalogGroupHeader(
-              title: title,
-              count: group.length,
-              onInstall: enabled ? () => _installAll(group) : null,
+        for (final (category, group) in groups) ...[
+          _CatalogGroupHeader(
+            title: moduleCategoryLabel(category),
+            count: group.length,
+            onInstall: enabled ? () => _installAll(group) : null,
+          ),
+          for (final entry in group)
+            _IndexCard(
+              entry: entry,
+              records: missing[entry.id],
+              onInstall: enabled ? () => _installIndexed(entry) : null,
             ),
-            for (final entry in group)
-              _IndexCard(
-                entry: entry,
-                records: missing[entry.id],
-                onInstall: enabled ? () => _installIndexed(entry) : null,
-              ),
-          ],
+        ],
     ]);
   }
 

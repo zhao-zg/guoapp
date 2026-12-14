@@ -191,7 +191,10 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
 
   void _installFields(SourceAccount config) {
     _clearFieldInputs();
-    final fields = config.effectiveFields;
+    final manifest = sourceManifestFields(widget.source);
+    final fields = config.fields.isNotEmpty
+        ? config.effectiveFields
+        : (manifest.isNotEmpty ? manifest : SourceAccountField.defaults());
     _fields = fields;
     for (var i = 0; i < fields.length; i++) {
       _controllers.add(TextEditingController());

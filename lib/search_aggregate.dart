@@ -146,7 +146,7 @@ class AggregateSearch extends ChangeNotifier {
     required this.sources,
     this.perSourceTimeout = const Duration(seconds: 12),
     this.rescueTimeout,
-    this.rescueConcurrency = 3,
+    this.rescueConcurrency = 6,
     this.rescueBudget = const Duration(seconds: 30),
     this.maxInFlight = 12,
     this.minimumChars = 1,
@@ -240,6 +240,7 @@ class AggregateSearch extends ChangeNotifier {
     final value = query.trim();
     if (value.length < minimumChars) return;
     final generation = ++_generation;
+    unawaited(repository.cancelCatalogSearches().catchError((Object _) {}));
     _query = value;
     _filter = '';
     _items = const [];
@@ -381,6 +382,11 @@ class AggregateSearch extends ChangeNotifier {
         result.error = page.warning;
       }
     } on TimeoutException {
+      unawaited(
+        repository
+            .cancelCatalogSearch(result.source.id)
+            .catchError((Object _) {}),
+      );
       if (generation != _generation || _disposed) return;
       _record(result.source.id, watch.elapsed, ok: false);
       result.timedOut = true;
@@ -457,7 +463,7 @@ class AggregateSearch extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation += 1;
-    unawaited(repository.cancelCatalog().catchError((Object _) {}));
+    unawaited(repository.cancelCatalogSearches().catchError((Object _) {}));
     super.dispose();
   }
 }

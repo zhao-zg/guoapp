@@ -1,4 +1,4 @@
-package com.guoapp.player
+package com.buliao.player
 
 import android.app.UiModeManager
 import android.content.Context

@@ -17,9 +17,27 @@ def render(svg):
     png = resvg_py.svg_to_bytes(svg_string=svg, width=1024, height=1024)
     return Image.open(io.BytesIO(bytes(png))).convert('RGBA')
 
+def brand_background(size, glow=0.16):
+    width, height = size
+    palette = ((255, 122, 69), (232, 38, 110))
+    gradient = Image.new('RGB', (64, 64))
+    pixels = gradient.load()
+    for y in range(64):
+        for x in range(64):
+            t = (x + y) / 126
+            pixels[x, y] = tuple(round(start + (end - start) * t) for start, end in zip(*palette))
+    image = gradient.resize(size, Image.Resampling.LANCZOS).convert('RGBA')
+    if glow:
+        side = min(width, height)
+        radial = Image.radial_gradient('L').resize((side, side), Image.Resampling.LANCZOS)
+        layer = Image.new('RGBA', radial.size, (255, 255, 255, 0))
+        layer.putalpha(radial.point(lambda v: round((255 - v) * glow)))
+        image.alpha_composite(layer, ((width - side) // 2, (height - side) // 2))
+    return image
+
 foreground = render(source)
 silhouette = render(source.replace(' filter="url(#shadow)"', ''))
-icon = Image.new('RGBA', (1024, 1024), '#CDE5F9')
+icon = brand_background((1024, 1024))
 icon.alpha_composite(foreground)
 rounded = icon.copy()
 corners = Image.new('L', (1024, 1024), 0)
@@ -62,7 +80,8 @@ for density, scale in [('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), 
          f'android/app/src/main/res/mipmap-{density}/ic_launcher_foreground.png')
     save(monochrome.resize((layer, layer), Image.Resampling.LANCZOS),
          f'android/app/src/main/res/mipmap-{density}/ic_launcher_monochrome.png')
-banner = Image.new('RGB', (640, 360), '#F5F9FC')
+banner = Image.new('RGB', (640, 360), '#FFF4F0')
 badge = rounded.resize((220, 220), Image.Resampling.LANCZOS)
 banner.paste(badge, (210, 70), badge)
 save(banner, 'android/app/src/main/res/drawable-xhdpi/tv_banner.png')
+

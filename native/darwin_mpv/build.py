@@ -245,7 +245,7 @@ def _build_slice(platform, arch):
             queue.append(linked)
             args += ['-change', dep, f'@rpath/{linked_name}.framework/{linked_name}']
         run(*args, executable)
-        info = {'CFBundleExecutable': name, 'CFBundleIdentifier': f'com.guoapp.mpv.{name.lower()}',
+        info = {'CFBundleExecutable': name, 'CFBundleIdentifier': f'com.buliao.mpv.{name.lower()}',
                 'CFBundleName': name, 'CFBundlePackageType': 'FMWK',
                 'CFBundleShortVersionString': VERSIONS['mpv'], 'CFBundleVersion': '1',
                 'MinimumOSVersion': '12.0' if platform == 'macos' else '15.5',

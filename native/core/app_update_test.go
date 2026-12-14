@@ -63,14 +63,14 @@ func TestNativeReleaseDownloadURL(t *testing.T) {
 		portable     bool
 		want         string
 	}{
-		{"android", "arm64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-arm64-v8a.apk"},
-		{"android", "arm", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-armeabi-v7a.apk"},
-		{"android", "amd64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-x86_64.apk"},
-		{"windows", "amd64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-windows-x64-setup.exe"},
-		{"windows", "amd64", true, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-windows-x64.zip"},
-		{"darwin", "arm64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-macos-universal.dmg"},
-		{"ios", "arm64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-ios-unsigned.ipa"},
-		{"linux", "amd64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-linux-x86_64.AppImage"},
+		{"android", "arm64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-arm64-v8a.apk"},
+		{"android", "arm", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-armeabi-v7a.apk"},
+		{"android", "amd64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-x86_64.apk"},
+		{"windows", "amd64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-windows-x64-setup.exe"},
+		{"windows", "amd64", true, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-windows-x64.zip"},
+		{"darwin", "arm64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-macos-universal.dmg"},
+		{"ios", "arm64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-ios-unsigned.ipa"},
+		{"linux", "amd64", false, "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-linux-x86_64.AppImage"},
 		{"linux", "arm64", false, ""},
 	}
 	releaseURL := "https://github.com/Xanerix/guoapp/releases/tag/app-v2.0.7-120"
@@ -122,7 +122,7 @@ func TestResolveUpdateDownloadSelectsHealthyMirror(t *testing.T) {
 
 	releaseMirrorPrefixes = []string{htmlMirror.URL + "/", slowMirror.URL + "/", fastMirror.URL + "/"}
 	engine := &nativeEngine{downloader: &Downloader{client: fastMirror.Client()}}
-	direct := "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-arm64-v8a.apk"
+	direct := "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/buliao-2.0.7%2B120-arm64-v8a.apk"
 
 	resolved, err := engine.resolveUpdateDownload(context.Background(), direct)
 	if err != nil {

@@ -1,4 +1,4 @@
-package com.guoapp.player
+package com.buliao.player
 
 import android.content.Context
 import android.net.Uri
@@ -26,11 +26,11 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import com.guoapp.player.render.ExoRenderersFactory
-import com.guoapp.player.render.isDolbyVision
-import com.guoapp.player.surface.ImageReaderSurfaceHost
-import com.guoapp.player.surface.ProducerSurfaceHost
-import com.guoapp.player.surface.VideoSurfaceHost
+import com.buliao.player.render.ExoRenderersFactory
+import com.buliao.player.render.isDolbyVision
+import com.buliao.player.surface.ImageReaderSurfaceHost
+import com.buliao.player.surface.ProducerSurfaceHost
+import com.buliao.player.surface.VideoSurfaceHost
 import io.flutter.view.TextureRegistry
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong

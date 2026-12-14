@@ -78,6 +78,47 @@ func TestModuleManifestHopeCompatibility(t *testing.T) {
 	}
 }
 
+func TestModuleAuthFieldsManifest(t *testing.T) {
+	const base = `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["*"],"capabilities":["account"]`
+	raw := []byte(base + `,"settings":[{"id":"startPath","label":"起始路径","type":"path","default":"/"}],` +
+		`"auth":{"type":"form","fields":[{"id":"server","label":"服务器地址","type":"url","required":true,"hint":"http://192.168.1.10:8096"},` +
+		`{"id":"password","label":"密码","type":"password","required":false,"hint":"没有密码可留空"}]}}`)
+	module, err := parseModule(raw, []byte(""))
+	if err != nil {
+		t.Fatalf("带登录字段的清单被拒绝: %v", err)
+	}
+	descriptor := module.descriptor()
+	if len(descriptor.LoginFields) != 2 {
+		t.Fatalf("描述符未带登录字段: %+v", descriptor.LoginFields)
+	}
+	server := descriptor.LoginFields[0]
+	if server.ID != "server" || server.Label != "服务器地址" || server.Type != "url" || server.Hint == "" {
+		t.Fatalf("登录字段归一化不对: %+v", server)
+	}
+	if server.Required == nil || !*server.Required {
+		t.Fatalf("必填标记丢失: %+v", server)
+	}
+	password := descriptor.LoginFields[1]
+	if password.Required == nil || *password.Required {
+		t.Fatalf("可选标记丢失: %+v", password)
+	}
+	if len(descriptor.SettingsSchema) != 1 || descriptor.SettingsSchema[0].Type != "path" {
+		t.Fatalf("描述符未带设置描述: %+v", descriptor.SettingsSchema)
+	}
+
+	cases := []struct{ name, manifest string }{
+		{"登录字段名非法", base + `,"auth":{"type":"form","fields":[{"id":"1server","label":"地址"}]}}`},
+		{"登录字段类型非法", base + `,"auth":{"type":"form","fields":[{"id":"server","label":"地址","type":"token"}]}}`},
+		{"登录字段过多", base + `,"auth":{"type":"form","fields":[{"id":"a1"},{"id":"a2"},{"id":"a3"},{"id":"a4"},{"id":"a5"},{"id":"a6"},{"id":"a7"},{"id":"a8"},{"id":"a9"}]}}`},
+		{"登录字段名重复", base + `,"auth":{"type":"form","fields":[{"id":"server"},{"id":"server"}]}}`},
+	}
+	for _, case_ := range cases {
+		if _, err := parseModule([]byte(case_.manifest), []byte("")); err == nil {
+			t.Fatalf("%s 的清单被接受", case_.name)
+		}
+	}
+}
+
 func TestModuleSettingsStore(t *testing.T) {
 	directory := t.TempDir()
 	moduleSettings.configure(directory)

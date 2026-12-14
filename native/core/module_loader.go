@@ -82,6 +82,7 @@ type ModuleManifest struct {
 	Name              string              `json:"name"`
 	Version           string              `json:"version"`
 	Description       string              `json:"description"`
+	Category          string              `json:"category,omitempty"`
 	Runtime           string              `json:"runtime"`
 	API               int                 `json:"api"`
 	Hosts             []string            `json:"hosts"`

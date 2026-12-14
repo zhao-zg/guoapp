@@ -1,4 +1,4 @@
-package com.guoapp.player.render
+package com.buliao.player.render
 
 import android.content.Context
 import androidx.annotation.OptIn
@@ -10,7 +10,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
-import com.guoapp.player.OutputPolicy
+import com.buliao.player.OutputPolicy
 
 @OptIn(UnstableApi::class)
 internal class DolbyVisionRenderer(

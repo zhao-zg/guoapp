@@ -347,6 +347,9 @@ func validateModuleAuth(manifest *ModuleManifest) error {
 	if auth.Type == "" {
 		auth.Type = "browser"
 	}
+	if err := normalizeModuleAuthFields(&auth); err != nil {
+		return err
+	}
 	switch auth.Type {
 	case "browser":
 	case "form", "captcha":
@@ -372,5 +375,41 @@ func validateModuleAuth(manifest *ModuleManifest) error {
 	}
 	auth.URL = address.String()
 	manifest.Auth = &auth
+	return nil
+}
+
+func normalizeModuleAuthFields(auth *ModuleAuth) error {
+	if len(auth.Fields) > 8 {
+		return errors.New("登录字段过多")
+	}
+	seen := make(map[string]bool, len(auth.Fields))
+	for index := range auth.Fields {
+		field := &auth.Fields[index]
+		field.ID = strings.TrimSpace(field.ID)
+		if !moduleSettingsKeyPattern.MatchString(field.ID) {
+			return fmt.Errorf("登录字段名 %q 不合法", field.ID)
+		}
+		if seen[field.ID] {
+			return fmt.Errorf("登录字段名 %q 重复", field.ID)
+		}
+		seen[field.ID] = true
+		field.Label = strings.TrimSpace(field.Label)
+		if len([]rune(field.Label)) > 64 {
+			return fmt.Errorf("登录字段 %q 的标题太长", field.ID)
+		}
+		field.Type = strings.ToLower(strings.TrimSpace(field.Type))
+		switch field.Type {
+		case "", "text", "password", "url", "email", "multiline":
+		default:
+			return fmt.Errorf("登录字段 %q 的类型 %q 不受支持", field.ID, field.Type)
+		}
+		field.Hint = strings.TrimSpace(field.Hint)
+		if len([]rune(field.Hint)) > 200 {
+			return fmt.Errorf("登录字段 %q 的提示太长", field.ID)
+		}
+		if field.MaxLength < 0 || field.MaxLength > 4096 {
+			return fmt.Errorf("登录字段 %q 的长度超出范围", field.ID)
+		}
+	}
 	return nil
 }

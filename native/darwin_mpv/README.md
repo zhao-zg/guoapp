@@ -44,7 +44,7 @@ macOS 使用 OpenGL / VideoToolbox 输出。两端上层 Dart 接口和 PiP 连�
 
 ```sh
 python native/darwin_mpv/verify.py build/ios/iphoneos/Runner.app/Frameworks
-python native/darwin_mpv/verify.py build/macos/Build/Products/Release/duanju_app.app/Contents/Frameworks
+python native/darwin_mpv/verify.py build/macos/Build/Products/Release/buliao_app.app/Contents/Frameworks
 DYLD_FRAMEWORK_PATH="$PWD/native/build/darwin-mpv/macos-universal/Frameworks" \
 MPV_QUEUE_INTEGRATION=1 MPV_EXPECTED_VERSION=0.42.0 \
 MPV_LIBRARY="$PWD/native/build/darwin-mpv/macos-universal/Frameworks/Mpv.framework/Mpv" \

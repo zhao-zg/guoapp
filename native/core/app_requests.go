@@ -24,33 +24,58 @@ func (engine *nativeEngine) beginRead(ctx context.Context, input nativeInput) (c
 	if !validNativeRead(input) {
 		return nil, nil, errors.New("请求标记无效")
 	}
-	engine.readMu.Lock()
-	defer engine.readMu.Unlock()
-	engine.prepareReadsLocked()
-	previous := engine.reads[input.Session]
-	if input.Sequence <= previous.sequence {
-		return nil, nil, context.Canceled
-	}
-	if previous.cancel != nil {
-		previous.cancel()
-	}
-	if engine.readCount >= 16 || len(engine.reads) >= 128 && previous.sequence == 0 {
-		return nil, nil, errors.New("正在处理的请求较多，请稍后重试")
-	}
-	work, cancel := context.WithCancel(ctx)
-	engine.reads[input.Session] = nativeReadRequest{sequence: input.Sequence, cancel: cancel, updated: time.Now()}
-	engine.readCount++
-	finish := func() {
-		cancel()
-		engine.readMu.Lock()
-		defer engine.readMu.Unlock()
-		engine.readCount--
-		if request := engine.reads[input.Session]; request.sequence == input.Sequence {
-			request.cancel, request.updated = nil, time.Now()
-			engine.reads[input.Session] = request
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
 		}
+		engine.readMu.Lock()
+		engine.prepareReadsLocked()
+		previous := engine.reads[input.Session]
+		if input.Sequence <= previous.sequence {
+			engine.readMu.Unlock()
+			return nil, nil, context.Canceled
+		}
+		if previous.cancel != nil {
+			previous.cancel()
+		}
+		if engine.readCount >= 16 {
+			changed := engine.readsChanged
+			if changed == nil {
+				changed = make(chan struct{})
+				engine.readsChanged = changed
+			}
+			engine.readMu.Unlock()
+			select {
+			case <-changed:
+			case <-ctx.Done():
+				return nil, nil, ctx.Err()
+			}
+			continue
+		}
+		work, cancel := context.WithCancel(ctx)
+		engine.reads[input.Session] = nativeReadRequest{sequence: input.Sequence, cancel: cancel, updated: time.Now()}
+		engine.readCount++
+		engine.readMu.Unlock()
+		finish := func() {
+			cancel()
+			engine.readMu.Lock()
+			defer engine.readMu.Unlock()
+			engine.readCount--
+			if request := engine.reads[input.Session]; request.sequence == input.Sequence {
+				request.cancel, request.updated = nil, time.Now()
+				engine.reads[input.Session] = request
+			}
+			engine.notifyReadsLocked()
+		}
+		return work, finish, nil
 	}
-	return work, finish, nil
+}
+
+func (engine *nativeEngine) notifyReadsLocked() {
+	if engine.readsChanged != nil {
+		close(engine.readsChanged)
+	}
+	engine.readsChanged = make(chan struct{})
 }
 
 func (engine *nativeEngine) prepareReadsLocked() {
@@ -78,7 +103,6 @@ func (engine *nativeEngine) cancelRead(input nativeInput) {
 	if previous.cancel != nil {
 		previous.cancel()
 	}
-	if len(engine.reads) < 128 || previous.sequence > 0 {
-		engine.reads[input.Session] = nativeReadRequest{sequence: input.Sequence, updated: time.Now()}
-	}
+	engine.reads[input.Session] = nativeReadRequest{sequence: input.Sequence, updated: time.Now()}
+	engine.notifyReadsLocked()
 }

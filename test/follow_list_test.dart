@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:duanju_app/follow_list.dart';
-import 'package:duanju_app/follow_state.dart';
-import 'package:duanju_app/follow_updater.dart';
-import 'package:duanju_app/models.dart';
+import 'package:buliao_app/follow_list.dart';
+import 'package:buliao_app/follow_state.dart';
+import 'package:buliao_app/follow_updater.dart';
+import 'package:buliao_app/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

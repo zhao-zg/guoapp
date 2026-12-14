@@ -54,6 +54,7 @@ type moduleIndexEntry struct {
 	Name        string            `json:"name"`
 	Version     string            `json:"version"`
 	Description string            `json:"description"`
+	Category    string            `json:"category,omitempty"`
 	API         int               `json:"api"`
 	Adult       bool              `json:"adult"`
 	Repo        string            `json:"repo"`

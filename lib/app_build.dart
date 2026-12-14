@@ -1,4 +1,4 @@
 import 'app_language.dart';
 
-String get appName => tr('小果影视');
-const appSlug = 'guoapp';
+String get appName => tr('不了影视');
+const appSlug = 'buliao';

@@ -1,8 +1,8 @@
-package com.guoapp
+package com.buliao
 
 import android.app.ActivityManager
 import android.content.Context
-import com.guoapp.player.DeviceClassification
+import com.buliao.player.DeviceClassification
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -10,10 +10,10 @@ import android.util.SparseArray
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
-import com.guoapp.player.DEFAULT_PROGRESS_INTERVAL_MS
-import com.guoapp.player.DeviceOutputCapabilities
-import com.guoapp.player.ExoPlayerHost
-import com.guoapp.player.PlaybackOutputProfile
+import com.buliao.player.DEFAULT_PROGRESS_INTERVAL_MS
+import com.buliao.player.DeviceOutputCapabilities
+import com.buliao.player.ExoPlayerHost
+import com.buliao.player.PlaybackOutputProfile
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel

@@ -48,5 +48,5 @@ end
 
 require_relative '../native/darwin_mpv/install'
 post_integrate do |installer|
-  GuoAppMpv.integrate(installer, 'macos')
+  BuliaoMpv.integrate(installer, 'macos')
 end

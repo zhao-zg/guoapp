@@ -1,4 +1,4 @@
-package com.guoapp.player.render
+package com.buliao.player.render
 
 import android.content.Context
 import android.os.Handler
@@ -12,7 +12,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
-import com.guoapp.player.PlaybackOutputProfile
+import com.buliao.player.PlaybackOutputProfile
 import java.util.ArrayList
 
 @OptIn(UnstableApi::class)

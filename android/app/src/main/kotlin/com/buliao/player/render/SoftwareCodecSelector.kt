@@ -1,4 +1,4 @@
-package com.guoapp.player.render
+package com.buliao.player.render
 
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi

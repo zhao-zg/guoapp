@@ -1,4 +1,4 @@
-package com.guoapp.player
+package com.buliao.player
 
 internal const val DEFAULT_PROGRESS_INTERVAL_MS = 500L
 internal const val MIN_PROGRESS_INTERVAL_MS = 100L

@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
-import 'package:duanju_app/core_bridge.dart';
-import 'package:duanju_app/drama_skip_range.dart';
-import 'package:duanju_app/local_store.dart';
-import 'package:duanju_app/models.dart';
-import 'package:duanju_app/playback_preferences.dart';
-import 'package:duanju_app/playback_preloader.dart';
-import 'package:duanju_app/playback_session.dart';
+import 'package:buliao_app/core_bridge.dart';
+import 'package:buliao_app/drama_skip_range.dart';
+import 'package:buliao_app/local_store.dart';
+import 'package:buliao_app/models.dart';
+import 'package:buliao_app/playback_preferences.dart';
+import 'package:buliao_app/playback_preloader.dart';
+import 'package:buliao_app/playback_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 

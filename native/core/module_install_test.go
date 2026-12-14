@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -235,8 +236,13 @@ func testModulePack(t *testing.T, modules map[string]map[string]string) string {
 	t.Helper()
 	var buffer bytes.Buffer
 	archive := zip.NewWriter(&buffer)
-	for folder, files := range modules {
-		for name, content := range files {
+	folders := make([]string, 0, len(modules))
+	for folder := range modules {
+		folders = append(folders, folder)
+	}
+	sort.Strings(folders)
+	for _, folder := range folders {
+		for name, content := range modules[folder] {
 			writer, err := archive.Create(folder + name)
 			if err != nil {
 				t.Fatal(err)

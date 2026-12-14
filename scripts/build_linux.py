@@ -33,7 +33,7 @@ mpv_pkg_config = str(mpv_prefix / 'lib' / 'pkgconfig')
 env['PKG_CONFIG_PATH'] = (
     f'{mpv_pkg_config}:{existing_pkg_config}' if existing_pkg_config else mpv_pkg_config
 )
-env['GUOAPP_LINUX_MPV_DIR'] = str(mpv_prefix)
+env['BULIAO_LINUX_MPV_DIR'] = str(mpv_prefix)
 subprocess.run([sys.executable, str(root / 'scripts' / 'build_native.py'), '--platform', 'linux'],
                cwd=root, env=env, check=True)
 subprocess.run([flutter, 'pub', 'get', '--enforce-lockfile'], cwd=root, env=env, check=True)

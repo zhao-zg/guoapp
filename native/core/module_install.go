@@ -43,6 +43,7 @@ type nativeModuleInfo struct {
 	Name         string                    `json:"name"`
 	Version      string                    `json:"version"`
 	Description  string                    `json:"description"`
+	Category     string                    `json:"category,omitempty"`
 	API          int                       `json:"api,omitempty"`
 	Hosts        []string                  `json:"hosts"`
 	DynamicHosts *nativeModuleDynamicHosts `json:"dynamicHosts,omitempty"`
@@ -70,6 +71,7 @@ func moduleInfo(manifest ModuleManifest) nativeModuleInfo {
 		Name:         manifest.Name,
 		Version:      manifest.Version,
 		Description:  manifest.Description,
+		Category:     manifest.Category,
 		API:          manifest.API,
 		Hosts:        manifest.Hosts,
 		DynamicHosts: dynamic,

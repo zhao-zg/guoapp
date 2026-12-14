@@ -1,4 +1,4 @@
-package com.guoapp.player
+package com.buliao.player
 
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes

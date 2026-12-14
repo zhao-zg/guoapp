@@ -1,5 +1,5 @@
-import 'package:duanju_app/app_language.dart';
-import 'package:duanju_app/source_modules.dart';
+import 'package:buliao_app/app_language.dart';
+import 'package:buliao_app/source_modules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

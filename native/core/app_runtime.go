@@ -166,50 +166,51 @@ type nativeSearchEntry struct {
 }
 
 type nativeEngine struct {
-	settingsMu                sync.Mutex
-	settings                  nativeResourceSettings
-	readMu                    sync.Mutex
-	reads                     map[string]nativeReadRequest
-	readCount                 int
-	work                      map[string]bool
-	downloads                 *nativeDownloads
-	downloader                *Downloader
-	directory                 string
-	cacheDirectory            string
-	defaultDownloads          string
-	mu                        sync.Mutex
-	installIDMu               sync.Mutex
-	catalogs                  map[string][]LibraryDrama
-	catalogIndex              map[string]map[string]int
-	catalogStates             map[string]nativeCatalogState
-	categoryOptions           map[string][]Category
-	categoryVersions          map[string]string
-	providerStates            map[string]json.RawMessage
-	providerStatesSaved       []byte
-	recommendations           map[string]nativeRecommendationState
-	incognitoSources          map[string]bool
-	catalogSaveError          error
-	catalogSaveErrVersion     uint64
-	catalogDiskVersion        uint64
-	catalogWrittenVersion     uint64
-	catalogWriteMu            sync.Mutex
-	catalogFlushMu            sync.Mutex
-	catalogFlushToken         uint64
-	catalogFlushTimer         *time.Timer
-	searchCacheMu             sync.RWMutex
-	searchCache               map[string]nativeSearchEntry
-	covers                    *nativeCoverCache
-	stream                    *nativeStreamServer
-	cast                      nativeCast
-	playbacks                 map[string]nativePlaybackChoice
-	playbackMu                sync.Mutex
-	playbackSequence          int64
-	playbackCancel            context.CancelFunc
-	sourceCatalogMu           sync.Mutex
-	sourceCatalogs            map[string]chan struct{}
-	repositoryMu              sync.Mutex
-	repositoryLoaded          bool
-	repository                moduleRepositoryConfig
+	settingsMu            sync.Mutex
+	settings              nativeResourceSettings
+	readMu                sync.Mutex
+	reads                 map[string]nativeReadRequest
+	readCount             int
+	readsChanged          chan struct{}
+	work                  map[string]bool
+	downloads             *nativeDownloads
+	downloader            *Downloader
+	directory             string
+	cacheDirectory        string
+	defaultDownloads      string
+	mu                    sync.Mutex
+	installIDMu           sync.Mutex
+	catalogs              map[string][]LibraryDrama
+	catalogIndex          map[string]map[string]int
+	catalogStates         map[string]nativeCatalogState
+	categoryOptions       map[string][]Category
+	categoryVersions      map[string]string
+	providerStates        map[string]json.RawMessage
+	providerStatesSaved   []byte
+	recommendations       map[string]nativeRecommendationState
+	incognitoSources      map[string]bool
+	catalogSaveError      error
+	catalogSaveErrVersion uint64
+	catalogDiskVersion    uint64
+	catalogWrittenVersion uint64
+	catalogWriteMu        sync.Mutex
+	catalogFlushMu        sync.Mutex
+	catalogFlushToken     uint64
+	catalogFlushTimer     *time.Timer
+	searchCacheMu         sync.RWMutex
+	searchCache           map[string]nativeSearchEntry
+	covers                *nativeCoverCache
+	stream                *nativeStreamServer
+	cast                  nativeCast
+	playbacks             map[string]nativePlaybackChoice
+	playbackMu            sync.Mutex
+	playbackSequence      int64
+	playbackCancel        context.CancelFunc
+	sourceCatalogMu       sync.Mutex
+	sourceCatalogs        map[string]chan struct{}
+	repositoryMu          sync.Mutex
+	repositoryLoaded      bool
+	repository            moduleRepositoryConfig
 }
 
 var nativeState struct {
@@ -656,6 +657,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 	category := strings.TrimSpace(input.Category)
 	query := strings.TrimSpace(input.Query)
 	if query != "" {
+		ctx = WithSearchLane(ctx)
 		if !ValidNativeSearchCategory(source, category) {
 			return nativeCatalogResult{}, errors.New("搜索分类无效")
 		}

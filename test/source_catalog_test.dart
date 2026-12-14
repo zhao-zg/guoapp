@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:duanju_app/models.dart';
-import 'package:duanju_app/ranking_models.dart';
-import 'package:duanju_app/source_catalog.dart';
+import 'package:buliao_app/models.dart';
+import 'package:buliao_app/ranking_models.dart';
+import 'package:buliao_app/source_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

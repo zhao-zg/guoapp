@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../local_store.dart';
+import '../../module_category.dart';
 import '../../module_updates.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
@@ -53,6 +54,10 @@ Future<void> checkModuleUpdatesAtStartup(
       updates.isEmpty) {
     return;
   }
+  final groups = groupModulesByCategory(
+    updates,
+    (update) => moduleCategoryOfModule(update.module),
+  );
   final choice = await showDialog<_ModuleUpdateChoice>(
     context: context,
     builder: (dialog) => AlertDialog(
@@ -65,12 +70,21 @@ Future<void> checkModuleUpdatesAtStartup(
           children: [
             Text(tr('{0} 个已安装站源可以更新。', [updates.length])),
             Text(tr('站源更新可能修复播放、搜索等问题，建议及时更新。')),
-            for (final update in updates)
-              Text(
-                update.module.version.isEmpty
-                    ? '${update.module.name}  → ${update.latest.version}'
-                    : '${update.module.name}  ${update.module.version} → ${update.latest.version}',
-              ),
+            for (final (category, group) in groups) ...[
+              if (groups.length > 1)
+                Text(
+                  moduleCategoryLabel(category),
+                  style: Theme.of(
+                    dialog,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              for (final update in group)
+                Text(
+                  update.module.version.isEmpty
+                      ? '${update.module.name}  → ${update.latest.version}'
+                      : '${update.module.name}  ${update.module.version} → ${update.latest.version}',
+                ),
+            ],
           ],
         ),
       ),

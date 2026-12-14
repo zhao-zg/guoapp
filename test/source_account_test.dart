@@ -1,6 +1,6 @@
-import 'package:duanju_app/app_language.dart';
-import 'package:duanju_app/models.dart';
-import 'package:duanju_app/source_account.dart';
+import 'package:buliao_app/app_language.dart';
+import 'package:buliao_app/models.dart';
+import 'package:buliao_app/source_account.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/source_fixture.dart';
@@ -128,5 +128,60 @@ void main() {
   test('parses guest auto registration flag', () {
     expect(SourceAccount.fromJson({'guest': true}).guest, isTrue);
     expect(const SourceAccount().guest, isFalse);
+  });
+
+  test('manifest login fields use id keys and keep optional fields', () {
+    final field = SourceAccountField.fromJson({
+      'id': 'server',
+      'label': '服务器地址（可选）',
+      'type': 'url',
+      'required': false,
+      'hint': '留空自动选择线路',
+    });
+    expect(field.key, 'server');
+    expect(field.url, isTrue);
+    expect(field.required, isFalse);
+    expect(field.hint, '留空自动选择线路');
+  });
+
+  test('installed site exposes manifest login fields and settings schema', () {
+    SourceSite.install([
+      SourceSite.fromJson({
+        'id': 'emby',
+        'name': 'Emby/Jellyfin',
+        'available': true,
+        'loginFields': [
+          {'id': 'server', 'label': '服务器地址', 'type': 'url'},
+          {
+            'id': 'password',
+            'label': '密码（如有）',
+            'type': 'password',
+            'required': false,
+          },
+        ],
+        'settings': {'server': 'https://dav.example.com'},
+        'settingSchema': [
+          {
+            'id': 'server',
+            'label': '服务器地址',
+            'type': 'url',
+            'placeholder': 'https://dav.example.com',
+          },
+          {
+            'id': 'showCovers',
+            'label': '显示封面',
+            'type': 'toggle',
+            'default': true,
+          },
+        ],
+      }),
+    ]);
+    final fields = sourceManifestFields('emby');
+    expect(fields.map((field) => field.key), ['server', 'password']);
+    expect(fields.last.required, isFalse);
+    final site = SourceSite.byId('emby')!;
+    expect(site.settingSchema.first.title, '服务器地址');
+    expect(site.settingSchema.first.type, 'url');
+    expect(site.settingSchema.last.toggle, isTrue);
   });
 }

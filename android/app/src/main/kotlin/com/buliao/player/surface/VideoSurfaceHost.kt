@@ -1,4 +1,4 @@
-package com.guoapp.player.surface
+package com.buliao.player.surface
 
 import android.graphics.ImageFormat
 import android.graphics.Rect

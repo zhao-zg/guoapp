@@ -1,5 +1,5 @@
-import 'package:duanju_app/models.dart';
-import 'package:duanju_app/search_aggregate.dart';
+import 'package:buliao_app/models.dart';
+import 'package:buliao_app/search_aggregate.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
@@ -191,6 +191,7 @@ void main() {
     await search.search('慢剧');
 
     expect(repository.calls['slow'], 2);
+    expect(repository.canceled, contains('slow'));
     expect(search.failedCount, 0);
     expect(search.rescuingTotal, 1);
     expect(
@@ -203,6 +204,12 @@ void main() {
 
 class _RescueRepository extends FakeRepository {
   final Map<String, int> calls = {};
+  final Set<String> canceled = {};
+
+  @override
+  Future<void> cancelCatalogSearch(String source) async {
+    canceled.add(source);
+  }
 
   @override
   Future<CatalogPage> catalog(

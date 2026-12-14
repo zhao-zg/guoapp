@@ -1,4 +1,4 @@
-import 'package:duanju_app/drama_skip_range.dart';
+import 'package:buliao_app/drama_skip_range.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

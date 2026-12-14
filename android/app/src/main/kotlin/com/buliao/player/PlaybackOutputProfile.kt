@@ -1,4 +1,4 @@
-package com.guoapp.player
+package com.buliao.player
 
 internal enum class OutputPolicy {
     AUTO,

@@ -4,6 +4,7 @@ import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../diary_service.dart';
 import '../../local_store.dart';
+import '../../module_category.dart';
 import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
@@ -160,6 +161,11 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
 
   Widget _picker(ThemeData theme, ColorScheme colors, double listHeight) {
     final error = _error;
+    final groups = groupModulesByCategory(
+      widget.entries,
+      moduleCategoryOfEntry,
+    );
+    final sections = groups.length > 1;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,8 +207,10 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final entry in widget.entries)
-                    _row(entry, theme, colors),
+                  for (final (category, group) in groups) ...[
+                    if (sections) _section(category, theme, colors),
+                    for (final entry in group) _row(entry, theme, colors),
+                  ],
                 ],
               ),
             ),
@@ -211,6 +219,21 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
       ],
     );
   }
+
+  Widget _section(
+    ModuleCategory category,
+    ThemeData theme,
+    ColorScheme colors,
+  ) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+    child: Text(
+      moduleCategoryLabel(category),
+      style: theme.textTheme.titleSmall?.copyWith(
+        color: colors.onSurfaceVariant,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 
   Widget _row(ModuleIndexEntry entry, ThemeData theme, ColorScheme colors) {
     final locked = isLockedFirstRunEntry(entry);

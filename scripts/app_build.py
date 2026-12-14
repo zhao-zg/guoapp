@@ -15,12 +15,12 @@ ENVIRONMENT_DEFINES = [
 
 
 class AppBuild:
-    slug = 'guoapp'
-    display_name = '小果影视'
+    slug = 'buliao'
+    display_name = '不了影视'
 
     @property
     def bundle_identifier(self):
-        return os.environ.get('PACKAGE_NAME', '').strip() or 'com.guoapp.app'
+        return os.environ.get('PACKAGE_NAME', '').strip() or 'com.buliao.app'
 
     @property
     def package_version_suffix(self):

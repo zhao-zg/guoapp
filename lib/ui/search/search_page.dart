@@ -99,6 +99,7 @@ class _SearchPageState extends State<SearchPage> {
     _debounce?.cancel();
     _suggestion++;
     unawaited(_repository.cancelSuggestions());
+    unawaited(_repository.cancelCatalogSearches());
     _results?.dispose();
     _aggregate?.dispose();
     _controller.dispose();
@@ -131,6 +132,7 @@ class _SearchPageState extends State<SearchPage> {
     _focus.unfocus();
     _debounce?.cancel();
     _suggestion++;
+    unawaited(_repository.cancelSuggestions());
     _remote = const [];
     _local.add(query);
     unawaited(
@@ -239,6 +241,7 @@ class _SearchPageState extends State<SearchPage> {
 
   void _changed(String text) {
     _debounce?.cancel();
+    unawaited(_repository.cancelSuggestions());
     final query = text.trim();
     final generation = ++_suggestion;
     _remote = const [];

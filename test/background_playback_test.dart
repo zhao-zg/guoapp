@@ -1,10 +1,10 @@
 import 'dart:ui' show AppLifecycleState;
 
-import 'package:duanju_app/background_playback.dart';
-import 'package:duanju_app/local_store.dart';
-import 'package:duanju_app/models.dart';
-import 'package:duanju_app/playback_session.dart';
-import 'package:duanju_app/ui/player/playback_handle.dart';
+import 'package:buliao_app/background_playback.dart';
+import 'package:buliao_app/local_store.dart';
+import 'package:buliao_app/models.dart';
+import 'package:buliao_app/playback_session.dart';
+import 'package:buliao_app/ui/player/playback_handle.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_player.dart';

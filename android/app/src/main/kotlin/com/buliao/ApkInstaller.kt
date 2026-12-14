@@ -1,4 +1,4 @@
-package com.guoapp
+package com.buliao
 
 import android.app.Activity
 import android.content.Context
@@ -74,7 +74,7 @@ object ApkInstaller {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "guoapp-updater")
+                setRequestProperty("User-Agent", "buliao-updater")
                 setRequestProperty("Accept", "application/octet-stream")
             }
             try {

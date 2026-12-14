@@ -9,6 +9,37 @@ final _sourceIdPattern = RegExp(r'^[a-z0-9_-]{1,64}$');
 
 bool validSourceId(String id) => _sourceIdPattern.hasMatch(id);
 
+class SourceSetting {
+  const SourceSetting({
+    required this.id,
+    this.label = '',
+    this.type = 'text',
+    this.defaultValue,
+    this.placeholder = '',
+    this.description = '',
+  });
+  factory SourceSetting.fromJson(Map<String, dynamic> json) => SourceSetting(
+    id: '${json['id'] ?? ''}'.trim(),
+    label: '${json['label'] ?? ''}'.trim(),
+    type: '${json['type'] ?? ''}'.trim().toLowerCase(),
+    defaultValue: json['default'],
+    placeholder: '${json['placeholder'] ?? ''}'.trim(),
+    description: '${json['description'] ?? ''}'.trim(),
+  );
+  final String id;
+  final String label;
+  final String type;
+  final Object? defaultValue;
+  final String placeholder;
+  final String description;
+
+  String get title => label.isEmpty ? id : label;
+  bool get toggle => type == 'toggle' || type == 'bool' || type == 'switch';
+  bool get secret => type == 'password';
+  bool get number => type == 'number';
+  bool get multiline => type == 'multiline';
+}
+
 class SourceSite {
   const SourceSite(
     this.id,
@@ -35,6 +66,8 @@ class SourceSite {
     this.loginSaveMode = '',
     this.browserFetch = false,
     this.settings = const {},
+    this.settingSchema = const [],
+    this.loginFields = const [],
     this.adult = false,
     this.bundled = false,
     this.vipPrompt = true,
@@ -48,11 +81,12 @@ class SourceSite {
     entryLabel: json['entryName'] as String? ?? '',
     available: json['available'] == true,
     pagedSearch: json['search'] == true,
-    searchCategories: List.unmodifiable([
-      for (final raw in json['searchCategories'] as List? ?? const [])
-        if (raw is Map)
-          CatalogCategory.fromJson(_jsonMap(raw)),
-    ].where((item) => item.id.isNotEmpty && item.name.isNotEmpty)),
+    searchCategories: List.unmodifiable(
+      [
+        for (final raw in json['searchCategories'] as List? ?? const [])
+          if (raw is Map) CatalogCategory.fromJson(_jsonMap(raw)),
+      ].where((item) => item.id.isNotEmpty && item.name.isNotEmpty),
+    ),
     searchSuggestions: json['suggestions'] == true,
     recommends: json['recommendations'] == true,
     danmaku: json['danmaku'] == true,
@@ -63,10 +97,12 @@ class SourceSite {
     live: json['live'] == true,
     comic: json['comic'] == true,
     novel: json['novel'] == true,
-    libraryKinds: List.unmodifiable([
-      for (final raw in json['libraryKinds'] as List? ?? const [])
-        if (raw is Map) LibraryKind.fromJson(_jsonMap(raw)),
-    ].where((kind) => kind.id.isNotEmpty)),
+    libraryKinds: List.unmodifiable(
+      [
+        for (final raw in json['libraryKinds'] as List? ?? const [])
+          if (raw is Map) LibraryKind.fromJson(_jsonMap(raw)),
+      ].where((kind) => kind.id.isNotEmpty),
+    ),
     loginUrl: json['loginUrl'] as String? ?? '',
     loginSaveMode: json['loginSaveMode'] as String? ?? '',
     browserFetch: json['browserFetch'] == true,
@@ -74,6 +110,16 @@ class SourceSite {
       for (final entry in (json['settings'] as Map? ?? const {}).entries)
         '${entry.key}': entry.value,
     }),
+    settingSchema: List.unmodifiable(
+      [
+        for (final raw in json['settingSchema'] as List? ?? const [])
+          if (raw is Map) SourceSetting.fromJson(_jsonMap(raw)),
+      ].where((setting) => setting.id.isNotEmpty),
+    ),
+    loginFields: List.unmodifiable([
+      for (final raw in json['loginFields'] as List? ?? const [])
+        if (raw is Map) Map<String, dynamic>.unmodifiable(_jsonMap(raw)),
+    ]),
     adult: json['adult'] == true,
     bundled: json['bundled'] == true,
     vipPrompt: json['vipPrompt'] != false,
@@ -103,6 +149,8 @@ class SourceSite {
   final String loginSaveMode;
   final bool browserFetch;
   final Map<String, Object?> settings;
+  final List<SourceSetting> settingSchema;
+  final List<Map<String, dynamic>> loginFields;
   bool get needsLogin => loginUrl.isNotEmpty;
   final bool adult;
   final bool bundled;
@@ -738,7 +786,10 @@ class LiveChannel {
     category: group,
   );
 
-  factory LiveChannel.fromJson(Map<String, dynamic> json, {required String source}) {
+  factory LiveChannel.fromJson(
+    Map<String, dynamic> json, {
+    required String source,
+  }) {
     final id = json['id'] as String? ?? '';
     final dramaId = json['dramaId'] as String? ?? '';
     return LiveChannel(
@@ -828,8 +879,13 @@ class LiveMark {
 
   String get key => '$source:$id';
 
-  LiveMark copyWith({int? at}) =>
-      LiveMark(source: source, id: id, name: name, logo: logo, at: at ?? this.at);
+  LiveMark copyWith({int? at}) => LiveMark(
+    source: source,
+    id: id,
+    name: name,
+    logo: logo,
+    at: at ?? this.at,
+  );
 
   LiveChannel toChannel() => LiveChannel(
     id: id,

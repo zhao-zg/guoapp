@@ -1,7 +1,7 @@
 import CoreVideo
 import Flutter
 
-/// Pulls decoded buffers from the optional GuoApp libmpv backend on the video worker.
+/// Pulls decoded buffers from the optional Buliao libmpv backend on the video worker.
 final class TextureVideoToolbox: NSObject, FlutterTexture, ResizableTextureProtocol {
   private struct Frame {
     var buffer: Unmanaged<CVPixelBuffer>?
@@ -29,7 +29,7 @@ final class TextureVideoToolbox: NSObject, FlutterTexture, ResizableTextureProto
       return mpv_render_context_create(&context, handle, &parameters)
     }
     guard status >= 0, let context else {
-      NSLog("GuoApp VideoToolbox frame backend unavailable: %d", status)
+      NSLog("Buliao VideoToolbox frame backend unavailable: %d", status)
       return nil
     }
 
@@ -78,7 +78,7 @@ final class TextureVideoToolbox: NSObject, FlutterTexture, ResizableTextureProto
     let buffer = frame.buffer?.takeRetainedValue()
     if !loggedFirstFrame, let buffer {
       loggedFirstFrame = true
-      NSLog("GuoApp VideoToolbox first frame: %dx%d pts=%f",
+      NSLog("Buliao VideoToolbox first frame: %dx%d pts=%f",
             CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer), frame.pts)
     }
     frameLock.lock()

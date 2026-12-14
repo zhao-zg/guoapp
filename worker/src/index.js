@@ -1,6 +1,6 @@
 const repository = 'zhao-zg/guoapp';
 const platforms = new Set(['android', 'ios', 'windows', 'darwin', 'linux']);
-const builds = new Set(['guoapp', 'hongguojian', 'zhenguojian']);
+const builds = new Set(['buliao', 'guoapp', 'hongguojian', 'zhenguojian']);
 const moduleClientHeader = 'guoapp';
 const moduleIdPattern = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const moduleFilePattern = /^[A-Za-z0-9._-]+\.zip$/;
@@ -201,7 +201,7 @@ export default {
       {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'guoapp-update',
+          'User-Agent': 'buliao-update',
         },
       },
     );

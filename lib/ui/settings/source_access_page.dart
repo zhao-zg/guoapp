@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../core_bridge.dart';
+import '../../module_category.dart';
 import '../../models.dart';
 import '../../web_verify.dart';
 import '../app_scope.dart';
@@ -17,6 +18,7 @@ class SourceAccessPage extends StatefulWidget {
 
 class _SourceAccessPageState extends State<SourceAccessPage> {
   final _editors = <String, Map<String, TextEditingController>>{};
+  final _toggles = <String, Map<String, bool>>{};
   final _saving = <String>{};
   String _error = '';
 
@@ -24,7 +26,10 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
 
   List<SourceSite> get _sites => [
     for (final site in SourceSite.allValues)
-      if (site.needsLogin || site.settings.isNotEmpty) site,
+      if (site.needsLogin ||
+          site.settingSchema.isNotEmpty ||
+          site.settings.isNotEmpty)
+        site,
   ];
 
   @override
@@ -37,10 +42,59 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
     super.dispose();
   }
 
-  TextEditingController _controller(SourceSite site, String key) =>
-      (_editors[site.id] ??= {})[key] ??= TextEditingController(
-        text: '${site.settings[key] ?? ''}',
+  SourceSetting _fallbackSetting(String key, Object? value) => SourceSetting(
+    id: key,
+    label: key,
+    type: value is bool
+        ? 'toggle'
+        : value is num
+        ? 'number'
+        : 'text',
+    defaultValue: value,
+  );
+
+  List<SourceSetting> _settings(SourceSite site) {
+    final schema = site.settingSchema;
+    if (schema.isEmpty) {
+      return [
+        for (final entry in site.settings.entries)
+          _fallbackSetting(entry.key, entry.value),
+      ];
+    }
+    final declared = <String>{};
+    final settings = <SourceSetting>[];
+    for (final setting in schema) {
+      if (!site.settings.containsKey(setting.id)) continue;
+      declared.add(setting.id);
+      settings.add(setting);
+    }
+    for (final entry in site.settings.entries) {
+      if (declared.contains(entry.key)) continue;
+      settings.add(_fallbackSetting(entry.key, entry.value));
+    }
+    return settings;
+  }
+
+  TextEditingController _controller(SourceSite site, SourceSetting setting) =>
+      (_editors[site.id] ??= {})[setting.id] ??= TextEditingController(
+        text: '${site.settings[setting.id] ?? setting.defaultValue ?? ''}',
       );
+
+  bool _storedToggle(SourceSite site, SourceSetting setting) {
+    final value = site.settings[setting.id];
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) return value.trim().toLowerCase() == 'true';
+    return setting.defaultValue == true;
+  }
+
+  bool _toggleValue(SourceSite site, SourceSetting setting) =>
+      (_toggles[site.id] ?? const <String, bool>{})[setting.id] ??
+      _storedToggle(site, setting);
+
+  void _setToggle(SourceSite site, SourceSetting setting, bool value) {
+    setState(() => (_toggles[site.id] ??= {})[setting.id] = value);
+  }
 
   Object? _parse(Object? original, String raw) {
     if (original is num) return num.tryParse(raw) ?? original;
@@ -63,11 +117,12 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
   }
 
   Future<void> _save(SourceSite site) async {
-    final editors = _editors[site.id] ?? const {};
-    final values = <String, Object?>{
-      for (final entry in editors.entries)
-        entry.key: _parse(site.settings[entry.key], entry.value.text),
-    };
+    final values = <String, Object?>{};
+    for (final setting in _settings(site)) {
+      values[setting.id] = setting.toggle
+          ? _toggleValue(site, setting)
+          : _parse(site.settings[setting.id], _controller(site, setting).text);
+    }
     setState(() {
       _saving.add(site.id);
       _error = '';
@@ -89,6 +144,8 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
   @override
   Widget build(BuildContext context) {
     final sites = _sites;
+    final groups = groupModulesByCategory(sites, moduleCategoryOfSite);
+    final sections = groups.length > 1;
     return Scaffold(
       appBar: AppBar(title: Text(tr('站源登录与参数'))),
       body: ListView(
@@ -108,79 +165,113 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
               child: Text(tr('没有需要登录或配置的站源。')),
             )
           else
-            for (final site in sites)
-              Card(
-                child: ExpansionTile(
-                  leading: Icon(
-                    site.needsLogin
-                        ? Icons.key_outlined
-                        : Icons.tune_rounded,
-                  ),
-                  title: Text(site.name),
-                  subtitle: Text(
-                    [
-                      if (site.needsLogin) tr('需要登录'),
-                      if (site.loginSaveMode == 'auto') tr('自动保存登录'),
-                      if (site.browserFetch) tr('需要浏览器取数'),
-                      if (site.settings.isNotEmpty)
-                        tr('{0} 项参数', [site.settings.length]),
-                    ].join(' · '),
-                  ),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (site.needsLogin)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(tr('在应用内登录该站源')),
-                              subtitle: Text(
-                                webVerifySupported
-                                    ? site.loginUrl
-                                    : tr('当前平台不支持应用内登录'),
-                              ),
-                              trailing: FilledButton(
-                                onPressed: webVerifySupported
-                                    ? () => _openLogin(site)
-                                    : null,
-                                child: Text(tr('登录')),
-                              ),
-                            ),
-                          for (final key in site.settings.keys)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: FormTextField(
-                                controller: _controller(site, key),
-                                decoration: InputDecoration(
-                                  labelText: key,
-                                  hintText: '${site.settings[key] ?? ''}',
-                                ),
-                              ),
-                            ),
-                          if (site.settings.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: FilledButton(
-                                onPressed: _saving.contains(site.id)
-                                    ? null
-                                    : () => _save(site),
-                                child: Text(
-                                  _saving.contains(site.id)
-                                      ? tr('保存中…')
-                                      : tr('保存参数'),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+            for (final (category, group) in groups) ...[
+              if (sections)
+                _header(moduleCategoryLabel(category), group.length),
+              for (final site in group)
+                Card(
+                  child: ExpansionTile(
+                    leading: Icon(
+                      site.needsLogin ? Icons.key_outlined : Icons.tune_rounded,
                     ),
-                  ],
+                    title: Text(site.name),
+                    subtitle: Text(
+                      [
+                        if (site.needsLogin) tr('需要登录'),
+                        if (site.loginSaveMode == 'auto') tr('自动保存登录'),
+                        if (site.browserFetch) tr('需要浏览器取数'),
+                        if (_settings(site).isNotEmpty)
+                          tr('{0} 项参数', [_settings(site).length]),
+                      ].join(' · '),
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (site.needsLogin)
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(tr('在应用内登录该站源')),
+                                subtitle: Text(
+                                  webVerifySupported
+                                      ? site.loginUrl
+                                      : tr('当前平台不支持应用内登录'),
+                                ),
+                                trailing: FilledButton(
+                                  onPressed: webVerifySupported
+                                      ? () => _openLogin(site)
+                                      : null,
+                                  child: Text(tr('登录')),
+                                ),
+                              ),
+                            for (final setting in _settings(site))
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: setting.toggle
+                                    ? SwitchListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(setting.title),
+                                        subtitle: setting.description.isEmpty
+                                            ? null
+                                            : Text(setting.description),
+                                        value: _toggleValue(site, setting),
+                                        onChanged: (value) =>
+                                            _setToggle(site, setting, value),
+                                      )
+                                    : FormTextField(
+                                        controller: _controller(site, setting),
+                                        obscure: setting.secret,
+                                        url: setting.type == 'url',
+                                        multiline: setting.multiline,
+                                        decoration: InputDecoration(
+                                          labelText: setting.title,
+                                          hintText: setting.placeholder.isEmpty
+                                              ? '${setting.defaultValue ?? ''}'
+                                              : setting.placeholder,
+                                          helperText:
+                                              setting.description.isEmpty
+                                              ? null
+                                              : setting.description,
+                                          helperMaxLines: 2,
+                                        ),
+                                      ),
+                              ),
+                            if (_settings(site).isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: FilledButton(
+                                  onPressed: _saving.contains(site.id)
+                                      ? null
+                                      : () => _save(site),
+                                  child: Text(
+                                    _saving.contains(site.id)
+                                        ? tr('保存中…')
+                                        : tr('保存参数'),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+            ],
         ],
       ),
     );
   }
+
+  Widget _header(String title, int count) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+    child: Text(
+      '$title · $count',
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }

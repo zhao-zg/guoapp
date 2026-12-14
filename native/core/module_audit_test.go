@@ -150,7 +150,7 @@ func TestModuleAudit(t *testing.T) {
 	}
 	output := os.Getenv("MODULE_AUDIT_OUT")
 	if output == "" {
-		output = filepath.Join(os.TempDir(), "guoapp-module-audit.jsonl")
+		output = filepath.Join(os.TempDir(), "buliao-module-audit.jsonl")
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil {

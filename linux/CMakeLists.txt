@@ -4,14 +4,14 @@ project(runner LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "guoapp")
-set(APP_DISPLAY_NAME "小果影视")
+set(BINARY_NAME "buliao")
+set(APP_DISPLAY_NAME "不了影视")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
 set(APPLICATION_ID "$ENV{PACKAGE_NAME}")
 string(STRIP "${APPLICATION_ID}" APPLICATION_ID)
 if(APPLICATION_ID STREQUAL "")
-  set(APPLICATION_ID "com.guoapp.app")
+  set(APPLICATION_ID "com.buliao.app")
 endif()
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
@@ -135,9 +135,9 @@ endif()
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runner/libduanju_core.so"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 
-if(DEFINED ENV{GUOAPP_LINUX_MPV_DIR} AND NOT "$ENV{GUOAPP_LINUX_MPV_DIR}" STREQUAL "")
+if(DEFINED ENV{BULIAO_LINUX_MPV_DIR} AND NOT "$ENV{BULIAO_LINUX_MPV_DIR}" STREQUAL "")
   get_filename_component(BUNDLED_MPV_LIB
-    "$ENV{GUOAPP_LINUX_MPV_DIR}/lib/libmpv.so.2" REALPATH)
+    "$ENV{BULIAO_LINUX_MPV_DIR}/lib/libmpv.so.2" REALPATH)
   install(FILES "${BUNDLED_MPV_LIB}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     RENAME "libmpv.so.2"

@@ -17,11 +17,11 @@
 
 事实清单（均已核对代码）：
 
-1. **参数是死的**：[`ExoPlayerBridge.kt`](../android/app/src/main/kotlin/com/guoapp/ExoPlayerBridge.kt#L88-L108) 把 `dolbyVisionPolicy = 0`、`audioPassthrough = true` 写死再传进 `ExoPlayerInstance`，但下游只用了 `tunnel`/`software`/`surfaceView` 等。
+1. **参数是死的**：[`ExoPlayerBridge.kt`](../android/app/src/main/kotlin/com/buliao/ExoPlayerBridge.kt#L88-L108) 把 `dolbyVisionPolicy = 0`、`audioPassthrough = true` 写死再传进 `ExoPlayerInstance`，但下游只用了 `tunnel`/`software`/`surfaceView` 等。
 2. **Dart 侧已经铺好**：`PlaybackPreferences` 已有 `DolbyVisionPolicy` 三态与 `audioPassthrough`（[`playback_preferences.dart`](../lib/playback_preferences.dart#L24)、[`:124`](../lib/playback_preferences.dart#L124-L125)），持久化与默认值已处理；构造与透传在 [`playback_handle.dart`](../lib/ui/player/playback_handle.dart#L104-L115) 和 [`android_exo_player.dart`](../lib/android_exo_player.dart#L121-L132) 完成。
-3. **三套渲染管线**：Flutter 纹理/SurfaceView 走 `ExoPlayerBridge`；原生电视页 [`NativePlaybackActivity.kt`](../android/app/src/main/kotlin/com/guoapp/NativePlaybackActivity.kt#L209-L215) 自己再建一个 `DefaultRenderersFactory`；两者策略无法统一。
+3. **三套渲染管线**：Flutter 纹理/SurfaceView 走 `ExoPlayerBridge`；原生电视页 [`NativePlaybackActivity.kt`](../android/app/src/main/kotlin/com/buliao/NativePlaybackActivity.kt#L209-L215) 自己再建一个 `DefaultRenderersFactory`；两者策略无法统一。
 4. **1314 行单体**：通道路由、实例生命周期、渲染器工厂、Surface 宿主、轨道投影、进度上报、诊断全在一个文件里，任何输出改动都要同时改 5 个地方。
-5. **没有能力上报**：`Auto` 到底选了 DV 还是 HDR10、直通是否真的生效，Dart 与用户都看不到；[`diagnostics`](../android/app/src/main/kotlin/com/guoapp/ExoPlayerBridge.kt#L610-L630) 只有 `dolbyVisionType` 常量。
+5. **没有能力上报**：`Auto` 到底选了 DV 还是 HDR10、直通是否真的生效，Dart 与用户都看不到；[`diagnostics`](../android/app/src/main/kotlin/com/buliao/ExoPlayerBridge.kt#L610-L630) 只有 `dolbyVisionType` 常量。
 6. **media3 依赖面收窄**：只引了 exoplayer/database/hls/dash/rtsp/smoothstreaming（[`build.gradle.kts`](../android/app/build.gradle.kts#L87-L97)），`EXTENSION_RENDERER_MODE_ON` 当前没有实际的视频扩展渲染器可加。
 
 现状最大风险不是缺功能，而是**改动无处安放**：新增一个输出能力要横跨 Kotlin 单体、通道协议、Dart 偏好、设置页四处，且无法判断是否真的生效。

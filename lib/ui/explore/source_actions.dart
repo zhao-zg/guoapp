@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_language.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../../module_category.dart';
 import '../search/search_page.dart';
 import '../modules/modules_page.dart';
 import '../shell/app_shell.dart';
@@ -13,8 +14,16 @@ Future<void> pickSource(BuildContext anchor, LocalStore store) async {
     context: anchor,
     title: tr('全部站源'),
     options: [
-      for (final source in store.browseSources)
-        ChoiceOption(source.id, source.name),
+      for (final (category, group) in groupModulesByCategory(
+        store.browseSources,
+        moduleCategoryOfSite,
+      ))
+        for (final source in group)
+          ChoiceOption(
+            source.id,
+            source.name,
+            group: moduleCategoryLabel(category),
+          ),
     ],
     selected: store.source,
     grid: ChoiceGrid.sources,

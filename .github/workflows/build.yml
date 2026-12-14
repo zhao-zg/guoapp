@@ -528,10 +528,10 @@ jobs:
 
           Windows：
           - *-windows-x64-setup.exe：安装包，默认安装到当前用户，无需管理员权限；安装时可改为所有用户
-          - *-windows-x64.zip：便携版，解压后运行 guoapp.exe；设置、记录、海报缓存和默认下载都保存在程序旁的 userdata 目录，升级时把旧版的 userdata 目录复制过来即可
+          - *-windows-x64.zip：便携版，解压后运行 buliao.exe；设置、记录、海报缓存和默认下载都保存在程序旁的 userdata 目录，升级时把旧版的 userdata 目录复制过来即可
 
           macOS：
-          - *-macos-universal.dmg：适用于 macOS 12 及以上的 Apple 芯片和 Intel 电脑，打开后拖入 Applications；未经公证，首次打开前在终端执行 xattr -dr com.apple.quarantine /Applications/小果影视.app
+          - *-macos-universal.dmg：适用于 macOS 12 及以上的 Apple 芯片和 Intel 电脑，打开后拖入 Applications；未经公证，首次打开前在终端执行 xattr -dr com.apple.quarantine /Applications/不了影视.app
 
           Linux：
           - *-linux-x86_64.AppImage：适用于 x86_64 Linux 桌面（glibc 2.35 及以上），赋予执行权限（chmod +x）后运行
@@ -568,7 +568,7 @@ jobs:
             gh release upload "$TAG" release/* --clobber
           else
             for attempt in 1 2 3; do
-              if gh release create "$TAG" release/* --target "$SHA" --title "小果影视 ${VERSION}" --notes-file notes.md; then
+              if gh release create "$TAG" release/* --target "$SHA" --title "不了影视 ${VERSION}" --notes-file notes.md; then
                 break
               fi
               echo "创建 Release 失败（第 ${attempt} 次），10 秒后重试。"
@@ -595,7 +595,7 @@ jobs:
           fi
           changes="$(cat changes.md)"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
-          text="小果影视 ${VERSION} 已发布"
+          text="不了影视 ${VERSION} 已发布"
           if [ -n "$changes" ]; then
             text="$(printf '%s\n\n更新内容：\n\n%s' "$text" "${changes:0:3500}")"
           fi
@@ -637,10 +637,10 @@ jobs:
 
           Windows：
           - *-windows-x64-setup.exe：安装包，默认安装到当前用户，无需管理员权限；安装时可改为所有用户
-          - *-windows-x64.zip：便携版，解压后运行 guoapp.exe；设置、记录、海报缓存和默认下载都保存在程序旁的 userdata 目录
+          - *-windows-x64.zip：便携版，解压后运行 buliao.exe；设置、记录、海报缓存和默认下载都保存在程序旁的 userdata 目录
 
           macOS：
-          - *-macos-universal.dmg：适用于 macOS 12 及以上的 Apple 芯片和 Intel 电脑，打开后拖入 Applications；未经公证，首次打开前在终端执行 xattr -dr com.apple.quarantine /Applications/小果影视.app
+          - *-macos-universal.dmg：适用于 macOS 12 及以上的 Apple 芯片和 Intel 电脑，打开后拖入 Applications；未经公证，首次打开前在终端执行 xattr -dr com.apple.quarantine /Applications/不了影视.app
 
           Linux：
           - *-linux-x86_64.AppImage：适用于 x86_64 Linux 桌面（glibc 2.35 及以上），赋予执行权限（chmod +x）后运行
@@ -680,7 +680,7 @@ jobs:
           git tag -f app-pre-release "$SHA"
           git push origin refs/tags/app-pre-release --force
 
-          title="小果影视 ${VERSION} 每夜测试版（${BUILD_DATE}）"
+          title="不了影视 ${VERSION} 每夜测试版（${BUILD_DATE}）"
           if gh release view app-pre-release >/dev/null 2>&1; then
             gh release view app-pre-release --json assets --jq '.assets[].name' | while IFS= read -r asset; do
               if [ -n "$asset" ]; then

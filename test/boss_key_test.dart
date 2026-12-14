@@ -1,6 +1,6 @@
-import 'package:duanju_app/app_device.dart';
-import 'package:duanju_app/boss_key.dart';
-import 'package:duanju_app/core_bridge.dart';
+import 'package:buliao_app/app_device.dart';
+import 'package:buliao_app/boss_key.dart';
+import 'package:buliao_app/core_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

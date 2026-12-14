@@ -1,4 +1,4 @@
-package com.guoapp.player
+package com.buliao.player
 
 internal object BufferLevels {
     val minBufferMs = intArrayOf(15_000, 30_000, 45_000, 60_000, 75_000)
