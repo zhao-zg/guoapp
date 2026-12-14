@@ -12,7 +12,13 @@ final RegExp _verifyHints = RegExp(
   caseSensitive: false,
 );
 
-bool needsSourceVerify(String message) => _verifyHints.hasMatch(message);
+final RegExp _blockHints = RegExp(
+  r'拒绝访问|Why have I been blocked|Sorry, you have been blocked|you have been blocked',
+  caseSensitive: false,
+);
+
+bool needsSourceVerify(String message) =>
+    !_blockHints.hasMatch(message) && _verifyHints.hasMatch(message);
 
 class SourceVerifyGate {
   static GlobalKey<NavigatorState>? _navigatorKey;

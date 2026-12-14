@@ -60,11 +60,21 @@ type ModuleRanking struct {
 	Description string `json:"description"`
 }
 
+type ModuleAuthField struct {
+	Hint      string `json:"hint,omitempty"`
+	ID        string `json:"id"`
+	Label     string `json:"label,omitempty"`
+	MaxLength int    `json:"maxLength,omitempty"`
+	Required  *bool  `json:"required,omitempty"`
+	Type      string `json:"type,omitempty"`
+}
+
 type ModuleAuth struct {
-	Bridge   bool   `json:"bridge"`
-	SaveMode string `json:"saveMode"`
-	Type     string `json:"type"`
-	URL      string `json:"url"`
+	Bridge   bool              `json:"bridge"`
+	Fields   []ModuleAuthField `json:"fields,omitempty"`
+	SaveMode string            `json:"saveMode"`
+	Type     string            `json:"type"`
+	URL      string            `json:"url"`
 }
 
 type ModuleManifest struct {
@@ -475,13 +485,17 @@ func (module *jsModule) descriptor() SourceDescriptor {
 		kind = contentKindNovel
 	}
 	loginURL, loginSaveMode := "", ""
+	var loginFields []ModuleAuthField
 	if auth := module.manifest.Auth; auth != nil {
 		loginURL, loginSaveMode = auth.URL, auth.SaveMode
+		loginFields = append([]ModuleAuthField(nil), auth.Fields...)
 	}
 	return SourceDescriptor{
 		Kind:              kind,
 		LibraryKinds:      append([]LibraryKind(nil), module.manifest.LibraryKinds...),
 		Settings:          moduleSettingsDefaultsCopy(module.manifest.Settings.Defaults),
+		SettingsSchema:    module.manifest.Settings.Schema,
+		LoginFields:       loginFields,
 		LoginURL:          loginURL,
 		LoginSaveMode:     loginSaveMode,
 		BrowserFetch:      module.manifest.BrowserFetch,

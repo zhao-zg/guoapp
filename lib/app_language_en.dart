@@ -610,6 +610,9 @@ const englishTexts = <String, String>{
       'This source needs a one-time human check. Finish it, then tap the button below. The cookie stays on this device and is used only for this source.',
   '没有取到验证后的 Cookie，请在上面的页面里完成验证再试':
       'No cookie yet. Finish the check in the page above and try again',
+  '站点直接拒绝了当前网络（Cloudflare 1020），这不是人机验证，请更换网络或代理后刷新重试。':
+      'This network is blocked outright by the site (Cloudflare 1020). This is not a human check; switch networks or proxies, then reload.',
+  '刷新页面': 'Reload page',
   '当前平台不支持应用内验证，请在手机或桌面端（Android / iOS / macOS）完成。':
       'This platform cannot run in-app verification. Use Android, iOS or macOS.',
   '当前平台不支持应用内验证，请在 Android / iOS / macOS 上完成。':

@@ -21,6 +21,7 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
   WebViewController? _controller;
   bool _loading = true;
   bool _busy = false;
+  bool _blocked = false;
   String _error = '';
 
   AppRepository get _repository => AppScope.of(context).repository;
@@ -39,7 +40,9 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
             if (mounted) setState(() => _loading = true);
           },
           onPageFinished: (_) {
-            if (mounted) setState(() => _loading = false);
+            if (!mounted) return;
+            setState(() => _loading = false);
+            _detectBlock();
           },
           onWebResourceError: (error) {
             if (!mounted) return;
@@ -51,6 +54,38 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
         ),
       )
       ..loadRequest(_origin);
+  }
+
+  Future<void> _detectBlock() async {
+    final controller = _controller;
+    if (controller == null) return;
+    var text = '';
+    try {
+      text =
+          '${await controller.runJavaScriptReturningResult('((document.title||"")+" "+((document.body&&document.body.innerText)||"").slice(0,600))')}';
+    } catch (_) {
+      return;
+    }
+    final blocked = RegExp(
+      r'why have i been blocked|sorry, you have been blocked|error 1020|you are unable to access|access denied',
+      caseSensitive: false,
+    ).hasMatch(text);
+    if (!mounted || blocked == _blocked) return;
+    setState(() {
+      _blocked = blocked;
+      _error = blocked
+          ? tr('站点直接拒绝了当前网络（Cloudflare 1020），这不是人机验证，请更换网络或代理后刷新重试。')
+          : '';
+    });
+  }
+
+  Future<void> _reload() async {
+    setState(() {
+      _error = '';
+      _blocked = false;
+      _loading = true;
+    });
+    await _controller?.reload();
   }
 
   Future<void> _finish() async {
@@ -130,6 +165,11 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),
+                    ),
+                  if (_blocked)
+                    OutlinedButton(
+                      onPressed: _busy ? null : _reload,
+                      child: Text(tr('刷新页面')),
                     ),
                   FilledButton(
                     onPressed: _busy || _controller == null ? null : _finish,

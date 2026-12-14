@@ -82,6 +82,8 @@ type SourceDescriptor struct {
 	Kind               string
 	LibraryKinds       []LibraryKind
 	Settings           map[string]any
+	SettingsSchema     []ModuleSetting
+	LoginFields        []ModuleAuthField
 	LoginURL           string
 	LoginSaveMode      string
 	BrowserFetch       bool
