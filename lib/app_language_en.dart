@@ -135,7 +135,9 @@ const englishTexts = <String, String>{
   '已发送下载地址，请在设备屏幕上确认安装':
       'URL sent. Confirm the installation on the device screen',
   '文件超过 8 MB': 'File is larger than 8 MB',
+  '文件超过 32 MB': 'File is larger than 32 MB',
   '请选择有效的 .zip 模块安装包': 'Choose a valid .zip module package',
+  '请选择有效的 .zip 安装包': 'Choose a valid .zip package',
   '已上传安装包，请在设备屏幕上确认安装':
       'Package uploaded. Confirm the installation on the device screen',
   '局域网安装模块': 'Install Module over LAN',
@@ -680,6 +682,16 @@ const englishTexts = <String, String>{
   '当前设备没有系统文件管理器，请使用「局域网传输安装」或「输入下载地址」':
       'This device has no system file manager. Use "Install over LAN" or "Enter download URL"',
   '安装包过大或无法读取': 'The package is too large or can\'t be read',
+  '这是个包含 {0} 个站源的安装包，会一次全部安装并启用。':
+      'This package bundles {0} sources; all of them will be installed and enabled at once.',
+  '另有 {0} 个站源无法识别，会跳过。':
+      'Another {0} sources can\'t be recognized and will be skipped.',
+  '安装包里没有可用的站源': 'The package has no usable sources',
+  '已安装 {0} 个站源': 'Installed {0} sources',
+  '{0}；可在「已安装」里查看失败原因':
+      '{0}; see Installed for the failure reason',
+  '仓库里返回了安装包，请改用本地安装包导入':
+      'The repository returned a package; import a local package instead',
   '卸载 {0}？': 'Uninstall {0}?',
   '该站源的追剧、观看记录和已下载视频会保留，但在重新安装前不再显示，正在下载的集会暂停。':
       'This source\'s follows, watch history and downloaded videos are kept but hidden until it\'s reinstalled. Episodes being downloaded will be paused.',

@@ -497,9 +497,11 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "moduleIndex":
 		return engine.moduleStore(ctx)
 	case "prepareModule":
-		return engine.prepareModule(ctx, input.File, input.URL, input.Source, input.Bundled)
+		return engine.prepareModuleRequest(ctx, input.File, input.URL, input.Source, input.Bundled)
 	case "installModule":
 		return engine.installModule(input.Token)
+	case "installModulePack":
+		return engine.installModulePack(input.Token)
 	case "uninstallModule":
 		return engine.uninstallModule(input.Source)
 	case "updateBundledModules":

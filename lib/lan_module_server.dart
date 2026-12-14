@@ -22,7 +22,7 @@ final class LanModuleFile extends LanModulePayload {
   final String path;
 }
 
-const _maxUploadBytes = 8 * 1024 * 1024;
+const _maxUploadBytes = 32 * 1024 * 1024;
 const _maxUrlLength = 2048;
 
 bool isPrivateIpv4(String address) {
@@ -205,12 +205,12 @@ class LanModuleServer {
       await _respond(
         request,
         HttpStatus.requestEntityTooLarge,
-        tr('文件超过 8 MB'),
+        tr('文件超过 32 MB'),
       );
       return;
     }
     if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B) {
-      await _respond(request, HttpStatus.badRequest, tr('请选择有效的 .zip 模块安装包'));
+      await _respond(request, HttpStatus.badRequest, tr('请选择有效的 .zip 安装包'));
       return;
     }
     if (!await _directory.exists()) {
@@ -317,7 +317,7 @@ urlBtn.onclick = async () => {
 fileBtn.onclick = async () => {
   const file = document.getElementById('file').files[0];
   if (!file) return setMsg(${jsonEncode(tr('请先选择 .zip 文件'))}, true);
-  if (file.size > 8 * 1024 * 1024) return setMsg(${jsonEncode(tr('文件超过 8 MB'))}, true);
+  if (file.size > 32 * 1024 * 1024) return setMsg(${jsonEncode(tr('文件超过 32 MB'))}, true);
   lock(true);
   setMsg(${jsonEncode(tr('正在上传…'))}, false);
   try {

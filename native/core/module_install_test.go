@@ -110,6 +110,110 @@ func TestModuleInstallUpdateAndUninstall(t *testing.T) {
 	}
 }
 
+func testModulePack(t *testing.T, modules map[string]map[string]string) string {
+	t.Helper()
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
+	for folder, files := range modules {
+		for name, content := range files {
+			writer, err := archive.Create(folder + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := writer.Write([]byte(content)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "modules.zip")
+	if err := os.WriteFile(file, buffer.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+func TestModulePackInstall(t *testing.T) {
+	example := filepath.Join("..", "module_example", "jsexample")
+	manifest, err := os.ReadFile(filepath.Join(example, moduleManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := os.ReadFile(filepath.Join(example, moduleEntry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := strings.Replace(string(manifest), `"id": "jsexample"`, `"id": "jsexample2"`, 1)
+	if second == string(manifest) {
+		t.Fatal("example manifest format changed")
+	}
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: t.TempDir()}}, cacheDirectory: t.TempDir()}
+	ctx := context.Background()
+	t.Cleanup(func() {
+		_, _ = engine.uninstallModule("jsexample")
+		_, _ = engine.uninstallModule("jsexample2")
+	})
+
+	pack := testModulePack(t, map[string]map[string]string{
+		"jsexample/":  {moduleManifest: string(manifest), moduleEntry: string(code)},
+		"jsexample2/": {moduleManifest: second, moduleEntry: string(code)},
+	})
+	if _, err := engine.prepareModule(ctx, pack, "", "", false); err == nil || !strings.Contains(err.Error(), "安装包") {
+		t.Fatalf("multi module package was accepted as single: %v", err)
+	}
+
+	prepared, err := engine.prepareModuleRequest(ctx, pack, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ok := prepared.(map[string]any)
+	if !ok || data["pack"] != true {
+		t.Fatalf("prepare pack = %#v", prepared)
+	}
+	entries, ok := data["modules"].([]nativeModulePackEntry)
+	if !ok || len(entries) != 2 || entries[0].Error != "" || entries[1].Error != "" || entries[0].Installed {
+		t.Fatalf("pack entries = %#v", data["modules"])
+	}
+	if registeredProviderSource("jsexample") || registeredProviderSource("jsexample2") {
+		t.Fatal("prepare pack registered the modules")
+	}
+	result, err := engine.installModulePack(data["token"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed := result["failures"].([]nativeModulePackFailure); len(failed) != 0 {
+		t.Fatalf("pack failures = %+v", failed)
+	}
+	if ids := result["installed"].([]string); len(ids) != 2 || !nativeSourceAvailable("jsexample") || !nativeSourceAvailable("jsexample2") {
+		t.Fatalf("pack install = %v", result)
+	}
+	if _, err := engine.installModulePack(data["token"].(string)); err == nil {
+		t.Fatal("pack token was reusable")
+	}
+
+	broken := testModulePack(t, map[string]map[string]string{
+		"jsexample/":  {moduleManifest: string(manifest), moduleEntry: string(code)},
+		"jsexample2/": {moduleManifest: second},
+	})
+	prepared, err = engine.prepareModuleRequest(ctx, broken, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries = prepared.(map[string]any)["modules"].([]nativeModulePackEntry)
+	if len(entries) != 2 || entries[1].Error == "" {
+		t.Fatalf("broken pack entries = %+v", entries)
+	}
+	result, err = engine.installModulePack(prepared.(map[string]any)["token"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := result["installed"].([]string); len(ids) != 1 || result["failures"].([]nativeModulePackFailure)[0].ID != "jsexample2" {
+		t.Fatalf("broken pack install = %v", result)
+	}
+}
+
 func TestPrepareModulePreservesConcurrentStagedTokens(t *testing.T) {
 	example := filepath.Join("..", "module_example", "jsexample")
 	manifest, err := os.ReadFile(filepath.Join(example, moduleManifest))

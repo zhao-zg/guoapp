@@ -280,13 +280,15 @@ abstract class AppRepository {
   Future<List<SourceModule>> modules() async => const [];
   Future<ModuleStore> moduleIndex() async =>
       throw AppFailure(tr('当前环境不支持模块商店'));
-  Future<SourceModule> prepareModule({
+  Future<ModulePreparation> prepareModule({
     String file = '',
     String url = '',
     String indexed = '',
     bool bundled = false,
   }) async => throw AppFailure(tr('当前环境不支持安装模块'));
   Future<String> installModule(String token) async =>
+      throw AppFailure(tr('当前环境不支持安装模块'));
+  Future<ModulePackResult> installModulePack(String token) async =>
       throw AppFailure(tr('当前环境不支持安装模块'));
   Future<void> uninstallModule(String id) async =>
       throw AppFailure(tr('当前环境不支持卸载模块'));
@@ -1257,22 +1259,30 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<SourceModule> prepareModule({
+  Future<ModulePreparation> prepareModule({
     String file = '',
     String url = '',
     String indexed = '',
     bool bundled = false,
   }) async {
     _adminPermission();
-    return SourceModule.fromJson(
-      await _call({
-        'action': 'prepareModule',
-        'file': file,
-        'url': url,
-        'source': indexed,
-        'bundled': bundled,
-      }),
-    );
+    final result = await _call({
+      'action': 'prepareModule',
+      'file': file,
+      'url': url,
+      'source': indexed,
+      'bundled': bundled,
+    });
+    if (result['pack'] == true) {
+      return PreparedModulePack(
+        result['token'] as String? ?? '',
+        [
+          for (final row in result['modules'] as List? ?? const [])
+            ModulePackEntry.fromJson(Map<String, dynamic>.from(row as Map)),
+        ],
+      );
+    }
+    return PreparedModule(SourceModule.fromJson(result));
   }
 
   @override
@@ -1281,6 +1291,17 @@ class NativeRepository extends AppRepository {
     final result = await _call({'action': 'installModule', 'token': token});
     _installSources(result['sources']);
     return result['source'] as String;
+  }
+
+  @override
+  Future<ModulePackResult> installModulePack(String token) async {
+    _adminPermission();
+    final result = await _call({
+      'action': 'installModulePack',
+      'token': token,
+    });
+    _installSources(result['sources']);
+    return ModulePackResult.fromJson(result);
   }
 
   @override

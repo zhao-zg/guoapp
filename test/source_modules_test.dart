@@ -109,4 +109,35 @@ void main() {
       'Module can register any public HTTP / HTTPS domain (up to 3). Only install from trusted sources',
     );
   });
+
+  test('parses module pack payloads and install results', () {
+    final pack = PreparedModulePack('0123456789abcdef0123456789abcdef', [
+      ModulePackEntry.fromJson({
+        'id': 'a',
+        'name': '站源甲',
+        'version': '1.0.1',
+        'installed': true,
+        'previous': '1.0.0',
+      }),
+      ModulePackEntry.fromJson({
+        'id': 'b',
+        'name': '站源乙',
+        'adult': true,
+        'error': '安装包里缺少 main.js',
+      }),
+    ]);
+    expect(pack.name, '站源甲、站源乙');
+    expect(pack.modules.first.previous, '1.0.0');
+    expect(pack.modules.last.adult, isTrue);
+    expect(pack.modules.last.error, contains('main.js'));
+
+    final result = ModulePackResult.fromJson({
+      'installed': ['a'],
+      'failures': [
+        {'id': 'b', 'name': '站源乙', 'error': '安装包里缺少 main.js'},
+      ],
+    });
+    expect(result.installed, ['a']);
+    expect(result.failures, {'b': '安装包里缺少 main.js'});
+  });
 }

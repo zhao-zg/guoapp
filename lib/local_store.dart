@@ -677,6 +677,24 @@ class LocalStore extends ChangeNotifier {
     });
   }
 
+  Future<void> setSourcesEnabled(Iterable<String> sources, bool enabled) {
+    final valid = [
+      for (final source in sources)
+        if (SourceSite.isAvailable(source)) source,
+    ];
+    if (valid.isEmpty) return Future.value();
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final switches = {
+        ..._map(_settings['sourceSwitches']),
+        for (final source in valid) source: enabled,
+      };
+      await _saveSettings({..._settings, 'sourceSwitches': switches});
+    });
+  }
+
   List<String> get sourceOrder =>
       _list(_settings['sourceOrder']).whereType<String>().toList();
 

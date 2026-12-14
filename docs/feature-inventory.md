@@ -45,8 +45,10 @@
 ## 首启装源与模块索引
 
 - 首次启动选装站源弹窗（含电视端焦点与尺寸适配）、模块安装流程、模块在线更新提醒。
+- 站源整包导入：本地 .zip、下载地址与局域网传输支持包含多个站源的安装包，读包后列出清单，
+  确认后逐个安装并启用，无法识别的条目跳过；单站源安装包仍走原来的更新确认。
 - 文件：`lib/ui/modules/first_run_modules.dart`、`lib/ui/modules/module_install.dart`、
-  `lib/source_modules.dart`、`native/core/module_index.go`、
+  `lib/source_modules.dart`、`native/core/module_index.go`、`native/core/module_install.go`、
   `native/core/module_cloud_update_test.go`、`test/first_run_modules_test.dart`
 
 ## 直播

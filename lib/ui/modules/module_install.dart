@@ -8,6 +8,36 @@ import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 
+Future<({String message, Map<String, String> failures})> applyModulePackInstall(
+  AppRepository repository,
+  LocalStore store,
+  PreparedModulePack pack,
+) async {
+  final result = await repository.installModulePack(pack.token);
+  final enabled = [
+    for (final id in result.installed)
+      if (SourceSite.isAvailable(id)) id,
+  ];
+  if (enabled.isNotEmpty) await store.setSourcesEnabled(enabled, true);
+  final names = {for (final module in pack.modules) module.id: module.name};
+  final failures = {
+    for (final entry in result.failures.entries)
+      names[entry.key] ?? entry.key: entry.value,
+  };
+  final message = [
+    tr('已安装 {0} 个站源', [result.installed.length]),
+    if (failures.isNotEmpty)
+      tr('{0} 个失败：{1}', [
+        failures.length,
+        [
+          for (final entry in failures.entries)
+            tr('{0}：{1}', [entry.key, entry.value]),
+        ].join(tr('；')),
+      ]),
+  ].join(tr('，'));
+  return (message: message, failures: failures);
+}
+
 Future<String?> applyModuleInstall(
   AppRepository repository,
   LocalStore store,
@@ -60,13 +90,17 @@ Future<({int succeeded, int failed, String message})> installIndexedModules(
     if (canContinue != null && !canContinue()) break;
     onProgress?.call(entry, succeeded + failures.length, entries.length);
     try {
+      final prepared = await repository.prepareModule(
+        indexed: entry.id,
+        bundled: entry.bundled,
+      );
+      if (prepared is! PreparedModule) {
+        throw AppFailure(tr('仓库里返回了安装包，请改用本地安装包导入'));
+      }
       final warning = await applyModuleInstall(
         repository,
         store,
-        await repository.prepareModule(
-          indexed: entry.id,
-          bundled: entry.bundled,
-        ),
+        prepared.module,
         enable: enable,
       );
       succeeded++;

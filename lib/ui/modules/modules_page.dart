@@ -168,13 +168,19 @@ class _ModulesPageState extends State<ModulesPage>
   }
 
   Future<void> _installIndexed(ModuleIndexEntry entry) => _run(
-    () async => _install(
+    () async => _installPrepared(
       await _repository.prepareModule(
         indexed: entry.id,
         bundled: entry.bundled,
       ),
     ),
   );
+
+  Future<void> _installPrepared(ModulePreparation prepared) =>
+      switch (prepared) {
+        PreparedModule(:final module) => _install(module),
+        PreparedModulePack pack => _installPack(pack),
+      };
 
   Future<void> _install(SourceModule module) async {
     if (!mounted) return;
@@ -192,6 +198,41 @@ class _ModulesPageState extends State<ModulesPage>
 
   Future<String?> _applyInstall(SourceModule module) =>
       applyModuleInstall(_repository, _store, module);
+
+  Future<void> _installPack(PreparedModulePack pack) async {
+    final entries = [
+      for (final module in pack.modules)
+        if (module.error.isEmpty && module.id.isNotEmpty)
+          ModuleIndexEntry(
+            id: module.id,
+            name: module.name,
+            version: module.version,
+            adult: module.adult,
+          ),
+    ];
+    final broken = pack.modules.length - entries.length;
+    if (entries.isEmpty) throw AppFailure(tr('安装包里没有可用的站源'));
+    if (!mounted) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (_) => BatchInstallDialog(
+        entries: entries,
+        title: tr('安装 {0} 个站源？', [entries.length]),
+        message: [
+          tr('这是个包含 {0} 个站源的安装包，会一次全部安装并启用。', [entries.length]),
+          if (broken > 0) tr('另有 {0} 个站源无法识别，会跳过。', [broken]),
+        ].join(''),
+      ),
+    );
+    if (accepted != true) return;
+    final result = await applyModulePackInstall(_repository, _store, pack);
+    _show(
+      result.failures.isEmpty
+          ? result.message
+          : tr('{0}；可在「已安装」里查看失败原因', [result.message]),
+      kind: result.failures.isEmpty ? NoticeKind.success : NoticeKind.info,
+    );
+  }
 
   Future<void> _installAll(List<ModuleIndexEntry> entries) async {
     final accepted = await showDialog<bool>(
@@ -236,7 +277,7 @@ class _ModulesPageState extends State<ModulesPage>
     var location = file.path;
     if (location == null) {
       final size = await file.length();
-      if (size == null || size > 8 * 1024 * 1024) {
+      if (size == null || size > 32 * 1024 * 1024) {
         throw AppFailure(tr('安装包过大或无法读取'));
       }
       location = path.join(
@@ -245,7 +286,7 @@ class _ModulesPageState extends State<ModulesPage>
       );
       await File(location).writeAsBytes(await file.readAsBytes());
     }
-    await _install(await _repository.prepareModule(file: location));
+    await _installPrepared(await _repository.prepareModule(file: location));
   });
 
   Future<void> _installAddress() async {
@@ -255,7 +296,8 @@ class _ModulesPageState extends State<ModulesPage>
     );
     if (address == null || address.isEmpty) return;
     await _run(
-      () async => _install(await _repository.prepareModule(url: address)),
+      () async =>
+          _installPrepared(await _repository.prepareModule(url: address)),
     );
   }
 
@@ -265,10 +307,12 @@ class _ModulesPageState extends State<ModulesPage>
     await _run(() async {
       switch (payload) {
         case LanModuleUrl(:final url):
-          await _install(await _repository.prepareModule(url: url));
+          await _installPrepared(await _repository.prepareModule(url: url));
         case LanModuleFile(:final path):
           try {
-            await _install(await _repository.prepareModule(file: path));
+            await _installPrepared(
+              await _repository.prepareModule(file: path),
+            );
           } finally {
             try {
               await File(path).delete();

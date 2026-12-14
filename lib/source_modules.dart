@@ -85,6 +85,73 @@ class SourceModule {
   final String error;
 }
 
+class ModulePackEntry {
+  const ModulePackEntry({
+    required this.id,
+    required this.name,
+    this.version = '',
+    this.adult = false,
+    this.installed = false,
+    this.previous = '',
+    this.error = '',
+  });
+  factory ModulePackEntry.fromJson(Map<String, dynamic> json) =>
+      ModulePackEntry(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        version: json['version'] as String? ?? '',
+        adult: json['adult'] == true,
+        installed: json['installed'] == true,
+        previous: json['previous'] as String? ?? '',
+        error: json['error'] as String? ?? '',
+      );
+  final String id;
+  final String name;
+  final String version;
+  final bool adult;
+  final bool installed;
+  final String previous;
+  final String error;
+}
+
+/// 一次准备好的安装：单个站源，或包含多个站源的安装包。
+sealed class ModulePreparation {
+  const ModulePreparation();
+  String get name;
+}
+
+final class PreparedModule extends ModulePreparation {
+  const PreparedModule(this.module);
+  final SourceModule module;
+  @override
+  String get name => module.name;
+}
+
+final class PreparedModulePack extends ModulePreparation {
+  const PreparedModulePack(this.token, this.modules);
+  final String token;
+  final List<ModulePackEntry> modules;
+  @override
+  String get name => modules.map((module) => module.name).join('、');
+}
+
+class ModulePackResult {
+  const ModulePackResult({this.installed = const [], this.failures = const {}});
+  factory ModulePackResult.fromJson(Map<String, dynamic> json) =>
+      ModulePackResult(
+        installed: (json['installed'] as List? ?? const [])
+            .whereType<String>()
+            .toList(),
+        failures: {
+          for (final row in json['failures'] as List? ?? const [])
+            if (row is Map && row['id'] is String)
+              row['id'] as String: row['error'] as String? ?? '',
+        },
+      );
+  final List<String> installed;
+  final Map<String, String> failures;
+}
+
 String describeDynamicHostPolicy(SourceModule module) {
   final policy = module.dynamicHosts;
   if (policy == null) return '';
