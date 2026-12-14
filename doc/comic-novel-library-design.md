@@ -340,3 +340,18 @@ func (p *jsProvider) ComicPages(ctx context.Context, task Task) (ComicPages, err
 - 风控：默认域名被挑战时按 www→m→sg→tw→hk 最多尝试 3 个镜像，仍失败则抛「要求人机验证」，由 App 的站源人机验证承接。
 
 安装包：dist/modules/ptwxz.zip（manifest.json + main.js 在根目录）。
+
+## P6 模块巡检（2026-12-14）
+
+巡检方式：
+ative/core/module_audit_test.go（设置 MODULE_AUDIT_DIR 指向解包目录，MODULE_AUDIT_ONLY 限定模块）逐个模块跑「分类 → 目录 → 详情 → 正文/图片」，本机出口访问不了的站点另用 curl 复核域名。
+
+30 个阅读模块结论：
+
+- 全链路可用 13 个：alicesw、baozimh、cosplaytele、danbooru、fanqie、gravurelab、jmcomic、mangadex、nhentai、nudecosplay、wnacg、xs99、zaimanhua。
+- 已修复：komikindo（主域名迁到 komikindo.blog，manifest hosts 缺新域名导致 303 后被拒）、ptwxz（旧站全站 Cloudflare 1020，见 P5）、manhuaren（作品下架时返回 0 章，改为抛出「已下架或屏蔽」）。
+- 需人机验证：pixibb（sexy.pixibb.com 403）、wenku8；在 App 里走「站源人机验证」。
+- 站点不可用：69shuba（403 page not found）、guipian 与 sorani（main.js 非法 UTF-8，模块自身损坏）。
+- 本机出口不可达、需换网络复核：e-hentai、gelbooru、manga18fx、mangabz、manhuagui、mycomic、pornpics、xbook、mangacopy。
+
+补丁安装包：dist/modules/komikindo.zip、dist/modules/manhuaren.zip（与 ptwxz.zip 一样，manifest.json 与 main.js 位于根目录，可直接在模块管理里安装覆盖）。
