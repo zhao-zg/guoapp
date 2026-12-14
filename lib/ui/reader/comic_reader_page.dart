@@ -233,7 +233,9 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
         },
       );
 
-  Widget _imageError(ComicPage page, String message) => Column(
+  Widget _imageError(ComicPage page, String message) {
+    _autoVerify(message);
+    return Column(
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(
@@ -266,8 +268,9 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
             ),
         ],
       ),
-    ],
-  );
+      ],
+    );
+  }
 
   void _autoVerify(String message) {
     if (_verifyPrompted || !message.contains('人机验证')) return;
