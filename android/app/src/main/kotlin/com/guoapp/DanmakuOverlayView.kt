@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.text.TextPaint
 import android.view.Choreographer
 import android.view.View
@@ -61,6 +62,9 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
     private var rows: Int = 0
     private var fontSize: Float = 20f
     private var dpr: Float = 1f
+
+    private val lifetimeMs: Float
+        get() = DANMAKU_LIFETIME_MS / style.speed.coerceAtLeast(0.1f)
 
     private data class Flight(
         val item: DanmakuItemKt,
@@ -149,10 +153,13 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
     }
 
     private fun recalculateGeometry() {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0 || h <= 0) return
+        val viewWidth = width.toFloat()
+        val viewHeight = height.toFloat()
+        if (viewWidth <= 0 || viewHeight <= 0) return
         dpr = context.resources.displayMetrics.density.coerceAtMost(2.5f).coerceAtLeast(1f)
+
+        val w = viewWidth / dpr
+        val h = viewHeight / dpr
 
         val vw = if (geometry.videoWidth > 0) geometry.videoWidth.toFloat() else 0f
         val vh = if (geometry.videoHeight > 0) geometry.videoHeight.toFloat() else 0f
@@ -208,24 +215,24 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
 
         for (item in sorted) {
             if (item.id.isEmpty() || item.text.trim().isEmpty() || item.timeMs < 0 || !seen.add(item.id)) continue
-            while (activeStart < result.size && item.timeMs - result[activeStart].item.timeMs >= DANMAKU_LIFETIME_MS) {
+            while (activeStart < result.size && item.timeMs - result[activeStart].item.timeMs >= lifetimeMs) {
                 activeStart++
             }
             if (result.size - activeStart >= MAX_VISIBLE_FLIGHTS) continue
 
             val displayText = if (item.count > 1) "${item.text} ×${item.count}" else item.text
             val bitmap = bakeSprite(item.id, displayText)
-            val textWidth = if (bitmap != null) bitmap.width.toFloat() / dpr else measureTextWidth(displayText)
+            val textWidth = if (bitmap != null) bitmap.width.toFloat() / dpr else measureTextWidth(displayText) / dpr
             val size = textWidth
 
             var lane = -1
             for (i in lanes.indices) {
                 val prev = lanes[i] ?: continue
                 val gap = item.timeMs - prev.item.timeMs
-                if (gap >= DANMAKU_LIFETIME_MS) { lane = i; break }
+                if (gap >= lifetimeMs) { lane = i; break }
                 val prevW = prev.width
-                if ((danmakuWidth + prevW) * gap / DANMAKU_LIFETIME_MS - prevW >= 24f &&
-                    danmakuWidth - (danmakuWidth + size) * (DANMAKU_LIFETIME_MS - gap) / DANMAKU_LIFETIME_MS >= 24f
+                if ((danmakuWidth + prevW) * gap / lifetimeMs - prevW >= 24f &&
+                    danmakuWidth - (danmakuWidth + size) * (lifetimeMs - gap) / lifetimeMs >= 24f
                 ) { lane = i; break }
             }
             if (lane < 0) { lane = lanes.indexOfFirst { it == null } }
@@ -291,7 +298,7 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
             val now = currentPositionMs()
             val toEvict = spriteCache.entries.filter {
                 val flight = flights.find { f -> f.item.id == it.key } ?: return@filter true
-                val progress = (now - flight.item.timeMs).toFloat() / DANMAKU_LIFETIME_MS
+                val progress = (now - flight.item.timeMs).toFloat() / lifetimeMs
                 progress < 0 || progress > 1.1f
             }
             for ((id, bmp) in toEvict) {
@@ -316,8 +323,8 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
         val now = currentPositionMs()
         evictOutOfWindow()
 
-        val laneHeight = danmakuHeight / rows.coerceAtLeast(1)
-        val lifetime = DANMAKU_LIFETIME_MS * style.speed
+        val laneHeight = rowHeight
+        val lifetime = lifetimeMs
 
         for (flight in flights) {
             val progress = (now - flight.item.timeMs).toFloat() / lifetime
@@ -333,7 +340,7 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
 
             canvas.save()
             canvas.scale(dpr, dpr)
-            canvas.drawBitmap(sprite, x * dpr, y * dpr, null)
+            canvas.drawBitmap(sprite, null, RectF(x, y, x + spriteW, y + spriteH), null)
             canvas.restore()
         }
     }
