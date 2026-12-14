@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/widgets.dart';
 
 import '../background_playback.dart';
@@ -120,6 +121,11 @@ class AppScope extends InheritedWidget {
     }
     return _autoFormFactor(MediaQuery.sizeOf(context));
   }
+
+  static DragStartBehavior dragStartOf(BuildContext context) =>
+      formFactorOf(context) == FormFactor.phone
+      ? DragStartBehavior.down
+      : DragStartBehavior.start;
 
   static bool roomyOf(BuildContext context) =>
       _WindowBreakpointsModel.maybeOf(context, _Breakpoint.roomy)?.roomy ??

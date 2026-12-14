@@ -665,6 +665,7 @@ class _DetailPageState extends State<DetailPage> {
         edgeOffset: top,
         onRefresh: _refresh,
         child: CustomScrollView(
+          dragStartBehavior: AppScope.dragStartOf(context),
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(

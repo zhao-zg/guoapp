@@ -372,7 +372,11 @@ class _FollowPageState extends State<FollowPage> {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: size, fontWeight: FontWeight.w800),
+      style: TextStyle(
+        fontSize: size,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
     ),
   );
 
@@ -447,7 +451,12 @@ class _FollowPageState extends State<FollowPage> {
       bottomNavigationBar: selection == null
           ? null
           : Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                12 + MediaQuery.paddingOf(context).bottom,
+              ),
               child: SizedBox(height: 48, child: _unfollowButton(view)),
             ),
     );
@@ -464,10 +473,10 @@ class _FollowPageState extends State<FollowPage> {
         child: _content(
           context,
           view,
-          inset: 24,
+          inset: 32,
           header: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 24, 8),
+              padding: const EdgeInsets.fromLTRB(20, 16, 32, 16),
               child: SizedBox(
                 height: 48,
                 child: FadeSwitcher(
@@ -513,7 +522,7 @@ class _FollowPageState extends State<FollowPage> {
                 ),
               ),
             ),
-            ?_sources(view, inset: 24),
+            ?_sources(view, inset: 32),
           ],
         ),
       ),
@@ -623,6 +632,7 @@ class _FollowPageState extends State<FollowPage> {
       columnsRef: _gridColumns,
     );
     final scroll = CustomScrollView(
+      dragStartBehavior: AppScope.dragStartOf(context),
       physics: pullable ? const AlwaysScrollableScrollPhysics() : null,
       slivers: [
         SliverPadding(
@@ -724,7 +734,9 @@ class _FollowPageState extends State<FollowPage> {
           ],
           SliverPadding(
             padding: EdgeInsets.only(
-              bottom: AppScope.of(context).television ? 27 : 32,
+              bottom: AppScope.of(context).television
+                  ? 27
+                  : 32 + MediaQuery.paddingOf(context).bottom,
             ),
           ),
         ],

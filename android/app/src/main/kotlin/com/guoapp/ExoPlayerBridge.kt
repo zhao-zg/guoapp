@@ -115,7 +115,8 @@ class ExoPlayerBridge(
                 } else {
                     val headers = readHeaders(call.argument<Map<*, *>>("headers"))
                     val tag = call.argument<String>("tag")
-                    instance.setNext(url, headers, tag)
+                    val startMs = (call.argument<Number>("startMs")?.toLong() ?: 0L).coerceAtLeast(0L)
+                    instance.setNext(url, headers, tag, startMs)
                 }
                 result.success(null)
             }

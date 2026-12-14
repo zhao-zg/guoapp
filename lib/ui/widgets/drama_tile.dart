@@ -6,13 +6,14 @@ import '../../drama_quality.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../theme/motion.dart';
+import '../theme/app_theme.dart';
 import 'cover_image.dart';
 import 'focus_ring.dart';
 import 'label_fit.dart';
 import 'motion/motion_widgets.dart';
 import 'translated_text.dart';
 
-const _coverRadius = 12.0;
+const _coverRadius = AppRadius.item;
 
 class _PosterButton extends StatefulWidget {
   const _PosterButton({
@@ -41,13 +42,12 @@ class _PosterButton extends StatefulWidget {
 class _PosterButtonState extends State<_PosterButton> {
   bool _focused = false;
   bool _hovered = false;
-  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final television = AppScope.of(context).television;
     final visible = focusVisible(_focused);
-    final layer = _pressed ? 0.12 : (_hovered ? 0.08 : 0.0);
+    final layer = _hovered ? 0.06 : 0.0;
     Widget poster = widget.cover;
     if (layer > 0) {
       poster = Stack(
@@ -56,8 +56,8 @@ class _PosterButtonState extends State<_PosterButton> {
           poster,
           IgnorePointer(
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(_coverRadius),
+              decoration: ShapeDecoration(
+                shape: smoothShape(_coverRadius),
                 color: Theme.of(
                   context,
                 ).colorScheme.onSurface.withValues(alpha: layer),
@@ -86,9 +86,6 @@ class _PosterButtonState extends State<_PosterButton> {
       onHover: (hovered) {
         if (_hovered != hovered) setState(() => _hovered = hovered);
       },
-      onHighlightChanged: (pressed) {
-        if (_pressed != pressed) setState(() => _pressed = pressed);
-      },
       overlayColor: const WidgetStatePropertyAll(Colors.transparent),
       splashFactory: NoSplash.splashFactory,
       child: Column(
@@ -99,7 +96,12 @@ class _PosterButtonState extends State<_PosterButton> {
         ],
       ),
     );
-    Widget content = button;
+    Widget content = AnimatedScale(
+      scale: _hovered ? 1.018 : 1,
+      duration: Motion.of(context, Motion.short),
+      curve: Curves.easeOutCubic,
+      child: button,
+    );
     if (television) {
       content = AnimatedScale(
         scale: visible ? 1.06 : 1,
@@ -412,9 +414,7 @@ class ProgressPoster extends StatelessWidget {
             const IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.all(
-                    Radius.circular(_coverRadius),
-                  ),
+                  borderRadius: BorderRadius.all(Radius.circular(_coverRadius)),
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
@@ -498,9 +498,11 @@ class ProgressPoster extends StatelessWidget {
                 duration: Motion.of(context, Motion.short),
                 curve: Motion.standard,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(_coverRadius),
-                    border: Border.all(color: colors.primary, width: 3),
+                  decoration: ShapeDecoration(
+                    shape: smoothShape(
+                      _coverRadius,
+                      side: BorderSide(color: colors.primary, width: 3),
+                    ),
                   ),
                 ),
               ),

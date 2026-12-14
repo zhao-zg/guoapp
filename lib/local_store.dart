@@ -7,11 +7,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_language.dart';
 import 'diary_service.dart';
 import 'download_preferences.dart';
+import 'drama_skip_range.dart';
 import 'follow_state.dart';
 import 'local_files.dart';
 import 'local_profiles.dart';
 import 'local_snapshot.dart';
 import 'models.dart';
+import 'page_animation.dart';
 import 'playback_preferences.dart';
 import 'theme_color.dart';
 import 'webdav_sync_data.dart';
@@ -212,6 +214,7 @@ class LocalStore extends ChangeNotifier {
     canBrowse,
     historyTab,
     sideBarExpanded,
+    pageAnimation,
     source,
     SourceSite.values,
   );
@@ -845,6 +848,11 @@ class LocalStore extends ChangeNotifier {
   ThemeColor get themeColor =>
       ThemeColor.byName(_settings['themeColor']) ?? ThemeColor.orange;
   bool get sideBarExpanded => preferences.getBool('sideBarExpanded') ?? true;
+  PageAnimation get pageAnimation =>
+      PageAnimation.values.asNameMap()[preferences.getString(
+        'pageAnimation',
+      )] ??
+      PageAnimation.defaultMode;
   bool get playerWide => preferences.getBool('playerWide') ?? false;
   double get playerVolume => preferences.getDouble('playerVolume') ?? 100;
   ({double left, double top, double extent})? get miniWindow {
@@ -949,6 +957,59 @@ class LocalStore extends ChangeNotifier {
     return _list(
       _userSettings['recentSearches'],
     ).whereType<String>().take(webDavMaxRecentSearches).toList();
+  }
+
+  Map<String, Map<String, int>> _cleanDramaSkips(Object? raw) {
+    final cleaned = <String, Map<String, int>>{};
+    if (raw is! Map) return cleaned;
+    for (final entry in raw.entries) {
+      if (cleaned.length >= dramaSkipMaxEntries) break;
+      final key = entry.key;
+      final value = entry.value;
+      if (key is! String || key.isEmpty || value is! Map) continue;
+      final range = DramaSkipRange.fromJson(Map<String, dynamic>.from(value));
+      if (!range.isEmpty) cleaned[key] = range.toJson();
+    }
+    return cleaned;
+  }
+
+  DramaSkipRange dramaSkip(String dramaId) {
+    if (locked || dramaId.isEmpty) return DramaSkipRange.none;
+    final raw = _userSettings['dramaSkips'];
+    if (raw is! Map) return DramaSkipRange.none;
+    final entry = raw[dramaId];
+    if (entry is! Map) return DramaSkipRange.none;
+    try {
+      return DramaSkipRange.fromJson(Map<String, dynamic>.from(entry));
+    } catch (_) {
+      return DramaSkipRange.none;
+    }
+  }
+
+  Future<void> setDramaSkip(
+    String dramaId,
+    DramaSkipRange range, {
+    String source = '',
+  }) {
+    final epoch = _epoch;
+    return _queue(() async {
+      if (locked || epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      if (dramaId.isEmpty) return;
+      if (source.isNotEmpty && isIncognito(source)) return;
+      final clean = range.normalized();
+      final next = <String, Map<String, int>>{};
+      if (!clean.isEmpty) next[dramaId] = clean.toJson();
+      final existing = _cleanDramaSkips(_userSettings['dramaSkips']);
+      for (final entry in existing.entries) {
+        if (entry.key == dramaId) continue;
+        if (next.length >= dramaSkipMaxEntries) break;
+        next[entry.key] = entry.value;
+      }
+      final settings = {..._userSettings, 'dramaSkips': next};
+      await _write(_userFile(_current, 'settings'), settings);
+      _userSettings = settings;
+      _notify();
+    });
   }
 
   Future<void> _saveSettings(Map<String, Object?> settings) async {
@@ -1150,6 +1211,10 @@ class LocalStore extends ChangeNotifier {
       _setting('themeColor', value.name);
   Future<void> setSideBarExpanded(bool value) => _queue(() async {
     await preferences.setBool('sideBarExpanded', value);
+    _notify();
+  });
+  Future<void> setPageAnimation(PageAnimation value) => _queue(() async {
+    await preferences.setString('pageAnimation', value.name);
     _notify();
   });
   Future<void> setPlayerWide(bool value) => _queue(() async {
@@ -1907,6 +1972,7 @@ class LocalStore extends ChangeNotifier {
         'playback': _map(settings['playback']),
         'downloadPreferences': _map(settings['downloadPreferences']),
         'recentSearches': _list(settings['recentSearches']),
+        'dramaSkips': _cleanDramaSkips(settings['dramaSkips']),
       };
     }
     final content = jsonEncode({
@@ -2038,6 +2104,30 @@ class LocalStore extends ChangeNotifier {
           )) {
         throw FormatException(tr('备份搜索记录无效'));
       }
+      if (library.containsKey('dramaSkips')) {
+        final skips = library['dramaSkips'];
+        if (skips is! Map || skips.length > dramaSkipMaxEntries) {
+          throw FormatException(tr('备份跳过片头片尾设置无效'));
+        }
+        for (final entry in skips.entries) {
+          if (entry.key is! String ||
+              (entry.key as String).isEmpty ||
+              entry.value is! Map) {
+            throw FormatException(tr('备份跳过片头片尾设置无效'));
+          }
+          final item = entry.value as Map;
+          for (final field in const ['intro', 'outro']) {
+            if (!item.containsKey(field)) continue;
+            final value = item[field];
+            if (value is! num ||
+                !value.isFinite ||
+                value < 0 ||
+                value > dramaSkipMaxSeconds) {
+              throw FormatException(tr('备份跳过片头片尾设置无效'));
+            }
+          }
+        }
+      }
     }
     return data;
   }
@@ -2088,6 +2178,7 @@ class LocalStore extends ChangeNotifier {
           'playback': library['playback'] ?? {},
           'downloadPreferences': library['downloadPreferences'] ?? {},
           'recentSearches': library['recentSearches'] ?? [],
+          'dramaSkips': _cleanDramaSkips(library['dramaSkips']),
         },
       });
     }

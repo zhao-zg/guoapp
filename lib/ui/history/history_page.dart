@@ -275,7 +275,11 @@ class _HistoryPageState extends State<HistoryPage> {
             : tr('已选择 {0} 部', [view.selection!.length]),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: size, fontWeight: FontWeight.w800),
+        style: TextStyle(
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+          height: 1.25,
+        ),
       ),
     ),
   );
@@ -437,10 +441,10 @@ class _HistoryPageState extends State<HistoryPage> {
         child: _content(
           context,
           view,
-          inset: 24,
+          inset: 32,
           header: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 24, 8),
+              padding: const EdgeInsets.fromLTRB(20, 16, 32, 16),
               child: SizedBox(
                 height: 48,
                 child: LayoutBuilder(
@@ -472,7 +476,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
               ),
             ),
-            ?_sources(view, inset: 24),
+            ?_sources(view, inset: 32),
           ],
         ),
       ),
@@ -538,6 +542,7 @@ class _HistoryPageState extends State<HistoryPage> {
       columnsRef: _gridColumns,
     );
     return CustomScrollView(
+      dragStartBehavior: AppScope.dragStartOf(context),
       slivers: [
         SliverPadding(
           padding: EdgeInsets.only(top: top),
@@ -616,7 +621,9 @@ class _HistoryPageState extends State<HistoryPage> {
           ],
           SliverPadding(
             padding: EdgeInsets.only(
-              bottom: AppScope.of(context).television ? 27 : 32,
+              bottom: AppScope.of(context).television
+                  ? 27
+                  : 32 + MediaQuery.paddingOf(context).bottom,
             ),
           ),
         ],

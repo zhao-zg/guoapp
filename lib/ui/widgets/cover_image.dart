@@ -120,7 +120,7 @@ class DramaCover extends StatelessWidget {
         ),
       );
     }
-    return ClipRRect(
+    return ClipRSuperellipse(
       borderRadius: BorderRadius.circular(radius),
       child: ColoredBox(
         color: live ? liveCoverTray : Colors.transparent,
