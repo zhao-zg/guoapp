@@ -424,6 +424,12 @@ class SettingsSection extends StatelessWidget {
             onChanged: (value) =>
                 savePreferences(preferences.copyWith(showClock: value)),
           ),
+          SwitchTile(
+            title: tr('全屏显示网速'),
+            value: preferences.showNetworkSpeed,
+            onChanged: (value) =>
+                savePreferences(preferences.copyWith(showNetworkSpeed: value)),
+          ),
         ],
       ),
       if (MediaControls.backgroundToggleSupported || !television)
