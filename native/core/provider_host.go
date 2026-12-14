@@ -255,6 +255,21 @@ func (d *Downloader) exchange(ctx context.Context, base *http.Client, input HTTP
 		transport.CheckRedirect = func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}
+	case input.ValidateRedirect != nil:
+		previousRedirect := transport.CheckRedirect
+		transport.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return fmt.Errorf("%s接口重定向次数过多", input.Label)
+			}
+			stripSensitiveCrossHostHeaders(next, via)
+			if err := input.ValidateRedirect(next, via); err != nil {
+				return err
+			}
+			if previousRedirect != nil {
+				return previousRedirect(next, via)
+			}
+			return nil
+		}
 	case !input.FollowRedirects:
 		origin := ProviderMediaOrigin(request.URL)
 		transport.Jar = nil
@@ -262,18 +277,6 @@ func (d *Downloader) exchange(ctx context.Context, base *http.Client, input HTTP
 		transport.CheckRedirect = func(next *http.Request, via []*http.Request) error {
 			if len(via) >= 5 || ProviderMediaOrigin(next.URL) != origin {
 				return fmt.Errorf("%s接口重定向地址异常", input.Label)
-			}
-			if previousRedirect != nil {
-				return previousRedirect(next, via)
-			}
-			return nil
-		}
-	case input.ValidateRedirect != nil:
-		previousRedirect := transport.CheckRedirect
-		transport.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-			stripSensitiveCrossHostHeaders(next, via)
-			if err := input.ValidateRedirect(next, via); err != nil {
-				return err
 			}
 			if previousRedirect != nil {
 				return previousRedirect(next, via)

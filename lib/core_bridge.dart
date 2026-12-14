@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app_language.dart';
 import 'models.dart';
 import 'reading_models.dart';
+import 'source_verify.dart';
 import 'danmaku_models.dart';
 import 'background_downloads.dart';
 import 'local_store.dart';
@@ -1216,7 +1217,16 @@ class NativeRepository extends AppRepository {
             ),
           );
       if (response['ok'] != true) {
-        throw AppFailure.fromNative(response);
+        final failure = AppFailure.fromNative(response);
+        final drama = input['drama'];
+        final source =
+            input['source'] as String? ??
+            (drama is Map ? drama['source'] as String? : null) ??
+            '';
+        if (source.isNotEmpty && needsSourceVerify(failure.message)) {
+          SourceVerifyGate.report(this, source, failure.message);
+        }
+        throw failure;
       }
       final data = response['data'];
       if (!unrestricted && epoch != access?.profileEpoch) {

@@ -15,6 +15,7 @@ import '../content_translation.dart';
 import '../core_bridge.dart';
 import '../local_store.dart';
 import '../page_animation.dart';
+import '../source_verify.dart';
 import 'shell/page_transition.dart';
 import '../theme_color.dart';
 import '../webdav_sync.dart';
@@ -84,6 +85,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     if (widget.store case final store?) {
       _webDavSync = WebDavSyncController(store);
     }
+    SourceVerifyGate.bind(_navigator);
     _loadSystemColor();
   }
 

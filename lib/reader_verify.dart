@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_language.dart';
 import 'core_bridge.dart';
+import 'models.dart';
 import 'ui/app_scope.dart';
 import 'ui/settings/web_verify_page.dart';
 
@@ -19,7 +20,13 @@ Future<String> readerVerifyHost(
     }
   } catch (_) {}
   final match = _hostPattern.firstMatch(message.toLowerCase());
-  return match?.group(0) ?? '';
+  if (match != null) return match.group(0)!;
+  for (final site in SourceSite.allValues) {
+    if (site.id != source) continue;
+    final login = Uri.tryParse(site.loginUrl);
+    if (login != null && login.host.isNotEmpty) return login.host;
+  }
+  return '';
 }
 
 Future<bool> promptReaderVerify(
@@ -36,6 +43,24 @@ Future<bool> promptReaderVerify(
     ).showSnackBar(SnackBar(content: Text(tr('没有识别到需要验证的域名'))));
     return false;
   }
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(tr('需要人机验证')),
+      content: Text(tr('{0} 要求完成人机验证后才能继续读取内容。', [host])),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialog).pop(false),
+          child: Text(tr('稍后')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialog).pop(true),
+          child: Text(tr('去验证')),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return false;
   final verified = await Navigator.of(context).push<bool>(
     MaterialPageRoute<bool>(
       builder: (_) => WebVerifyPage(source: source, host: host),

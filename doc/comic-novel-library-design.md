@@ -326,3 +326,17 @@ func (p *jsProvider) ComicPages(ctx context.Context, task Task) (ComicPages, err
 2. `flutter analyze`（2026-12-14 通过：No issues found）；`flutter test` 未执行。
 3. 实机：模块页右上角钥匙进入「站源登录与参数」，登录 jmcomic / ehentai 后进书架打开收藏；漫画阅读器点下载图标缓存整话后断网打开应能继续读，连续点两话应看到排队；小说阅读器改字号后进度不丢，打开一章后下一章应自动缓存。
 4. 已知限制：图片若来自模块 `hosts` 之外的 CDN 会被拒绝；书架缩略图未启用 `libraryKinds.style`。
+
+## P5 后续：飘天文学站点迁移（2026-12-14）
+
+原模块 ptwxz v1.0.421 的旧站 www.piaotia.com / www.ptwxz.com 已对全站返回 Cloudflare 1020（IP/ASN 级封锁，真实浏览器同样被拒），只能迁移到新站 www.ptwxz.net（镜像 m./sg./tw./hk.）。
+
+新模块 ptwxz 2.0.0（id 不变，安装后覆盖旧版）要点：
+
+- 分类：最新更新 /piaotianallbook_<p>.html、全本 /piaotianfull_<p>.html、九大分类 /piaotiansort_<cat>_<p>.html；榜单 /piaotiantop_<sort>_<p>.html 六种。
+- 书籍页 /<id>/：标题取 .title h1，作者/进程/类别取 .xsxq_*，简介取 meta description 中「飘天文学!」后的文本，封面 /files/article/image/<floor(id/1000)>/<id>/<id>s.jpg。
+- 目录页：先有倒序「最新12章节」，需从 <dt>…全文顺序章节</dt> 之后再取 <dd> 链接，否则会把最新章节排到开头。
+- 正文页：#aaa .p_nr 下的 <p>，过滤浏览器转码提示与站点导航；「下一章」在末章指向目录页，需按是否带 /<id>/<cid>.html 判断。
+- 风控：默认域名被挑战时按 www→m→sg→tw→hk 最多尝试 3 个镜像，仍失败则抛「要求人机验证」，由 App 的站源人机验证承接。
+
+安装包：dist/modules/ptwxz.zip（manifest.json + main.js 在根目录）。

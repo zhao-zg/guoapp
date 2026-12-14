@@ -661,6 +661,14 @@ const englishTexts = <String, String>{
   '此版本不再提醒': 'Don\'t remind for this version',
   '这些版本不再提醒': 'Don\'t remind for these versions',
   '稍后': 'Later',
+  '需要人机验证': 'Verification required',
+  '去验证': 'Verify now',
+  '该站源要求完成人机验证后才能继续读取内容。':
+      'This source requires human verification before its content can load.',
+  '{0} 要求完成人机验证后才能继续读取内容。':
+      '{0} requires human verification before its content can load.',
+  '验证完成，请重试': 'Verified. Please try again',
+  '没有识别到需要验证的域名': 'Couldn\'t determine the domain to verify',
   '更新': 'Update',
   '全部更新': 'Update all',
   '正在更新 {0} 个站源': 'Updating {0} sources',
