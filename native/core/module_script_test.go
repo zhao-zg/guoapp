@@ -18,12 +18,17 @@ type moduleTestHost struct {
 	Host
 	requests        []HTTPRequest
 	state           map[string][]byte
+	fetchBody       []byte
 	resolveRedirect func(context.Context, string) (string, error)
 }
 
 func (host *moduleTestHost) Fetch(_ context.Context, request HTTPRequest) (HTTPResponse, error) {
 	host.requests = append(host.requests, request)
-	return HTTPResponse{Status: 200, Header: map[string][]string{"X-Test": {"yes"}}, Body: []byte("pong " + string(request.Body)), URL: request.URL}, nil
+	body := []byte("pong " + string(request.Body))
+	if host.fetchBody != nil {
+		body = host.fetchBody
+	}
+	return HTTPResponse{Status: 200, Header: map[string][]string{"X-Test": {"yes"}}, Body: body, URL: request.URL}, nil
 }
 
 func (host *moduleTestHost) ResolveRedirect(ctx context.Context, raw string) (string, error) {

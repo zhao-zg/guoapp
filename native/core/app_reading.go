@@ -196,7 +196,7 @@ func (engine *nativeEngine) readingComicImage(ctx context.Context, input nativeI
 	if err != nil {
 		return nil, err
 	}
-	allowlist, ok := providerAs[AddressAllowlist](provider)
+	allowlist, ok := provider.(AddressAllowlist)
 	if !ok {
 		return nil, errors.New("该站源不支持图片代理")
 	}
@@ -209,7 +209,7 @@ func (engine *nativeEngine) readingComicImage(ctx context.Context, input nativeI
 	}
 	referer := strings.TrimSpace(input.Referer)
 	var body []byte
-	if fetcher, ok := providerAs[ComicImageFetcher](provider); ok {
+	if fetcher, ok := provider.(ComicImageFetcher); ok {
 		body, err = fetcher.ComicImage(ctx, address, referer)
 	} else {
 		body, err = engine.readingImageRequest(ctx, address, referer)

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"os"
 	"reflect"
 	"testing"
 )
@@ -72,12 +73,17 @@ module.exports = {
 
 func newReadingEngine(t *testing.T, directory string) *nativeEngine {
 	t.Helper()
+	return newReadingEngineWithHost(t, directory, &moduleTestHost{state: map[string][]byte{}})
+}
+
+func newReadingEngineWithHost(t *testing.T, directory string, host *moduleTestHost) *nativeEngine {
+	t.Helper()
 	module, err := readModule(directory)
 	if err != nil {
 		t.Fatal(err)
 	}
 	descriptor := module.descriptor()
-	p := module.provider(&moduleTestHost{state: map[string][]byte{}})
+	p := module.provider(host)
 	Register(descriptor, func(Host) Provider { return p })
 	t.Cleanup(func() { Unregister(descriptor.ID) })
 	return &nativeEngine{
@@ -134,6 +140,35 @@ func TestModuleComicProviderDispatch(t *testing.T) {
 	}
 	if _, err := engine.readingComicImage(ctx, nativeInput{Source: "comictest", URL: "https://evil.invalid/1.jpg"}); err == nil {
 		t.Fatal("comicImage allowed non-whitelisted address")
+	}
+}
+
+func TestModuleComicImageProxy(t *testing.T) {
+	directory := writeTestModule(t, readingComicManifest, readingComicScript)
+	host := &moduleTestHost{
+		state:     map[string][]byte{},
+		fetchBody: append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 32)...),
+	}
+	engine := newReadingEngineWithHost(t, directory, host)
+	result, err := engine.readingComicImage(context.Background(), nativeInput{
+		Source:  "comictest",
+		URL:     "https://example.com/1.jpg",
+		Referer: "https://example.com/comic/1",
+	})
+	if err != nil {
+		t.Fatalf("comicImage = %v", err)
+	}
+	path, _ := result["path"].(string)
+	body, readErr := os.ReadFile(path)
+	if readErr != nil || !isImagePayload(body) {
+		t.Fatalf("comicImage path = %q, %v", path, readErr)
+	}
+	if len(host.requests) == 0 {
+		t.Fatal("comicImage 未经过站源请求链路")
+	}
+	header := host.requests[len(host.requests)-1].Header
+	if header["User-Agent"] == "" || header["Referer"] != "https://example.com/comic/1" {
+		t.Fatalf("headers = %+v", header)
 	}
 }
 
