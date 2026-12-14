@@ -256,8 +256,17 @@ class Drama {
     'ongoing' => tr('连载中'),
     _ => tr('状态未知'),
   };
-  bool get isComic => kind == 'comic';
-  bool get isNovel => kind == 'novel';
+  String get effectiveKind {
+    if (kind == 'comic' || kind == 'novel') return kind;
+    if (!SourceSite.isKnown(source)) return kind;
+    final site = SourceSite.byId(source);
+    if (site.novel) return 'novel';
+    if (site.comic) return 'comic';
+    return kind;
+  }
+
+  bool get isComic => effectiveKind == 'comic';
+  bool get isNovel => effectiveKind == 'novel';
   bool get isReading => isComic || isNovel;
   String get kindLabel => isComic
       ? tr('漫画')

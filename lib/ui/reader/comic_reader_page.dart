@@ -10,6 +10,7 @@ import '../../reader_progress.dart';
 import '../../reading_models.dart';
 import '../../reading_downloads.dart';
 import '../../reading_offline.dart';
+import '../../reader_verify.dart';
 
 class ComicReaderPage extends StatefulWidget {
   const ComicReaderPage({
@@ -39,6 +40,7 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   String? _error;
   final _controller = PageController();
   final _images = <String, Future<String?>>{};
+  bool _verifyPrompted = false;
 
   Episode get _episode => widget.episodes[_chapter];
 
@@ -98,8 +100,10 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
         _error = '$failure';
         _loading = false;
       });
+      _autoVerify('$failure');
       return;
     }
+    _verifyPrompted = false;
     if (!mounted) return;
     setState(() {
       _pages = pages;
@@ -212,7 +216,7 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
             );
           }
           if (snapshot.hasError) {
-            return _placeholder(tr('图片加载失败'));
+            return _imageError(page, '${snapshot.error}');
           }
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 48),
@@ -228,6 +232,57 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
           );
         },
       );
+
+  Widget _imageError(ComicPage page, String message) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        message.trim().isEmpty ? tr('图片加载失败') : message.trim(),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          TextButton(
+            onPressed: () => setState(() => _images.remove(page.url)),
+            child: Text(tr('重试')),
+          ),
+          if (message.contains('人机验证'))
+            TextButton(
+              onPressed: () async {
+                final verified = await promptReaderVerify(
+                  context,
+                  widget.drama.source,
+                  message,
+                );
+                if (!verified || !mounted) return;
+                setState(() => _images.clear());
+              },
+              child: Text(tr('去验证')),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  void _autoVerify(String message) {
+    if (_verifyPrompted || !message.contains('人机验证')) return;
+    _verifyPrompted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final verified = await promptReaderVerify(
+        context,
+        widget.drama.source,
+        message,
+      );
+      if (!verified || !mounted) return;
+      unawaited(_load());
+    });
+  }
 
   Widget _placeholder(String text) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 48),
@@ -271,9 +326,27 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
           children: [
             Text(error, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => unawaited(_load()),
-              child: Text(tr('重试')),
+            Wrap(
+              spacing: 12,
+              children: [
+                FilledButton(
+                  onPressed: () => unawaited(_load()),
+                  child: Text(tr('重试')),
+                ),
+                if (error.contains('人机验证'))
+                  FilledButton.tonal(
+                    onPressed: () async {
+                      final verified = await promptReaderVerify(
+                        context,
+                        widget.drama.source,
+                        error,
+                      );
+                      if (!verified || !mounted) return;
+                      unawaited(_load());
+                    },
+                    child: Text(tr('去验证')),
+                  ),
+              ],
             ),
           ],
         ),

@@ -60,7 +60,7 @@ func (engine *nativeEngine) readingComicPages(ctx context.Context, input nativeI
 	}
 	pages, err := comic.ComicPages(ctx, readingTask(input.Source, input))
 	if err != nil {
-		return ComicPages{}, err
+		return ComicPages{}, readingVerifyError(err)
 	}
 	filtered := make([]ComicPage, 0, len(pages.Pages))
 	for _, page := range pages.Pages {
@@ -91,7 +91,7 @@ func (engine *nativeEngine) readingNovelText(ctx context.Context, input nativeIn
 	}
 	chapter, err := novel.NovelText(ctx, readingTask(input.Source, input))
 	if err != nil {
-		return NovelChapter{}, err
+		return NovelChapter{}, readingVerifyError(err)
 	}
 	paragraphs := make([]string, 0, len(chapter.Paragraphs))
 	for _, paragraph := range chapter.Paragraphs {
@@ -134,7 +134,7 @@ func (engine *nativeEngine) readingLibraryItems(ctx context.Context, input nativ
 	}
 	result, err := library.LibraryItems(ctx, kind, page)
 	if err != nil {
-		return nil, err
+		return nil, readingVerifyError(err)
 	}
 	items := make([]LibraryDrama, 0, len(result.Items))
 	for _, drama := range result.Items {
@@ -179,6 +179,17 @@ func (engine *nativeEngine) readingLibraryWrite(ctx context.Context, input nativ
 	return map[string]any{"ok": true}, nil
 }
 
+func readingVerifyError(err error) error {
+	if err == nil {
+		return nil
+	}
+	message := err.Error()
+	if strings.Contains(message, "浏览器验证") || strings.Contains(message, "Cloudflare") || strings.Contains(message, "人机验证") {
+		return errors.New("站源需要人机验证，请先完成人机验证后再试")
+	}
+	return err
+}
+
 func (engine *nativeEngine) readingComicImage(ctx context.Context, input nativeInput) (map[string]any, error) {
 	address := strings.TrimSpace(input.URL)
 	provider, descriptor, err := engine.readingProvider(input.Source)
@@ -193,39 +204,84 @@ func (engine *nativeEngine) readingComicImage(ctx context.Context, input nativeI
 		return nil, err
 	}
 	path := engine.readingImagePath(descriptor.ID, address)
-	if info, statErr := os.Stat(path); statErr == nil && info.Size() > 0 {
+	if cached, readErr := os.ReadFile(path); readErr == nil && isImagePayload(cached) {
 		return map[string]any{"path": path}, nil
 	}
-	request := HTTPRequest{
-		Label:     "图片",
-		Method:    http.MethodGet,
-		URL:       address,
-		Header:    map[string]string{"Accept": "image/avif,image/webp,image/*,*/*;q=0.8"},
-		Limit:     ProviderMaxBodyBytes,
-		Timeout:   readingImageTimeout,
-		AnyStatus: false,
+	referer := strings.TrimSpace(input.Referer)
+	var body []byte
+	if fetcher, ok := providerAs[ComicImageFetcher](provider); ok {
+		body, err = fetcher.ComicImage(ctx, address, referer)
+	} else {
+		body, err = engine.readingImageRequest(ctx, address, referer)
 	}
-	if referer := strings.TrimSpace(input.Referer); referer != "" {
-		request.Header["Referer"] = referer
-	}
-	response, err := engine.downloader.Fetch(ctx, request)
 	if err != nil {
 		return nil, err
 	}
-	if response.Status < 200 || response.Status >= 300 {
-		return nil, fmt.Errorf("图片加载失败（HTTP %d）", response.Status)
-	}
-	if len(response.Body) == 0 {
-		return nil, errors.New("图片内容为空")
+	if !isImagePayload(body) {
+		return nil, errors.New("图片内容无法识别，可能被站点拦截")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(path, response.Body, 0o644); err != nil {
+	if err := os.WriteFile(path, body, 0o644); err != nil {
 		return nil, err
 	}
 	engine.trimReadingImages(filepath.Dir(path))
 	return map[string]any{"path": path}, nil
+}
+
+func (engine *nativeEngine) readingImageRequest(ctx context.Context, address, referer string) ([]byte, error) {
+	header := map[string]string{
+		"Accept":          "image/avif,image/webp,image/*,*/*;q=0.8",
+		"Accept-Language": "zh-CN,zh;q=0.9",
+		"User-Agent":      UserAgent,
+	}
+	if referer != "" {
+		header["Referer"] = referer
+	}
+	response, err := engine.downloader.Fetch(ctx, HTTPRequest{
+		Label:     "图片",
+		Method:    http.MethodGet,
+		URL:       address,
+		Header:    header,
+		Limit:     ProviderMaxBodyBytes,
+		Timeout:   readingImageTimeout,
+		AnyStatus: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if response.Status < 200 || response.Status >= 300 {
+		return nil, fmt.Errorf("图片请求失败（HTTP %d）", response.Status)
+	}
+	return response.Body, nil
+}
+
+func looksLikeHTML(body []byte) bool {
+	trimmed := strings.TrimSpace(strings.TrimPrefix(string(body), "\ufeff"))
+	return strings.HasPrefix(trimmed, "<")
+}
+
+func isImagePayload(body []byte) bool {
+	if len(body) < 12 || looksLikeHTML(body) {
+		return false
+	}
+	switch {
+	case body[0] == 0xFF && body[1] == 0xD8 && body[2] == 0xFF:
+		return true
+	case body[0] == 0x89 && body[1] == 'P' && body[2] == 'N' && body[3] == 'G':
+		return true
+	case body[0] == 'G' && body[1] == 'I' && body[2] == 'F' && body[3] == '8':
+		return true
+	case body[0] == 'B' && body[1] == 'M':
+		return true
+	case body[0] == 'R' && body[1] == 'I' && body[2] == 'F' && body[3] == 'F' &&
+		body[8] == 'W' && body[9] == 'E' && body[10] == 'B' && body[11] == 'P':
+		return true
+	case body[4] == 'f' && body[5] == 't' && body[6] == 'y' && body[7] == 'p':
+		return true
+	}
+	return false
 }
 
 func (engine *nativeEngine) readingImagePath(source, address string) string {

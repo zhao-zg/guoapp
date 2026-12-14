@@ -689,7 +689,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 			return result, err
 		}
 		for _, drama := range items {
-			result.Items = append(result.Items, NativeNormalize(drama))
+			result.Items = append(result.Items, engine.catalogItem(source, drama))
 		}
 		result.Warning, result.HasMore = warning, more
 		result.CoverPaths = engine.covers.cachedPaths(result.Items)
@@ -701,7 +701,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 			return result, err
 		}
 		for _, drama := range items {
-			result.Items = append(result.Items, NativeNormalize(drama))
+			result.Items = append(result.Items, engine.catalogItem(source, drama))
 		}
 		result.Warning, result.HasMore = warning, more
 		result.CoverPaths = engine.covers.cachedPaths(result.Items)
@@ -713,7 +713,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 			return result, err
 		}
 		for _, drama := range items {
-			result.Items = append(result.Items, NativeNormalize(drama))
+			result.Items = append(result.Items, engine.catalogItem(source, drama))
 		}
 		result.HasMore = more
 		result.CoverPaths = engine.covers.cachedPaths(result.Items)
@@ -788,11 +788,27 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 			continue
 		}
 		seen[drama.ID] = true
-		result.Items = append(result.Items, NativeNormalize(drama))
+		result.Items = append(result.Items, engine.catalogItem(source, drama))
 	}
 	engine.saveCatalogCache(cacheKey, &result)
 	result.CoverPaths = engine.covers.cachedPaths(result.Items)
 	return result, nil
+}
+
+func (engine *nativeEngine) catalogItem(source string, drama Drama) LibraryDrama {
+	item := NativeNormalize(drama)
+	if kind := engine.providerKind(source); kind != contentKindVideo {
+		item.Kind = kind
+	}
+	return item
+}
+
+func (engine *nativeEngine) providerKind(source string) string {
+	provider, ok := engine.downloader.provider(canonicalProviderSource(source))
+	if !ok {
+		return contentKindVideo
+	}
+	return provider.Descriptor().Kind
 }
 
 func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama) (any, error) {

@@ -8,6 +8,7 @@ import '../../models.dart';
 import '../../reader_progress.dart';
 import '../../reading_models.dart';
 import '../../reading_offline_novel.dart';
+import '../../reader_verify.dart';
 
 class NovelReaderPage extends StatefulWidget {
   const NovelReaderPage({
@@ -38,6 +39,7 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
   static const _lineHeight = 1.8;
   final _scroll = ScrollController();
   final _prefetching = <int>{};
+  bool _verifyPrompted = false;
 
   Episode get _episode => widget.episodes[_chapter];
 
@@ -100,9 +102,11 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
         _error = '$failure';
         _loading = false;
       });
+      _autoVerify('$failure');
       return;
     }
     if (!mounted) return;
+    _verifyPrompted = false;
     setState(() {
       _content = content;
       _cached = cached != null && cached.paragraphs.isNotEmpty;
@@ -225,6 +229,27 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
     unawaited(_load());
   }
 
+  void _swipeChapter(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < 250) return;
+    _openChapter(velocity < 0 ? _chapter + 1 : _chapter - 1);
+  }
+
+  void _autoVerify(String message) {
+    if (_verifyPrompted || !message.contains('人机验证')) return;
+    _verifyPrompted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final verified = await promptReaderVerify(
+        context,
+        widget.drama.source,
+        message,
+      );
+      if (!verified || !mounted) return;
+      unawaited(_load());
+    });
+  }
+
   Widget _body() {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
@@ -237,9 +262,27 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
           children: [
             Text(error, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => unawaited(_load()),
-              child: Text(tr('重试')),
+            Wrap(
+              spacing: 12,
+              children: [
+                FilledButton(
+                  onPressed: () => unawaited(_load()),
+                  child: Text(tr('重试')),
+                ),
+                if (error.contains('人机验证'))
+                  FilledButton.tonal(
+                    onPressed: () async {
+                      final verified = await promptReaderVerify(
+                        context,
+                        widget.drama.source,
+                        error,
+                      );
+                      if (!verified || !mounted) return;
+                      unawaited(_load());
+                    },
+                    child: Text(tr('去验证')),
+                  ),
+              ],
             ),
           ],
         ),
@@ -248,21 +291,25 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
     if (_content.paragraphs.isEmpty) {
       return Center(child: Text(tr('本章没有正文')));
     }
-    return NotificationListener<ScrollEndNotification>(
-      onNotification: (_) {
-        _save();
-        return false;
-      },
-      child: SelectionArea(
-        child: ListView.builder(
-          controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
-          itemCount: _content.paragraphs.length,
-          itemBuilder: (context, index) => Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Text(
-              _content.paragraphs[index],
-              style: TextStyle(fontSize: _fontSize, height: _lineHeight),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: _swipeChapter,
+      child: NotificationListener<ScrollEndNotification>(
+        onNotification: (_) {
+          _save();
+          return false;
+        },
+        child: SelectionArea(
+          child: ListView.builder(
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+            itemCount: _content.paragraphs.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Text(
+                _content.paragraphs[index],
+                style: TextStyle(fontSize: _fontSize, height: _lineHeight),
+              ),
             ),
           ),
         ),

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 )
@@ -214,4 +216,48 @@ func (p *jsProvider) LibraryWrite(ctx context.Context, kind string, drama Drama,
 
 func (p *jsProvider) AllowedAddress(raw string) (bool, error) {
 	return p.allowedAddress(raw)
+}
+
+func (p *jsProvider) ComicImage(ctx context.Context, address, referer string) ([]byte, error) {
+	dynamic, err := p.allowedAddress(address)
+	if err != nil {
+		return nil, err
+	}
+	header := webVerifyHeaders(p.module.manifest.ID, address, map[string]string{
+		"Accept":          "image/avif,image/webp,image/*,*/*;q=0.8",
+		"Accept-Language": "zh-CN,zh;q=0.9",
+	})
+	if referer != "" {
+		header["Referer"] = referer
+	}
+	if !webVerifyHeaderKey(header, "user-agent") {
+		header["User-Agent"] = UserAgent
+	}
+	requestCtx := withRedirectValidator(ctx, p.redirectValidator())
+	if dynamic {
+		requestCtx = withPublicNetworkOnly(requestCtx)
+	}
+	response, err := p.host.Fetch(requestCtx, HTTPRequest{
+		Label: "图片", Method: http.MethodGet, URL: address, Header: header,
+		Limit: ProviderMaxBodyBytes, Timeout: readingImageTimeout, AnyStatus: true,
+		PublicNetworkOnly: dynamic, ValidateRedirect: p.redirectValidator(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if webVerifyChallengeResponse(response) {
+		webVerify.recordChallenge(p.module.manifest.ID, address)
+		return nil, errors.New("站源需要人机验证，请先在「站源人机验证」里完成验证")
+	}
+	if response.Status < 200 || response.Status >= 300 {
+		return nil, fmt.Errorf("图片请求失败（HTTP %d）", response.Status)
+	}
+	if len(response.Body) == 0 {
+		return nil, errors.New("图片内容为空")
+	}
+	if looksLikeHTML(response.Body) {
+		webVerify.recordChallenge(p.module.manifest.ID, address)
+		return nil, errors.New("图片地址返回了网页，可能需要在「站源人机验证」里完成验证")
+	}
+	return response.Body, nil
 }
