@@ -382,12 +382,12 @@ class AggregateSearch extends ChangeNotifier {
         result.error = page.warning;
       }
     } on TimeoutException {
+      if (generation != _generation || _disposed) return;
       unawaited(
         repository
             .cancelCatalogSearch(result.source.id)
             .catchError((Object _) {}),
       );
-      if (generation != _generation || _disposed) return;
       _record(result.source.id, watch.elapsed, ok: false);
       result.timedOut = true;
       result.error = tr('超过 {0} 秒未响应', [limit.inSeconds]);
