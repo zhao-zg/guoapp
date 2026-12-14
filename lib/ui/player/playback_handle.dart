@@ -125,7 +125,7 @@ class PlaybackHandle {
         software: decoder == TelevisionDecoder.software,
         lowMemory: false,
         bufferLevel: bufferLevel,
-        surfaceView: television && (preferences.televisionSurfaceView || tunnel),
+        surfaceView: television,
         maxTextureHeight: preferences.maxTextureHeight,
         tunnel: tunnel,
         dolbyVisionPolicy: preferences.dolbyVisionPolicy.wire,

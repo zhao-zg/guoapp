@@ -302,39 +302,6 @@ class SettingsSection extends StatelessWidget {
             ),
           ),
           if (Platform.isAndroid) const _RenderingTile(),
-          if (Platform.isAndroid && AppScope.of(context).television)
-            SwitchTile(
-              title: tr('电视端 4K 直通输出'),
-              subtitle: tr(
-                '开启后使用 SurfaceView（Android 10+）保留 4K 画质，可能影响弹幕叠加；关闭时以 1080P 纹理渲染优先保证流畅。下次打开视频时生效',
-              ),
-              value: preferences.televisionSurfaceView,
-              onChanged: (value) => savePreferences(
-                preferences.copyWith(televisionSurfaceView: value),
-              ),
-            ),
-          if (Platform.isAndroid && AppScope.of(context).television)
-            SwitchTile(
-              title: tr('电视端直通隧道'),
-              subtitle: tr(
-                '把音视频交给硬件通路一起输出（tunneling），降低 CPU 占用并改善音画同步；需配合 SurfaceView 直通，开启后会自动启用直通输出。部分机型开启后可能黑屏或有声无画，关闭即可恢复。下次打开视频时生效',
-              ),
-              value: preferences.televisionTunnel,
-              onChanged: (value) => savePreferences(
-                preferences.copyWith(televisionTunnel: value),
-              ),
-            ),
-          if (Platform.isAndroid && AppScope.of(context).television)
-            SwitchTile(
-              title: tr('电视端原生播放页'),
-              subtitle: tr(
-                '实验功能：播放交给原生全屏页面，视频经 SurfaceView 直通，不再参与 Flutter 合成，4K 更稳定；该页面暂不显示弹幕，退出时进度会同步回播放器。下次打开视频时生效',
-              ),
-              value: preferences.nativeTelevisionPage,
-              onChanged: (value) => savePreferences(
-                preferences.copyWith(nativeTelevisionPage: value),
-              ),
-            ),
           SwitchTile(
             title: tr('自动播放下一集'),
             subtitle: tr('本集播完后自动连播下一集'),
@@ -447,13 +414,6 @@ class SettingsSection extends StatelessWidget {
                     )
                   : null,
             ),
-            SwitchTile(
-              title: tr('横屏底部进度线'),
-              subtitle: tr('全屏隐藏播控后保留细进度条'),
-              value: preferences.progressLine,
-              onChanged: (value) =>
-                  savePreferences(preferences.copyWith(progressLine: value)),
-            ),
           ],
         ),
       SettingsCard(
@@ -463,12 +423,6 @@ class SettingsSection extends StatelessWidget {
             value: preferences.showClock,
             onChanged: (value) =>
                 savePreferences(preferences.copyWith(showClock: value)),
-          ),
-          SwitchTile(
-            title: tr('全屏显示网速'),
-            value: preferences.showNetworkSpeed,
-            onChanged: (value) =>
-                savePreferences(preferences.copyWith(showNetworkSpeed: value)),
           ),
         ],
       ),
@@ -732,17 +686,6 @@ class SettingsSection extends StatelessWidget {
                   ? (value) => saveSetting(
                       context,
                       () => store.setDeleteAfterAutoExport(value),
-                    )
-                  : null,
-            ),
-            SwitchTile(
-              title: tr('手动导出后删副本'),
-              subtitle: canDownload ? tr('手动导出后清理应用内文件') : _noDownload,
-              value: store.deleteAfterManualExport,
-              onChanged: canDownload
-                  ? (value) => saveSetting(
-                      context,
-                      () => store.setDeleteAfterManualExport(value),
                     )
                   : null,
             ),

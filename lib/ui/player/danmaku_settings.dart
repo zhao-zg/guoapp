@@ -222,14 +222,6 @@ class DanmakuSettings extends StatelessWidget {
           ),
         ),
         _opacityTile(),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('加粗')),
-          value: preferences.danmakuBold,
-          onChanged: (value) => _apply(
-            () => session?.setDanmakuBold(value) ?? _asyncSave(bold: value),
-          ),
-        ),
         _strokeTile(),
         _shadowTile(),
         _section(context, tr('滚动')),
