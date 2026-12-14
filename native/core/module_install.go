@@ -149,10 +149,10 @@ func (engine *nativeEngine) prepareModuleRequest(ctx context.Context, file, addr
 	if err != nil {
 		return nil, err
 	}
-	if _, prefixes, err := modulePackageLayout(raw); err != nil {
+	if files, units, err := modulePackageUnits(raw); err != nil {
 		return nil, err
-	} else if len(prefixes) > 1 {
-		return engine.prepareModulePack(raw)
+	} else if len(units) > 1 {
+		return engine.prepareModulePack(raw, files, units)
 	}
 	return engine.stageModulePackage(raw, indexed)
 }
@@ -194,36 +194,28 @@ func (engine *nativeEngine) stageModulePackage(raw []byte, indexed string) (nati
 	return info, nil
 }
 
-func (engine *nativeEngine) prepareModulePack(raw []byte) (map[string]any, error) {
-	files, prefixes, err := modulePackageLayout(raw)
-	if err != nil {
-		return nil, err
-	}
+func (engine *nativeEngine) prepareModulePack(raw []byte, files map[string]*zip.File, units []modulePackageUnit) (map[string]any, error) {
 	root := engine.downloader.moduleRoot()
 	seen := map[string]bool{}
-	entries := make([]nativeModulePackEntry, 0, len(prefixes))
-	for _, prefix := range prefixes {
-		folder := strings.TrimSuffix(prefix, "/")
-		entry := nativeModulePackEntry{ID: folder, Name: folder}
-		manifest, err := readPackageFile(files[prefix+moduleManifest], moduleManifestBytes)
+	entries := make([]nativeModulePackEntry, 0, len(units))
+	for _, unit := range units {
+		label := unit.label()
+		entry := nativeModulePackEntry{ID: label, Name: label}
+		manifest, code, err := readModuleUnit(files, unit)
 		if err == nil {
-			code, readErr := readPackageFile(files[prefix+moduleEntry], moduleEntryBytes)
 			var module *jsModule
-			if readErr == nil {
-				module, readErr = parseModule(manifest, code)
-			}
-			if readErr == nil {
+			module, err = parseModule(manifest, code)
+			if err == nil {
 				entry.ID, entry.Name = module.manifest.ID, module.manifest.Name
 				entry.Version, entry.Adult = module.manifest.Version, *module.manifest.Adult
 				if seen[entry.ID] {
-					readErr = errors.New("安装包里重复的模块")
+					err = errors.New("安装包里重复的模块")
 				}
 				seen[entry.ID] = true
 				if installed, installErr := readModuleManifest(filepath.Join(root, entry.ID)); installErr == nil {
 					entry.Installed, entry.Previous = true, installed.manifest.Version
 				}
 			}
-			err = readErr
 		}
 		if err != nil {
 			entry.Error = err.Error()
@@ -306,27 +298,23 @@ func (engine *nativeEngine) installModulePack(token string) (map[string]any, err
 	if err != nil {
 		return nil, errors.New("安装包已失效，请重新选择")
 	}
-	files, prefixes, err := modulePackageLayout(raw)
+	files, units, err := modulePackageUnits(raw)
 	if err != nil {
 		return nil, err
 	}
 	d := engine.downloader
 	installed := []string{}
 	failures := []nativeModulePackFailure{}
-	for _, prefix := range prefixes {
-		manifest, err := readPackageFile(files[prefix+moduleManifest], moduleManifestBytes)
+	for _, unit := range units {
+		label := unit.label()
+		manifest, code, err := readModuleUnit(files, unit)
 		if err != nil {
-			failures = append(failures, nativeModulePackFailure{ID: strings.TrimSuffix(prefix, "/"), Name: strings.TrimSuffix(prefix, "/"), Error: err.Error()})
-			continue
-		}
-		code, err := readPackageFile(files[prefix+moduleEntry], moduleEntryBytes)
-		if err != nil {
-			failures = append(failures, nativeModulePackFailure{ID: strings.TrimSuffix(prefix, "/"), Name: strings.TrimSuffix(prefix, "/"), Error: err.Error()})
+			failures = append(failures, nativeModulePackFailure{ID: label, Name: label, Error: err.Error()})
 			continue
 		}
 		module, err := parseModule(manifest, code)
 		if err != nil {
-			failures = append(failures, nativeModulePackFailure{ID: strings.TrimSuffix(prefix, "/"), Name: strings.TrimSuffix(prefix, "/"), Error: err.Error()})
+			failures = append(failures, nativeModulePackFailure{ID: label, Name: label, Error: err.Error()})
 			continue
 		}
 		id := module.manifest.ID
@@ -462,39 +450,88 @@ func unpackModule(raw []byte) (*jsModule, error) {
 }
 
 func modulePackageFiles(raw []byte) (manifest, code []byte, err error) {
-	files, prefixes, err := modulePackageLayout(raw)
+	files, units, err := modulePackageUnits(raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(prefixes) != 1 {
+	if len(units) != 1 {
 		return nil, nil, fmt.Errorf("安装包根目录或唯一的文件夹里应有 %s 和 %s", moduleManifest, moduleEntry)
 	}
-	if manifest, err = readPackageFile(files[prefixes[0]+moduleManifest], moduleManifestBytes); err != nil {
+	return readModuleUnit(files, units[0])
+}
+
+func readModuleUnit(files map[string]*zip.File, unit modulePackageUnit) (manifest, code []byte, err error) {
+	if unit.nested != "" {
+		raw, err := readPackageFile(files[unit.nested], modulePackageBytes)
+		if err != nil {
+			return nil, nil, err
+		}
+		return modulePackageFiles(raw)
+	}
+	if manifest, err = readPackageFile(files[unit.dir+moduleManifest], moduleManifestBytes); err != nil {
 		return nil, nil, err
 	}
-	if code, err = readPackageFile(files[prefixes[0]+moduleEntry], moduleEntryBytes); err != nil {
+	if code, err = readPackageFile(files[unit.dir+moduleEntry], moduleEntryBytes); err != nil {
 		return nil, nil, err
 	}
 	return manifest, code, nil
 }
 
-func modulePackageLayout(raw []byte) (map[string]*zip.File, []string, error) {
+type modulePackageUnit struct {
+	dir    string
+	nested string
+}
+
+func (unit modulePackageUnit) label() string {
+	if unit.nested != "" {
+		return strings.TrimSuffix(path.Base(unit.nested), path.Ext(unit.nested))
+	}
+	return strings.TrimSuffix(unit.dir, "/")
+}
+
+func modulePackageUnits(raw []byte) (map[string]*zip.File, []modulePackageUnit, error) {
 	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		return nil, nil, errors.New("安装包不是有效的 zip 文件")
 	}
 	files := map[string]*zip.File{}
-	var prefixes []string
+	var shallow, nested []string
 	for _, file := range archive.File {
 		name := strings.TrimPrefix(strings.ReplaceAll(file.Name, `\`, "/"), "./")
+		if name == "" || file.FileInfo().IsDir() {
+			continue
+		}
 		files[name] = file
-		if name == moduleManifest {
-			prefixes = append(prefixes, "")
-		} else if folder, base := path.Split(name); base == moduleManifest && strings.Count(folder, "/") == 1 {
-			prefixes = append(prefixes, folder)
+		if strings.HasSuffix(strings.ToLower(name), ".zip") {
+			nested = append(nested, name)
+			continue
+		}
+		if path.Base(name) != moduleManifest {
+			continue
+		}
+		folder, _ := path.Split(name)
+		if strings.Count(folder, "/") > 1 {
+			continue
+		}
+		shallow = append(shallow, folder)
+	}
+	var dirs []string
+	if len(shallow) > 0 {
+		dirs = shallow
+	}
+	units := make([]modulePackageUnit, 0, len(dirs)+len(nested))
+	for _, dir := range dirs {
+		units = append(units, modulePackageUnit{dir: dir})
+	}
+	if len(units) == 0 {
+		for _, name := range nested {
+			units = append(units, modulePackageUnit{nested: name})
 		}
 	}
-	return files, prefixes, nil
+	if len(units) == 0 {
+		return nil, nil, fmt.Errorf("安装包里缺少 %s 和 %s", moduleManifest, moduleEntry)
+	}
+	return files, units, nil
 }
 
 func readPackageFile(file *zip.File, limit int) ([]byte, error) {

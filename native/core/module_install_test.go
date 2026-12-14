@@ -34,6 +34,127 @@ func testModulePackage(t *testing.T, folder string, files map[string]string) str
 	return file
 }
 
+func testModuleZipBytes(t *testing.T, folder string, files map[string]string) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
+	for name, content := range files {
+		writer, err := archive.Create(folder + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
+}
+
+func testZipOfModuleZips(t *testing.T, zips map[string][]byte) string {
+	t.Helper()
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
+	for name, data := range zips {
+		writer, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "modules.zip")
+	if err := os.WriteFile(file, buffer.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+func TestModulePackOfModuleZips(t *testing.T) {
+	example := filepath.Join("..", "module_example", "jsexample")
+	manifest, err := os.ReadFile(filepath.Join(example, moduleManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := os.ReadFile(filepath.Join(example, moduleEntry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := strings.Replace(string(manifest), `"id": "jsexample"`, `"id": "jsexample2"`, 1)
+	if second == string(manifest) {
+		t.Fatal("example manifest format changed")
+	}
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: t.TempDir()}}, cacheDirectory: t.TempDir()}
+	ctx := context.Background()
+	t.Cleanup(func() {
+		_, _ = engine.uninstallModule("jsexample")
+		_, _ = engine.uninstallModule("jsexample2")
+	})
+
+	pack := testZipOfModuleZips(t, map[string][]byte{
+		"jsexample.zip":  testModuleZipBytes(t, "jsexample/", map[string]string{moduleManifest: string(manifest), moduleEntry: string(code)}),
+		"jsexample2.zip": testModuleZipBytes(t, "", map[string]string{moduleManifest: second, moduleEntry: string(code)}),
+	})
+	prepared, err := engine.prepareModuleRequest(ctx, pack, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ok := prepared.(map[string]any)
+	if !ok || data["pack"] != true {
+		t.Fatalf("prepare nested pack = %#v", prepared)
+	}
+	entries, ok := data["modules"].([]nativeModulePackEntry)
+	if !ok || len(entries) != 2 {
+		t.Fatalf("nested pack entries = %#v", data["modules"])
+	}
+	for _, entry := range entries {
+		if entry.Error != "" || entry.Name == "" {
+			t.Fatalf("nested pack entry = %+v", entry)
+		}
+	}
+	result, err := engine.installModulePack(data["token"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := result["installed"].([]string); len(ids) != 2 || !nativeSourceAvailable("jsexample") || !nativeSourceAvailable("jsexample2") {
+		t.Fatalf("nested pack install = %v", result)
+	}
+
+	single := testZipOfModuleZips(t, map[string][]byte{
+		"wrapper/jsexample.zip": testModuleZipBytes(t, "jsexample/", map[string]string{moduleManifest: string(manifest), moduleEntry: string(code)}),
+	})
+	info, err := engine.prepareModule(ctx, single, "", "", false)
+	if err != nil || info.ID != "jsexample" || info.Token == "" {
+		t.Fatalf("single nested prepare = %+v, %v", info, err)
+	}
+
+	broken := testZipOfModuleZips(t, map[string][]byte{
+		"jsexample.zip": testModuleZipBytes(t, "jsexample/", map[string]string{moduleManifest: string(manifest), moduleEntry: string(code)}),
+		"broken.zip":    testModuleZipBytes(t, "broken/", map[string]string{moduleEntry: string(code)}),
+	})
+	prepared, err = engine.prepareModuleRequest(ctx, broken, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries = prepared.(map[string]any)["modules"].([]nativeModulePackEntry)
+	if len(entries) != 2 {
+		t.Fatalf("broken nested pack entries = %+v", entries)
+	}
+	result, err = engine.installModulePack(prepared.(map[string]any)["token"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := result["installed"].([]string); len(ids) != 1 || len(result["failures"].([]nativeModulePackFailure)) != 1 {
+		t.Fatalf("broken nested pack install = %v", result)
+	}
+}
+
 func TestModuleInstallUpdateAndUninstall(t *testing.T) {
 	example := filepath.Join("..", "module_example", "jsexample")
 	manifest, err := os.ReadFile(filepath.Join(example, moduleManifest))
