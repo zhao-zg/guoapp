@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net"
@@ -15,6 +16,17 @@ import (
 )
 
 const huangguoBrowserProfile = "Chrome 150"
+
+type forcedBrowserTransportKey struct{}
+
+func withForcedBrowserTransport(ctx context.Context) context.Context {
+	return context.WithValue(ctx, forcedBrowserTransportKey{}, true)
+}
+
+func forcedBrowserTransport(ctx context.Context) bool {
+	forced, _ := ctx.Value(forcedBrowserTransportKey{}).(bool)
+	return forced
+}
 
 type browserHTTPClient interface {
 	Do(*fhttp.Request) (*fhttp.Response, error)
@@ -43,9 +55,13 @@ func newHuangguoBrowserTransport(base http.RoundTripper, downloader *Downloader)
 }
 
 func (transport *huangguoBrowserTransport) matches(request *http.Request) bool {
-	return (request.Method == http.MethodGet || request.Method == http.MethodHead) &&
-		(request.URL.Scheme == "http" || request.URL.Scheme == "https") &&
-		transport.source(request.URL) != ""
+	if request.Method != http.MethodGet && request.Method != http.MethodHead {
+		return false
+	}
+	if request.URL.Scheme != "http" && request.URL.Scheme != "https" {
+		return false
+	}
+	return transport.source(request.URL) != "" || forcedBrowserTransport(request.Context())
 }
 
 func (transport *huangguoBrowserTransport) source(address *url.URL) string {

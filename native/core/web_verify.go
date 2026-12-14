@@ -128,12 +128,20 @@ func (store *webVerifyStore) recordChallenge(source, address string) {
 	}
 	store.mu.Lock()
 	entry, ok := store.entries[source]
-	if ok && entry.Cookie != "" && webVerifyHostMatches(host, entry.Host) {
-		store.mu.Unlock()
-		return
+	if ok && entry.Cookie != "" {
+		if webVerifyHostMatches(host, entry.Host) {
+			// 带着已验证的 Cookie 还是拿到验证页，说明这张通行证已经失效
+			// （过期、换了出口 IP，或者请求 UA 和验证时对不上）。留着它
+			// 界面会一直显示「已验证」，请求也会一直带着失败的 Cookie。
+			entry.Cookie = ""
+			entry.UserAgent = ""
+			entry.VerifiedAt = ""
+		}
+		// 域名对不上（例如验证在 www、图片在 img）时不动已通过的凭证。
+	} else {
+		entry.Host = host
 	}
 	entry.Source = source
-	entry.Host = host
 	entry.ChallengedAt = time.Now().UTC().Format(time.RFC3339)
 	store.entries[source] = entry
 	store.saveLocked()
@@ -264,6 +272,20 @@ func webVerifyHeaderKey(header map[string]string, name string) bool {
 	return false
 }
 
+func webVerifySetHeader(header map[string]string, name, value string) {
+	for key := range header {
+		if strings.EqualFold(key, name) && key != name {
+			delete(header, key)
+		}
+	}
+	header[name] = value
+}
+
+// webVerifyHeaders 把已验证的 Cookie 带到站源请求上。
+//
+// Cloudflare 的 cf_clearance 和完成人机验证时的 UA 绑定，所以注入这张
+// Cookie 时必须同时用验证时的 UA：站源自己写死的 UA 会让 Cookie 失效，
+// 请求依旧拿到验证页。站源自己带了 Cookie 时不改它的 UA。
 func webVerifyHeaders(source, address string, header map[string]string) map[string]string {
 	cookie, userAgent := webVerify.credentials(source, address)
 	if cookie == "" && userAgent == "" {
@@ -273,11 +295,13 @@ func webVerifyHeaders(source, address string, header map[string]string) map[stri
 	for key, value := range header {
 		clone[key] = value
 	}
+	injected := false
 	if cookie != "" && !webVerifyHeaderKey(clone, "cookie") {
 		clone["Cookie"] = cookie
+		injected = true
 	}
-	if userAgent != "" && !webVerifyHeaderKey(clone, "user-agent") {
-		clone["User-Agent"] = userAgent
+	if userAgent != "" && (injected || !webVerifyHeaderKey(clone, "user-agent")) {
+		webVerifySetHeader(clone, "User-Agent", userAgent)
 	}
 	return clone
 }

@@ -733,15 +733,14 @@ func (p *jsProvider) fetchText(ctx context.Context, request jsTextRequest) (jsTe
 	if usePublicOnly {
 		reqCtx = withPublicNetworkOnly(reqCtx)
 	}
-	if request.Cookie == "" {
-		if cookie, _ := webVerify.credentials(p.module.manifest.ID, request.URL); cookie != "" {
-			request.Cookie = cookie
-		}
+	cookie, userAgent := webVerify.credentials(p.module.manifest.ID, request.URL)
+	injected := false
+	if request.Cookie == "" && cookie != "" {
+		request.Cookie = cookie
+		injected = true
 	}
-	if request.UserAgent == "" {
-		if _, userAgent := webVerify.credentials(p.module.manifest.ID, request.URL); userAgent != "" {
-			request.UserAgent = userAgent
-		}
+	if userAgent != "" && (injected || request.UserAgent == "") {
+		request.UserAgent = userAgent
 	}
 	response, err := p.host.FetchText(reqCtx, TextRequest{URL: request.URL, Referer: request.Referer, UserAgent: request.UserAgent,
 		Cookie: request.Cookie, NoCache: request.NoCache, Body: moduleBody(request.Body), Mirrors: mirrors})
@@ -778,7 +777,7 @@ func (p *jsProvider) fetch(ctx context.Context, request jsFetchRequest, body []b
 		AcceptJSONStatus: request.AcceptStatus, Ticket: request.Ticket, Direct: request.Direct,
 		PublicNetworkOnly: dynamic, ValidateRedirect: p.redirectValidator(),
 	})
-	if err == nil && webVerifyChallengeResponse(response) {
+	if webVerifyChallengeResponse(response) {
 		webVerify.recordChallenge(p.module.manifest.ID, request.URL)
 	}
 	if discoverySource {

@@ -157,8 +157,49 @@ func TestWebVerifyHeadersInjection(t *testing.T) {
 		t.Fatalf("模块自己带的 UA 优先: %+v", header)
 	}
 
+	// cf_clearance 和验证时的 UA 绑定，注入 Cookie 时必须一起换成验证 UA，
+	// 否则站源写死的 UA 会让 Cookie 失效。
+	desktop := map[string]string{"user-agent": "Mozilla/5.0 ModuleUA"}
+	header = webVerifyHeaders("demo", "https://demo-site.com/api", desktop)
+	if header["User-Agent"] != "UA/1.0" {
+		t.Fatalf("注入验证 Cookie 时应改用验证时的 UA: %+v", header)
+	}
+	if header["user-agent"] != "" {
+		t.Fatalf("不该同时留下大小写不同的 UA: %+v", header)
+	}
+
 	if header := webVerifyHeaders("demo", "https://other.example.com/api", nil); len(header) != 0 {
 		t.Fatalf("域名不匹配不该注入: %+v", header)
+	}
+}
+
+func TestWebVerifyChallengeInvalidatesStaleCookie(t *testing.T) {
+	resetWebVerify(t)
+	if err := webVerify.register("demo", "demo-site.com", "cf_clearance=old", "UA/1.0"); err != nil {
+		t.Fatalf("登记失败: %v", err)
+	}
+	if cookie, _ := webVerify.credentials("demo", "https://demo-site.com/x"); cookie == "" {
+		t.Fatal("登记后应能取回 Cookie")
+	}
+	webVerify.recordChallenge("demo", "https://demo-site.com/list")
+	entries := webVerify.status()
+	if len(entries) != 1 {
+		t.Fatalf("应保留一条记录: %+v", entries)
+	}
+	if entries[0].Verified || entries[0].ChallengedAt == "" {
+		t.Fatalf("验证页又出现时应转为待验证: %+v", entries[0])
+	}
+	if cookie, _ := webVerify.credentials("demo", "https://demo-site.com/x"); cookie != "" {
+		t.Fatalf("失效的 Cookie 不该继续注入: %q", cookie)
+	}
+
+	// 换一个域名收到验证页时，别把已通过的域名凭证一起清掉。
+	if err := webVerify.register("demo", "demo-site.com", "cf_clearance=ok", "UA/1.0"); err != nil {
+		t.Fatalf("登记失败: %v", err)
+	}
+	webVerify.recordChallenge("demo", "https://img.other-site.com/a.jpg")
+	if cookie, _ := webVerify.credentials("demo", "https://demo-site.com/x"); cookie != "cf_clearance=ok" {
+		t.Fatalf("别的域名触发验证不该动已通过的凭证: %q", cookie)
 	}
 }
 

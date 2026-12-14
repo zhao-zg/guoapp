@@ -201,27 +201,52 @@ func (d *Downloader) Fetch(ctx context.Context, input HTTPRequest) (HTTPResponse
 	if input.PublicNetworkOnly {
 		ctx = withPublicNetworkOnly(ctx)
 	}
-	var payload io.Reader
-	if input.Body != nil {
-		payload = bytes.NewReader(input.Body)
-	}
-	request, err := http.NewRequestWithContext(ctx, input.Method, input.URL, payload)
-	if err != nil {
-		return HTTPResponse{}, fmt.Errorf("无法创建%s请求", input.Label)
-	}
-	for name, value := range input.Header {
-		request.Header.Set(name, value)
+	base := d.client
+	if input.Direct {
+		base = d.directClient()
 	}
 	if input.Ticket == 0 && d.limiter != nil {
+		request, err := providerRequest(ctx, input)
+		if err != nil {
+			return HTTPResponse{}, err
+		}
 		release, err := d.limiter.acquire(ctx, request)
 		if err != nil {
 			return HTTPResponse{}, err
 		}
 		defer release()
 	}
-	base := d.client
-	if input.Direct {
-		base = d.directClient()
+	result, err := d.exchange(ctx, base, input, limit)
+	if err == nil {
+		return result, nil
+	}
+	if result.Blocked && d.browserRetryAllowed(ctx, base, input) {
+		if retried, retryErr := d.exchange(withForcedBrowserTransport(ctx), base, input, limit); retryErr == nil && !retried.Blocked {
+			return retried, nil
+		}
+	}
+	return result, err
+}
+
+func providerRequest(ctx context.Context, input HTTPRequest) (*http.Request, error) {
+	var payload io.Reader
+	if input.Body != nil {
+		payload = bytes.NewReader(input.Body)
+	}
+	request, err := http.NewRequestWithContext(ctx, input.Method, input.URL, payload)
+	if err != nil {
+		return nil, fmt.Errorf("无法创建%s请求", input.Label)
+	}
+	for name, value := range input.Header {
+		request.Header.Set(name, value)
+	}
+	return request, nil
+}
+
+func (d *Downloader) exchange(ctx context.Context, base *http.Client, input HTTPRequest, limit int64) (HTTPResponse, error) {
+	request, err := providerRequest(ctx, input)
+	if err != nil {
+		return HTTPResponse{}, err
 	}
 	transport := *base
 	switch {
@@ -291,6 +316,24 @@ func (d *Downloader) Fetch(ctx context.Context, input HTTPRequest) (HTTPResponse
 		return HTTPResponse{Oversized: true}, fmt.Errorf("%s返回的数据过大或读取失败", input.Label)
 	}
 	return result, nil
+}
+
+func (d *Downloader) browserRetryAllowed(ctx context.Context, base *http.Client, input HTTPRequest) bool {
+	if input.AnyStatus || input.Body != nil || (input.Method != http.MethodGet && input.Method != http.MethodHead) {
+		return false
+	}
+	transport, ok := base.Transport.(*huangguoBrowserTransport)
+	if !ok {
+		return false
+	}
+	if deadline, set := ctx.Deadline(); set && time.Until(deadline) < 3*time.Second {
+		return false
+	}
+	address, err := url.Parse(input.URL)
+	if err != nil {
+		return false
+	}
+	return transport.source(address) == ""
 }
 
 func (d *Downloader) statePath(name string) (string, error) {
