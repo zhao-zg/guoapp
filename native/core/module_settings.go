@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -19,6 +21,125 @@ const (
 )
 
 var moduleSettingsKeyPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
+
+// ModuleSetting 描述清单里的一项可配置参数，数组写法与对象写法共用这一结构。
+type ModuleSetting struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Type        string `json:"type"`
+	Default     any    `json:"default"`
+	Placeholder string `json:"placeholder"`
+	Description string `json:"description"`
+}
+
+// ModuleSettings 同时接受 {"键": 默认值} 与 [{"id": …, "default": …}] 两种写法。
+type ModuleSettings struct {
+	Defaults map[string]any
+	Schema   []ModuleSetting
+}
+
+func (settings *ModuleSettings) UnmarshalJSON(raw []byte) error {
+	settings.Defaults = map[string]any{}
+	settings.Schema = nil
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil
+	}
+	switch trimmed[0] {
+	case '{':
+		values := map[string]any{}
+		if err := json.Unmarshal(trimmed, &values); err != nil {
+			return err
+		}
+		keys := make([]string, 0, len(values))
+		for key := range values {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			value := values[key]
+			if object, ok := value.(map[string]any); ok {
+				fallback, exists := object["default"]
+				if !exists {
+					return fmt.Errorf("模块设置项 %q 只能是文本、数字或开关", key)
+				}
+				value = fallback
+			}
+			if !moduleSettingScalar(value) && value != nil {
+				return fmt.Errorf("模块设置项 %q 只能是文本、数字或开关", key)
+			}
+			settings.Defaults[key] = value
+			settings.Schema = append(settings.Schema, ModuleSetting{ID: key, Label: key, Type: moduleSettingType(value), Default: value})
+		}
+	case '[':
+		entries := []ModuleSetting{}
+		if err := json.Unmarshal(trimmed, &entries); err != nil {
+			return err
+		}
+		seen := map[string]bool{}
+		for _, entry := range entries {
+			id := strings.TrimSpace(entry.ID)
+			if id == "" || seen[id] {
+				continue
+			}
+			if !moduleSettingScalar(entry.Default) && entry.Default != nil {
+				return fmt.Errorf("模块设置项 %q 的默认值只能是文本、数字或开关", id)
+			}
+			seen[id] = true
+			if entry.Default == nil {
+				entry.Default = ""
+			}
+			if entry.Label == "" {
+				entry.Label = id
+			}
+			if entry.Type == "" {
+				entry.Type = moduleSettingType(entry.Default)
+			}
+			settings.Defaults[id] = entry.Default
+			settings.Schema = append(settings.Schema, entry)
+		}
+	default:
+		return errors.New("模块设置须是对象或数组")
+	}
+	return nil
+}
+
+func moduleSettingScalar(value any) bool {
+	switch value := value.(type) {
+	case string, bool, float64, int, int64, json.Number:
+		return true
+	case []any:
+		for _, item := range value {
+			if !moduleSettingScalar(item) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func moduleSettingType(value any) string {
+	switch value.(type) {
+	case bool:
+		return "bool"
+	case float64, int, int64, json.Number:
+		return "number"
+	}
+	return "text"
+}
+
+func validateModuleSettingsSchema(schema []ModuleSetting) error {
+	for _, entry := range schema {
+		if !moduleSettingsKeyPattern.MatchString(entry.ID) {
+			return fmt.Errorf("模块设置项 %q 名称只能以字母开头，且只含字母、数字、下划线、点与连字符", entry.ID)
+		}
+		if len(entry.Label) > 64 {
+			return fmt.Errorf("模块设置项 %q 的标题过长", entry.ID)
+		}
+	}
+	return nil
+}
 
 type moduleSettingsStore struct {
 	mu      sync.Mutex
@@ -120,8 +241,11 @@ func validateModuleSettings(values map[string]any) error {
 			return fmt.Errorf("模块设置项 %q 名称只能以字母开头，且只含字母、数字、下划线、点与连字符", key)
 		}
 		switch value.(type) {
-		case string, bool, float64, int, int64, json.Number:
+		case string, bool, float64, int, int64, json.Number, []any:
 		default:
+			return fmt.Errorf("模块设置项 %q 只能是文本、数字或开关", key)
+		}
+		if !moduleSettingScalar(value) {
 			return fmt.Errorf("模块设置项 %q 只能是文本、数字或开关", key)
 		}
 	}
@@ -138,6 +262,9 @@ func validateModuleSettings(values map[string]any) error {
 func moduleSettingsDefaultsCopy(defaults map[string]any) map[string]any {
 	result := make(map[string]any, len(defaults))
 	for key, value := range defaults {
+		if list, ok := value.([]any); ok {
+			value = append([]any(nil), list...)
+		}
 		result[key] = value
 	}
 	return result
@@ -183,7 +310,7 @@ func (engine *nativeEngine) saveModuleSettings(source string, values map[string]
 }
 
 func moduleSettingCompatible(original, value any) bool {
-	switch original.(type) {
+	switch typed := original.(type) {
 	case string:
 		_, ok := value.(string)
 		return ok
@@ -196,15 +323,23 @@ func moduleSettingCompatible(original, value any) bool {
 			return true
 		}
 		return false
+	case []any:
+		other, ok := value.([]any)
+		if !ok || len(other) != len(typed) {
+			return false
+		}
+		for index := range typed {
+			if !moduleSettingCompatible(typed[index], other[index]) {
+				return false
+			}
+		}
+		return true
 	}
 	return original == nil
 }
 
 func validateModuleAuth(manifest *ModuleManifest) error {
 	if manifest.Auth == nil {
-		if manifest.BrowserFetch {
-			return errors.New("声明 browserFetch 时须同时声明 auth")
-		}
 		return nil
 	}
 	auth := *manifest.Auth
@@ -212,7 +347,13 @@ func validateModuleAuth(manifest *ModuleManifest) error {
 	if auth.Type == "" {
 		auth.Type = "browser"
 	}
-	if auth.Type != "browser" {
+	switch auth.Type {
+	case "browser":
+	case "form", "captcha":
+		auth.URL, auth.SaveMode = "", ""
+		manifest.Auth = &auth
+		return nil
+	default:
 		return fmt.Errorf("不支持的登录方式 %q", auth.Type)
 	}
 	auth.SaveMode = strings.ToLower(strings.TrimSpace(auth.SaveMode))

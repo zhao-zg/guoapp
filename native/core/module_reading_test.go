@@ -87,6 +87,17 @@ func newReadingEngine(t *testing.T, directory string) *nativeEngine {
 	}
 }
 
+func readingSourceInfo(t *testing.T, engine *nativeEngine, id string) nativeSourceInfo {
+	t.Helper()
+	for _, info := range engine.sourceList() {
+		if info.ID == id {
+			return info
+		}
+	}
+	t.Fatalf("sourceList 中没有 %q", id)
+	return nativeSourceInfo{}
+}
+
 func TestModuleComicProviderDispatch(t *testing.T) {
 	directory := writeTestModule(t, readingComicManifest, readingComicScript)
 	engine := newReadingEngine(t, directory)
@@ -118,7 +129,7 @@ func TestModuleComicProviderDispatch(t *testing.T) {
 	if _, err := engine.readingNovelText(ctx, nativeInput{Source: "comictest", Drama: LibraryDrama{ID: "comictest:c1"}}); err == nil {
 		t.Fatal("comic source unexpectedly served novelText")
 	}
-	if !engine.sourceList()[0].Comic {
+	if !readingSourceInfo(t, engine, "comictest").Comic {
 		t.Fatal("sourceList missing comic capability")
 	}
 	if _, err := engine.readingComicImage(ctx, nativeInput{Source: "comictest", URL: "https://evil.invalid/1.jpg"}); err == nil {
@@ -144,7 +155,7 @@ func TestModuleNovelProviderDispatch(t *testing.T) {
 	if _, err := engine.readingComicPages(context.Background(), nativeInput{Source: "noveltest", Drama: LibraryDrama{ID: "noveltest:n1"}}); err == nil {
 		t.Fatal("novel source unexpectedly served comicPages")
 	}
-	if !engine.sourceList()[0].Novel {
+	if !readingSourceInfo(t, engine, "noveltest").Novel {
 		t.Fatal("sourceList missing novel capability")
 	}
 }
@@ -175,5 +186,8 @@ func TestModuleLibraryProviderDispatch(t *testing.T) {
 	})
 	if err != nil || written["unsupported"] != true {
 		t.Fatalf("libraryWrite = %+v, %v", written, err)
+	}
+	if kinds := readingSourceInfo(t, engine, "librarytest").LibraryKinds; len(kinds) != 2 || kinds[1].Style != "avatar" {
+		t.Fatalf("sourceList libraryKinds = %+v", kinds)
 	}
 }

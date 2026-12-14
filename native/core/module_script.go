@@ -392,7 +392,7 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 	host := instance.vm.NewObject()
 	members := map[string]any{
 		"source":    id,
-		"settings":  func() map[string]any { return moduleSettingsValues(p.module.manifest.Settings, id) },
+		"settings":  func() map[string]any { return moduleSettingsValues(p.module.manifest.Settings.Defaults, id) },
 		"dramaId":   func(sourceID string) string { return ProviderDramaID(id, sourceID) },
 		"chapterId": func(sourceID, key string) string { return ProviderChapterID(id, sourceID, key) },
 		"fetch": func(request jsFetchRequest) jsFetchResponse {

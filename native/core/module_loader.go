@@ -82,7 +82,7 @@ type ModuleManifest struct {
 	Comic             bool                `json:"comic"`
 	Novel             bool                `json:"novel"`
 	LibraryKinds      []LibraryKind       `json:"libraryKinds"`
-	Settings          map[string]any      `json:"settings"`
+	Settings          ModuleSettings      `json:"settings"`
 	Auth              *ModuleAuth         `json:"auth,omitempty"`
 	BrowserFetch      bool                `json:"browserFetch"`
 
@@ -138,7 +138,7 @@ func (module *jsModule) compiledProgram() (*goja.Program, error) {
 		}
 		module.program, module.compileErr = goja.Compile(
 			module.manifest.ID+"/"+moduleEntry,
-			"(function(module, exports, host) {"+string(code)+"\n})",
+			"(function(module, exports, host) {"+string(normalizeModuleCode(code))+"\n})",
 			true,
 		)
 	})
@@ -256,7 +256,10 @@ func parseModuleManifest(raw []byte) (ModuleManifest, map[reflect.Type]bool, err
 		searchCategories[id] = true
 		manifest.SearchCategories[index] = Category{ID: id, Name: name}
 	}
-	if err := validateModuleSettings(manifest.Settings); err != nil {
+	if err := validateModuleSettings(manifest.Settings.Defaults); err != nil {
+		return manifest, nil, err
+	}
+	if err := validateModuleSettingsSchema(manifest.Settings.Schema); err != nil {
 		return manifest, nil, err
 	}
 	if err := validateModuleAuth(&manifest); err != nil {
@@ -448,7 +451,7 @@ func parseModule(raw, code []byte) (*jsModule, error) {
 	if len(code) > moduleEntryBytes {
 		return nil, fmt.Errorf("%s 超过 %d MB", moduleEntry, moduleEntryBytes>>20)
 	}
-	program, err := goja.Compile(manifest.ID+"/"+moduleEntry, "(function(module, exports, host) {"+string(code)+"\n})", true)
+	program, err := goja.Compile(manifest.ID+"/"+moduleEntry, "(function(module, exports, host) {"+string(normalizeModuleCode(code))+"\n})", true)
 	if err != nil {
 		return nil, err
 	}
@@ -478,7 +481,7 @@ func (module *jsModule) descriptor() SourceDescriptor {
 	return SourceDescriptor{
 		Kind:              kind,
 		LibraryKinds:      append([]LibraryKind(nil), module.manifest.LibraryKinds...),
-		Settings:          moduleSettingsDefaultsCopy(module.manifest.Settings),
+		Settings:          moduleSettingsDefaultsCopy(module.manifest.Settings.Defaults),
 		LoginURL:          loginURL,
 		LoginSaveMode:     loginSaveMode,
 		BrowserFetch:      module.manifest.BrowserFetch,

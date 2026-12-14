@@ -474,7 +474,7 @@ func readModuleUnit(files map[string]*zip.File, unit modulePackageUnit) (manifes
 	if code, err = readPackageFile(files[unit.dir+moduleEntry], moduleEntryBytes); err != nil {
 		return nil, nil, err
 	}
-	return manifest, code, nil
+	return manifest, normalizeModuleCode(code), nil
 }
 
 type modulePackageUnit struct {

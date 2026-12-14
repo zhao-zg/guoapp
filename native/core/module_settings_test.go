@@ -17,8 +17,8 @@ func TestModuleSettingsManifest(t *testing.T) {
 	if module.manifest.Auth == nil || module.manifest.Auth.URL != "https://demo.example/login" {
 		t.Fatalf("登录地址未归一化: %+v", module.manifest.Auth)
 	}
-	if quality, ok := module.manifest.Settings["quality"].(float64); !ok || quality != 1200 {
-		t.Fatalf("设置默认值类型不对: %v", module.manifest.Settings["quality"])
+	if quality, ok := module.manifest.Settings.Defaults["quality"].(float64); !ok || quality != 1200 {
+		t.Fatalf("设置默认值类型不对: %v", module.manifest.Settings.Defaults["quality"])
 	}
 	descriptor := module.descriptor()
 	if descriptor.LoginURL != "https://demo.example/login" || descriptor.LoginSaveMode != "manual" || !descriptor.BrowserFetch {
@@ -33,7 +33,6 @@ func TestModuleSettingsManifest(t *testing.T) {
 		{"登录保存方式非法", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"saveMode":"cookie","url":"https://demo.example/login"}}`},
 		{"登录方式非法", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"type":"api","url":"https://demo.example/login"}}`},
 		{"登录地址非 http", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"url":"ftp://demo.example/login"}}`},
-		{"browserFetch 缺 auth", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"browserFetch":true}`},
 		{"设置值非标量", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"settings":{"region":{"nested":true}}}`},
 		{"设置项名非法", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"settings":{"1region":"0"}}`},
 	}
@@ -41,6 +40,41 @@ func TestModuleSettingsManifest(t *testing.T) {
 		if _, err := parseModule([]byte(case_.manifest), []byte("")); err == nil {
 			t.Fatalf("%s 的清单被接受", case_.name)
 		}
+	}
+}
+
+func TestModuleManifestHopeCompatibility(t *testing.T) {
+	const base = `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[]`
+	accepted := []string{
+		base + `,"browserFetch":true}`,
+		base + `,"auth":{"type":"form"}}`,
+		base + `,"auth":{"type":"captcha"}}`,
+	}
+	for _, manifest := range accepted {
+		if _, err := parseModule([]byte(manifest), []byte("")); err != nil {
+			t.Fatalf("兼容清单被拒绝: %v (%s)", err, manifest)
+		}
+	}
+
+	array := []byte(base + `,"settings":[{"id":"baseUrl","label":"站点域名","type":"text","default":"https://demo.example"},` +
+		`{"id":"quality","label":"画质","type":"select","default":1200},{"id":"debug","label":"调试","type":"bool","default":false}]}`)
+	module, err := parseModule(array, []byte(""))
+	if err != nil {
+		t.Fatalf("数组式设置被拒绝: %v", err)
+	}
+	if module.manifest.Settings.Defaults["baseUrl"] != "https://demo.example" ||
+		module.manifest.Settings.Defaults["quality"] != float64(1200) ||
+		module.manifest.Settings.Defaults["debug"] != false {
+		t.Fatalf("数组式设置默认值不对: %v", module.manifest.Settings.Defaults)
+	}
+	if len(module.manifest.Settings.Schema) != 3 || module.manifest.Settings.Schema[0].Label != "站点域名" {
+		t.Fatalf("数组式设置描述不对: %+v", module.manifest.Settings.Schema)
+	}
+	if module.descriptor().Settings["quality"] != float64(1200) {
+		t.Fatal("描述符未带数组式设置默认值")
+	}
+	if _, err := parseModule([]byte(base+`,"settings":[{"id":"1bad","default":"x"}]}`), []byte("")); err == nil {
+		t.Fatal("非法设置项标识被接受")
 	}
 }
 
