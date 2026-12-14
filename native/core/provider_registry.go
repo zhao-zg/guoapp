@@ -79,6 +79,12 @@ type SourceDescriptor struct {
 	ValidCategory      func(category string) bool
 	Rankings           []RankingBoard
 	SearchCategories   []Category
+	Kind               string
+	LibraryKinds       []LibraryKind
+	Settings           map[string]any
+	LoginURL           string
+	LoginSaveMode      string
+	BrowserFetch       bool
 }
 
 type Provider interface {

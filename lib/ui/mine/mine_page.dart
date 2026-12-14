@@ -12,11 +12,11 @@ import '../theme/app_theme.dart';
 import '../detail/detail_page.dart';
 import '../downloads/downloads_page.dart';
 import '../history/history_page.dart';
+import '../library/library_entry_button.dart';
 import '../live/live_entry_button.dart';
 import '../modules/modules_page.dart';
 import '../shell/app_shell.dart';
 import '../settings/settings_page.dart';
-import '../settings/subscription_page.dart';
 import '../widgets/drama_tile.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/page_header.dart';
@@ -73,9 +73,6 @@ class MinePage extends StatelessWidget {
   void _openModules(BuildContext context) =>
       openPage<void>(context, (_) => ModulesPage(store: store));
 
-  void _openSubscription(BuildContext context) =>
-      openPage<void>(context, (_) => const SubscriptionPage());
-
   void _openSettings(BuildContext context) =>
       openPage<void>(context, (_) => SettingsPage(store: store));
 
@@ -92,12 +89,6 @@ class MinePage extends StatelessWidget {
           icon: Icons.extension_outlined,
           title: tr('模块'),
           onTap: () => _openModules(context),
-        ),
-      if (store.profile.admin)
-        SettingsTile(
-          icon: Icons.playlist_add_check_circle_outlined,
-          title: tr('订阅站源'),
-          onTap: () => _openSubscription(context),
         ),
       SettingsTile(
         icon: Icons.settings_outlined,
@@ -142,7 +133,10 @@ class MinePage extends StatelessWidget {
       children: [
         PageHeader(
           title: tr('我的'),
-          actions: [LiveEntryButton(store: store)],
+          actions: [
+            LibraryEntryButton(store: store),
+            LiveEntryButton(store: store),
+          ],
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -295,15 +289,6 @@ class MinePage extends StatelessWidget {
                           onTap: () => _openModules(context),
                         ),
                       ),
-                    if (store.profile.admin)
-                      Expanded(
-                        child: _TelevisionEntry(
-                          icon: Icons.playlist_add_check_circle_outlined,
-                          title: tr('订阅站源'),
-                          subtitle: tr('从订阅地址批量导入接口站源'),
-                          onTap: () => _openSubscription(context),
-                        ),
-                      ),
                     Expanded(
                       child: _TelevisionEntry(
                         icon: Icons.settings_outlined,
@@ -428,7 +413,10 @@ class _MineWideBody extends StatelessWidget {
       children: [
         PageHeader(
           title: tr('我的'),
-          actions: [LiveEntryButton(store: page.store)],
+          actions: [
+            LibraryEntryButton(store: page.store),
+            LiveEntryButton(store: page.store),
+          ],
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(32, 8, 32, 0),

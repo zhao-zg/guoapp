@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_language.dart';
 import 'models.dart';
+import 'reading_models.dart';
 import 'danmaku_models.dart';
 import 'background_downloads.dart';
 import 'local_store.dart';
@@ -24,7 +25,6 @@ import 'app_update.dart';
 import 'source_account.dart';
 import 'slider_captcha_solver.dart';
 import 'source_modules.dart';
-import 'subscription.dart';
 import 'web_verify.dart';
 
 typedef _NativeRequest = Pointer<Utf8> Function(Pointer<Utf8>);
@@ -293,17 +293,12 @@ abstract class AppRepository {
   Future<void> uninstallModule(String id) async =>
       throw AppFailure(tr('当前环境不支持卸载模块'));
   Future<bool> updateBundledModules() async => false;
-  Future<SubscriptionStatus> subscriptionStatus() async =>
-      const SubscriptionStatus();
-  Future<SubscriptionStatus> subscriptionImport(String url) async =>
-      throw AppFailure(tr('当前环境不支持订阅导入'));
-  Future<SubscriptionStatus> subscriptionRefresh() async =>
-      throw AppFailure(tr('当前环境不支持订阅导入'));
-  Future<SubscriptionStatus> subscriptionSwitch(String url) async =>
-      throw AppFailure(tr('当前环境不支持订阅导入'));
-  Future<SubscriptionStatus> subscriptionForget(String url) async =>
-      subscriptionStatus();
-  Future<void> subscriptionClear() async {}
+  Future<ModuleRepository> moduleRepository() async =>
+      throw AppFailure(tr('当前环境不支持模块商店'));
+  Future<ModuleRepository> switchModuleRepository(String url) async =>
+      throw AppFailure(tr('当前环境不支持模块商店'));
+  Future<ModuleRepository> forgetModuleRepository(String url) async =>
+      throw AppFailure(tr('当前环境不支持模块商店'));
   Future<List<SourceVerification>> webVerifyStatus() async => const [];
   Future<void> webVerifyRegister({
     required String source,
@@ -405,6 +400,32 @@ abstract class AppRepository {
   CoverAsset? cachedCover(Drama drama) => null;
   void forgetCover(Drama drama) {}
   Future<DramaDetail> detail(Drama drama);
+  Future<List<ComicPage>> comicPages(Drama drama, Episode episode) async =>
+      const [];
+  Future<String?> comicImage(
+    String source,
+    String url, {
+    String referer = '',
+  }) async => null;
+  Future<NovelChapter> novelText(Drama drama, Episode episode) async =>
+      const NovelChapter();
+  Future<List<LibraryKind>> libraryKinds(String source) async => const [];
+  Future<LibraryPage> libraryItems(
+    String source,
+    String kind, {
+    int page = 1,
+  }) async => const LibraryPage();
+  Future<bool> libraryWrite(
+    String source,
+    String kind,
+    Drama drama, {
+    required bool add,
+  }) async => false;
+  Future<Map<String, Object?>> moduleSettings(String source) async => const {};
+  Future<Map<String, Object?>> saveModuleSettings(
+    String source,
+    Map<String, Object?> values,
+  ) async => const {};
   Future<PlaybackPlan> resolve(Drama drama, Episode episode, {int quality = 0});
   Future<PlaybackPlan> fallback(PlaybackPlan current);
   Future<void> cancelPlayback();
@@ -1059,6 +1080,14 @@ class NativeRepository extends AppRepository {
     'liveChannels',
     'liveNow',
     'livePrograms',
+    'comicPages',
+    'comicImage',
+    'novelText',
+    'libraryKinds',
+    'libraryItems',
+    'libraryWrite',
+    'moduleSettings',
+    'saveModuleSettings',
   };
   static const _dramaActions = {
     'cover',
@@ -1111,6 +1140,12 @@ class NativeRepository extends AppRepository {
     'followSeasons',
     'resolve',
     'fallback',
+    'comicPages',
+    'comicImage',
+    'novelText',
+    'libraryItems',
+    'moduleSettings',
+    'saveModuleSettings',
     'liveCategories',
     'liveChannels',
     'liveNow',
@@ -1163,22 +1198,23 @@ class NativeRepository extends AppRepository {
         input['incognito'] = access!.locked ? 'off' : access!.incognitoBrowse;
       }
       final body = jsonEncode(input);
-      final response = await (nativeRequest ?? _NativeWorkers.request)(body).timeout(
-        Duration(
-          seconds: action == 'moveDownloads' || action == 'deleteAllData'
-              ? 620
-              : action == 'cacheDownloadDanmaku'
-              ? 130
-              : action == 'danmaku'
-              ? 15
-              : action == 'preload'
-              ? 20
-              // 直播页首帧不能被 EPG 拖住：这四个动作单独一档。
-              : _liveActions.contains(action)
-              ? 12
-              : 70,
-        ),
-      );
+      final response = await (nativeRequest ?? _NativeWorkers.request)(body)
+          .timeout(
+            Duration(
+              seconds: action == 'moveDownloads' || action == 'deleteAllData'
+                  ? 620
+                  : action == 'cacheDownloadDanmaku'
+                  ? 130
+                  : action == 'danmaku'
+                  ? 15
+                  : action == 'preload'
+                  ? 20
+                  // 直播页首帧不能被 EPG 拖住：这四个动作单独一档。
+                  : _liveActions.contains(action)
+                  ? 12
+                  : 70,
+            ),
+          );
       if (response['ok'] != true) {
         throw AppFailure.fromNative(response);
       }
@@ -1252,10 +1288,18 @@ class NativeRepository extends AppRepository {
   Future<ModuleStore> moduleIndex() async {
     _adminPermission();
     final result = await _call({'action': 'moduleIndex'});
-    return ModuleStore([
-      for (final row in result['items'] as List? ?? const [])
-        ModuleIndexEntry.fromJson(Map<String, dynamic>.from(row as Map)),
-    ], warning: result['warning'] as String? ?? '');
+    return ModuleStore(
+      [
+        for (final row in result['items'] as List? ?? const [])
+          ModuleIndexEntry.fromJson(Map<String, dynamic>.from(row as Map)),
+      ],
+      warning: result['warning'] as String? ?? '',
+      repository: result['repository'] == null
+          ? null
+          : ModuleRepository.fromJson(
+              Map<String, dynamic>.from(result['repository'] as Map),
+            ),
+    );
   }
 
   @override
@@ -1274,13 +1318,10 @@ class NativeRepository extends AppRepository {
       'bundled': bundled,
     });
     if (result['pack'] == true) {
-      return PreparedModulePack(
-        result['token'] as String? ?? '',
-        [
-          for (final row in result['modules'] as List? ?? const [])
-            ModulePackEntry.fromJson(Map<String, dynamic>.from(row as Map)),
-        ],
-      );
+      return PreparedModulePack(result['token'] as String? ?? '', [
+        for (final row in result['modules'] as List? ?? const [])
+          ModulePackEntry.fromJson(Map<String, dynamic>.from(row as Map)),
+      ]);
     }
     return PreparedModule(SourceModule.fromJson(result));
   }
@@ -1296,10 +1337,7 @@ class NativeRepository extends AppRepository {
   @override
   Future<ModulePackResult> installModulePack(String token) async {
     _adminPermission();
-    final result = await _call({
-      'action': 'installModulePack',
-      'token': token,
-    });
+    final result = await _call({'action': 'installModulePack', 'token': token});
     _installSources(result['sources']);
     return ModulePackResult.fromJson(result);
   }
@@ -1322,48 +1360,30 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<SubscriptionStatus> subscriptionStatus() async =>
-      SubscriptionStatus.fromJson(
-        await _call({'action': 'subscriptionStatus'}),
-      );
-
-  @override
-  Future<SubscriptionStatus> subscriptionImport(String url) async {
+  Future<ModuleRepository> moduleRepository() async {
     _adminPermission();
-    final result = await _call({'action': 'subscriptionImport', 'url': url});
-    _installSources(result['sources']);
-    return SubscriptionStatus.fromJson(result);
+    final result = await _call({'action': 'moduleRepository'});
+    return ModuleRepository.fromJson(result);
   }
 
   @override
-  Future<SubscriptionStatus> subscriptionRefresh() async {
+  Future<ModuleRepository> switchModuleRepository(String url) async {
     _adminPermission();
-    final result = await _call({'action': 'subscriptionRefresh'});
-    _installSources(result['sources']);
-    return SubscriptionStatus.fromJson(result);
+    final result = await _call({
+      'action': 'switchModuleRepository',
+      'url': url,
+    });
+    return ModuleRepository.fromJson(result);
   }
 
   @override
-  Future<SubscriptionStatus> subscriptionSwitch(String url) async {
+  Future<ModuleRepository> forgetModuleRepository(String url) async {
     _adminPermission();
-    final result = await _call({'action': 'subscriptionSwitch', 'url': url});
-    _installSources(result['sources']);
-    return SubscriptionStatus.fromJson(result);
-  }
-
-  @override
-  Future<SubscriptionStatus> subscriptionForget(String url) async {
-    _adminPermission();
-    final result = await _call({'action': 'subscriptionForget', 'url': url});
-    _installSources(result['sources']);
-    return SubscriptionStatus.fromJson(result);
-  }
-
-  @override
-  Future<void> subscriptionClear() async {
-    _adminPermission();
-    final result = await _call({'action': 'subscriptionClear'});
-    _installSources(result['sources']);
+    final result = await _call({
+      'action': 'forgetModuleRepository',
+      'url': url,
+    });
+    return ModuleRepository.fromJson(result);
   }
 
   @override
@@ -1653,6 +1673,119 @@ class NativeRepository extends AppRepository {
   Future<DramaDetail> detail(Drama drama) async => DramaDetail.fromJson(
     await _call({'action': 'detail', 'drama': drama.toJson()}),
   );
+
+  @override
+  Future<List<ComicPage>> comicPages(Drama drama, Episode episode) async {
+    final result = await _call({
+      'action': 'comicPages',
+      'source': drama.source,
+      'drama': drama.toJson(),
+      'chapter': episode.raw,
+      'index': episode.number,
+    });
+    return [
+      for (final row in result['pages'] as List? ?? const [])
+        if (row is Map) ComicPage.fromJson(Map<String, dynamic>.from(row)),
+    ].where((page) => page.url.isNotEmpty).toList();
+  }
+
+  @override
+  Future<String?> comicImage(
+    String source,
+    String url, {
+    String referer = '',
+  }) async {
+    if (url.isEmpty) return null;
+    final result = await _call({
+      'action': 'comicImage',
+      'source': source,
+      'url': url,
+      'referer': referer,
+    });
+    final file = result['path'] as String? ?? '';
+    return file.isEmpty ? null : file;
+  }
+
+  @override
+  Future<NovelChapter> novelText(Drama drama, Episode episode) async =>
+      NovelChapter.fromJson(
+        await _call({
+          'action': 'novelText',
+          'source': drama.source,
+          'drama': drama.toJson(),
+          'chapter': episode.raw,
+          'index': episode.number,
+        }),
+      );
+
+  @override
+  Future<List<LibraryKind>> libraryKinds(String source) async {
+    final result = await _call({'action': 'libraryKinds', 'source': source});
+    return [
+      for (final row in result['kinds'] as List? ?? const [])
+        if (row is Map) LibraryKind.fromJson(Map<String, dynamic>.from(row)),
+    ].where((kind) => kind.id.isNotEmpty).toList();
+  }
+
+  @override
+  Future<LibraryPage> libraryItems(
+    String source,
+    String kind, {
+    int page = 1,
+  }) async {
+    final result = await _call({
+      'action': 'libraryItems',
+      'source': source,
+      'kind': kind,
+      'page': page,
+    });
+    return LibraryPage(
+      kind: kind,
+      page: page,
+      hasMore: result['hasMore'] == true,
+      items: [
+        for (final row in result['items'] as List? ?? const [])
+          if (row is Map) Drama.fromJson(Map<String, dynamic>.from(row)),
+      ],
+    );
+  }
+
+  @override
+  Future<bool> libraryWrite(
+    String source,
+    String kind,
+    Drama drama, {
+    required bool add,
+  }) async {
+    final result = await _call({
+      'action': 'libraryWrite',
+      'source': source,
+      'kind': kind,
+      'drama': drama.toJson(),
+      'add': add,
+    });
+    if (result['ok'] == true) return true;
+    throw Exception(result['message'] as String? ?? tr('该站源不支持写入收藏'));
+  }
+
+  @override
+  Future<Map<String, Object?>> moduleSettings(String source) async {
+    final result = await _call({'action': 'moduleSettings', 'source': source});
+    return Map<String, Object?>.from(result['settings'] as Map? ?? const {});
+  }
+
+  @override
+  Future<Map<String, Object?>> saveModuleSettings(
+    String source,
+    Map<String, Object?> values,
+  ) async {
+    final result = await _call({
+      'action': 'saveModuleSettings',
+      'source': source,
+      'values': values,
+    });
+    return Map<String, Object?>.from(result['settings'] as Map? ?? const {});
+  }
 
   @override
   Future<List<LiveCategory>> liveCategories(String source) async {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'app_language.dart';
+import 'reading_models.dart';
 
 const hongguoSourceId = 'hongguo';
 
@@ -27,6 +28,13 @@ class SourceSite {
     this.metadata = false,
     this.seasons = false,
     this.live = false,
+    this.comic = false,
+    this.novel = false,
+    this.libraryKinds = const [],
+    this.loginUrl = '',
+    this.loginSaveMode = '',
+    this.browserFetch = false,
+    this.settings = const {},
     this.adult = false,
     this.bundled = false,
     this.vipPrompt = true,
@@ -53,6 +61,19 @@ class SourceSite {
     metadata: json['metadata'] == true,
     seasons: json['seasons'] == true,
     live: json['live'] == true,
+    comic: json['comic'] == true,
+    novel: json['novel'] == true,
+    libraryKinds: List.unmodifiable([
+      for (final raw in json['libraryKinds'] as List? ?? const [])
+        if (raw is Map) LibraryKind.fromJson(_jsonMap(raw)),
+    ].where((kind) => kind.id.isNotEmpty)),
+    loginUrl: json['loginUrl'] as String? ?? '',
+    loginSaveMode: json['loginSaveMode'] as String? ?? '',
+    browserFetch: json['browserFetch'] == true,
+    settings: Map.unmodifiable(<String, Object?>{
+      for (final entry in (json['settings'] as Map? ?? const {}).entries)
+        '${entry.key}': entry.value,
+    }),
     adult: json['adult'] == true,
     bundled: json['bundled'] == true,
     vipPrompt: json['vipPrompt'] != false,
@@ -74,6 +95,15 @@ class SourceSite {
   final bool metadata;
   final bool seasons;
   final bool live;
+  final bool comic;
+  final bool novel;
+  final List<LibraryKind> libraryKinds;
+  bool get isReading => comic || novel;
+  final String loginUrl;
+  final String loginSaveMode;
+  final bool browserFetch;
+  final Map<String, Object?> settings;
+  bool get needsLogin => loginUrl.isNotEmpty;
   final bool adult;
   final bool bundled;
   final bool vipPrompt;
@@ -185,6 +215,7 @@ class Drama {
     required this.source,
     required this.title,
     this.sourceId = '',
+    this.kind = 'video',
     this.description = '',
     this.cover = '',
     this.episodes = 0,
@@ -203,6 +234,7 @@ class Drama {
   final String id;
   final String source;
   final String sourceId;
+  final String kind;
   final String title;
   final String description;
   final String cover;
@@ -224,11 +256,20 @@ class Drama {
     'ongoing' => tr('连载中'),
     _ => tr('状态未知'),
   };
+  bool get isComic => kind == 'comic';
+  bool get isNovel => kind == 'novel';
+  bool get isReading => isComic || isNovel;
+  String get kindLabel => isComic
+      ? tr('漫画')
+      : isNovel
+      ? tr('小说')
+      : tr('视频');
 
   factory Drama.fromJson(Map<String, dynamic> json) => Drama(
     id: json['id'] as String? ?? '',
     source: json['source'] as String? ?? 'hongguo',
     sourceId: json['sourceId'] as String? ?? '',
+    kind: json['kind'] as String? ?? 'video',
     title: json['title'] as String? ?? '短剧',
     description: json['description'] as String? ?? '',
     cover: json['cover'] as String? ?? '',
@@ -256,6 +297,7 @@ class Drama {
     'id': id,
     'source': source,
     'sourceId': sourceId,
+    'kind': kind,
     'title': title,
     'description': description,
     'cover': cover,
@@ -290,6 +332,7 @@ class Drama {
       id: id,
       source: fresh.source.isEmpty ? source : fresh.source,
       sourceId: fresh.sourceId.isEmpty ? sourceId : fresh.sourceId,
+      kind: fresh.kind.isEmpty ? kind : fresh.kind,
       title: fresh.title.isEmpty || fresh.title == '短剧' ? title : fresh.title,
       description: fresh.description.isEmpty ? description : fresh.description,
       cover: fresh.cover.isEmpty || _sameImage(cover, fresh.cover)
@@ -318,6 +361,19 @@ class Drama {
       quality: fresh.quality.isEmpty ? quality : fresh.quality,
     );
   }
+}
+
+class LibraryPage {
+  const LibraryPage({
+    this.kind = '',
+    this.page = 1,
+    this.hasMore = false,
+    this.items = const [],
+  });
+  final String kind;
+  final int page;
+  final bool hasMore;
+  final List<Drama> items;
 }
 
 bool _sameImage(String a, String b) {

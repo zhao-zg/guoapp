@@ -118,7 +118,11 @@ func parseModuleIndex(raw []byte) ([]moduleIndexEntry, error) {
 }
 
 func (engine *nativeEngine) moduleIndex(ctx context.Context) ([]moduleIndexEntry, int, error) {
-	count := len(moduleIndexAddresses)
+	return engine.fetchModuleIndex(ctx, engine.currentModuleIndexAddresses())
+}
+
+func (engine *nativeEngine) fetchModuleIndex(ctx context.Context, addresses []string) ([]moduleIndexEntry, int, error) {
+	count := len(addresses)
 	if count == 0 {
 		return nil, 0, errors.New("读取模块索引失败：无可用镜像")
 	}
@@ -131,7 +135,7 @@ func (engine *nativeEngine) moduleIndex(ctx context.Context) ([]moduleIndexEntry
 	defer cancel()
 	results := make(chan mirrorResult, count)
 	launch := func(idx int) {
-		address := moduleIndexAddresses[idx]
+		address := addresses[idx]
 		go func() {
 			raw, err := engine.fetchModuleResource(raceCtx, address, moduleIndexBytes)
 			if err == nil {
@@ -207,8 +211,11 @@ func (engine *nativeEngine) moduleStore(ctx context.Context) (map[string]any, er
 	if err != nil && len(bundled) == 0 {
 		return nil, err
 	}
+	if err == nil {
+		engine.touchModuleRepository(engine.currentModuleRepositoryAddress(), len(entries))
+	}
 	items := append(bundled, entries...)
-	result := map[string]any{"items": items}
+	result := map[string]any{"items": items, "repository": engine.moduleRepositoryStatus()}
 	if err != nil {
 		result["warning"] = err.Error()
 	}

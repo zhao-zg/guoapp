@@ -16,6 +16,8 @@ import '../downloads/download_picker_page.dart';
 import '../player/docked_playback_bar.dart';
 import '../player/playback_handle.dart';
 import '../player/playback_page.dart';
+import '../reader/comic_reader_page.dart';
+import '../reader/novel_reader_page.dart';
 import '../shell/app_shell.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/cover_backdrop.dart';
@@ -233,7 +235,8 @@ class _DetailPageState extends State<DetailPage> {
   bool get _canDownload =>
       AppScope.of(context).repository.supportsDownloads &&
       widget.store.canDownload &&
-      !(_details?.live ?? false);
+      !(_details?.live ?? false) &&
+      !(_details?.drama.isReading ?? false);
 
   bool get _ready => !_details!.loading && _details!.episodes.isNotEmpty;
 
@@ -284,6 +287,29 @@ class _DetailPageState extends State<DetailPage> {
     television: AppScope.of(context).television,
   );
 
+  void _openReader(int index) {
+    final details = _details!;
+    final episodes = details.episodes;
+    if (episodes.isEmpty) return;
+    final repository = AppScope.of(context).repository;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => details.drama.isComic
+          ? ComicReaderPage(
+              repository: repository,
+              drama: details.drama,
+              episodes: episodes,
+              startIndex: index,
+            )
+          : NovelReaderPage(
+              repository: repository,
+              drama: details.drama,
+              episodes: episodes,
+              startIndex: index,
+            ),
+    );
+    Navigator.of(context).push(route);
+  }
+
   void _detailsChanged() {
     final seasons = _details!.seasons;
     _handle?.session.syncSeasons(seasons);
@@ -294,6 +320,7 @@ class _DetailPageState extends State<DetailPage> {
 
   Future<void> _autoplay() async {
     final details = _details!;
+    if (details.drama.isReading) return;
     if (!_autoplayPending || !mounted || details.loading) return;
     _autoplayPending = false;
     if (_ready && details.allowed) {
@@ -353,6 +380,7 @@ class _DetailPageState extends State<DetailPage> {
         _watching ||
         !mounted ||
         !_ready ||
+        details.drama.isReading ||
         !details.allowed ||
         (AppScope.of(context).backgroundPlayback?.matchesDrama(
               details.drama.id,
@@ -387,6 +415,10 @@ class _DetailPageState extends State<DetailPage> {
 
   Future<bool> _play(int index, {bool resume = false}) async {
     final details = _details!;
+    if (details.drama.isReading) {
+      _openReader(index);
+      return true;
+    }
     final episode = details.episodes[index];
     if (episode.vip &&
         SourceSite.byId(details.drama.source).vipPrompt &&
@@ -1356,7 +1388,12 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   Widget _playButton(DramaDetails details, _Metrics m) {
-    final label = details.live
+    final reading = details.drama.isReading;
+    final label = reading
+        ? details.drama.isComic
+              ? tr('开始看漫画')
+              : tr('开始读小说')
+        : details.live
         ? tr('观看直播')
         : details.watch != null && details.episodes.isNotEmpty
         ? tr('继续播放 · 第 {0} 集', [details.episodes[details.resumeIndex].number])
@@ -1376,7 +1413,9 @@ class _DetailPageState extends State<DetailPage> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        icon: const Icon(Icons.play_arrow_rounded),
+        icon: Icon(
+          reading ? Icons.auto_stories_rounded : Icons.play_arrow_rounded,
+        ),
         label: FadeSwitcher(
           child: Text(
             label,

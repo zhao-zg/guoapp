@@ -319,6 +319,9 @@ func moduleError(ctx context.Context, err error) error {
 	}
 	if thrown, ok := exception.Value().(*goja.Object); ok {
 		if message := thrown.Get("message"); message != nil && !goja.IsUndefined(message) {
+			if unsupported := thrown.Get("notImplemented"); unsupported != nil && unsupported.ToBoolean() {
+				return fmt.Errorf("%w：%s", ErrLibraryWriteUnsupported, message.String())
+			}
 			if login := thrown.Get("loginRequired"); login != nil && login.ToBoolean() {
 				return SourceLoginError(message.String())
 			}
@@ -389,6 +392,7 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 	host := instance.vm.NewObject()
 	members := map[string]any{
 		"source":    id,
+		"settings":  func() map[string]any { return moduleSettingsValues(p.module.manifest.Settings, id) },
 		"dramaId":   func(sourceID string) string { return ProviderDramaID(id, sourceID) },
 		"chapterId": func(sourceID, key string) string { return ProviderChapterID(id, sourceID, key) },
 		"fetch": func(request jsFetchRequest) jsFetchResponse {

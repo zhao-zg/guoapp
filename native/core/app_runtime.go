@@ -59,6 +59,7 @@ type LibraryDrama struct {
 	Description    string   `json:"description"`
 	Cover          string   `json:"cover"`
 	Episodes       int      `json:"episodes"`
+	Kind           string   `json:"kind,omitempty"`
 	Category       string   `json:"category"`
 	VIP            *bool    `json:"vip"`
 	Heat           string   `json:"heat,omitempty"`
@@ -92,6 +93,8 @@ type nativeInput struct {
 	Page            int                     `json:"page"`
 	Query           string                  `json:"query"`
 	Category        string                  `json:"category"`
+	Kind            string                  `json:"kind"`
+	Add             bool                    `json:"add"`
 	Drama           LibraryDrama            `json:"drama"`
 	Chapter         Chapter                 `json:"chapter"`
 	Index           int                     `json:"index"`
@@ -106,8 +109,10 @@ type nativeInput struct {
 	Device          string                  `json:"device"`
 	File            string                  `json:"file"`
 	URL             string                  `json:"url"`
+	Referer         string                  `json:"referer"`
 	Host            string                  `json:"host"`
 	Cookie          string                  `json:"cookie"`
+	Values          map[string]any          `json:"values"`
 	UserAgent       string                  `json:"userAgent"`
 	Token           string                  `json:"token"`
 	Incognito       string                  `json:"incognito"`
@@ -202,10 +207,9 @@ type nativeEngine struct {
 	playbackCancel            context.CancelFunc
 	sourceCatalogMu           sync.Mutex
 	sourceCatalogs            map[string]chan struct{}
-	subscriptionLoaded        bool
-	subscription              *subscriptionConfig
-	subscriptionHistoryLoaded bool
-	subscriptionHistory       []subscriptionConfig
+	repositoryMu              sync.Mutex
+	repositoryLoaded          bool
+	repository                moduleRepositoryConfig
 }
 
 var nativeState struct {
@@ -326,7 +330,7 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 	}
 	d.loadModules()
 	webVerify.configure(directory)
-	engine.subscriptionEnsureLoaded()
+	moduleSettings.configure(directory)
 	engine.loadResourceSettings()
 	engine.covers = newNativeCoverCache(cache, d)
 	var initGroup sync.WaitGroup
@@ -457,6 +461,10 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return true, nil
 	case "resourceSettings":
 		return engine.resourceSettings(), nil
+	case "moduleSettings":
+		return engine.moduleSettings(input.Source)
+	case "saveModuleSettings":
+		return engine.saveModuleSettings(input.Source, input.Values)
 	case "saveResourceSettings":
 		return engine.saveResourceSettings(input.Settings)
 	case "controlDownloadBatch":
@@ -475,18 +483,14 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "modules":
 		items, err := engine.modules()
 		return map[string]any{"items": items}, err
-	case "subscriptionStatus":
-		return engine.subscriptionStatus(), nil
-	case "subscriptionImport":
-		return engine.subscriptionImport(ctx, input.URL)
-	case "subscriptionRefresh":
-		return engine.subscriptionRefresh(ctx)
-	case "subscriptionSwitch":
-		return engine.subscriptionSwitch(input.URL)
-	case "subscriptionForget":
-		return engine.subscriptionForget(input.URL)
-	case "subscriptionClear":
-		return engine.subscriptionClear()
+	case "moduleIndex":
+		return engine.moduleStore(ctx)
+	case "moduleRepository":
+		return engine.moduleRepositoryStatus(), nil
+	case "switchModuleRepository":
+		return engine.switchModuleRepository(ctx, input.URL)
+	case "forgetModuleRepository":
+		return engine.forgetModuleRepository(input.URL)
 	case "webVerifyStatus":
 		return engine.webVerifyStatus(), nil
 	case "webVerifyRegister":
@@ -494,8 +498,6 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "webVerifyClear":
 		webVerify.clear(input.Source)
 		return engine.webVerifyStatus(), nil
-	case "moduleIndex":
-		return engine.moduleStore(ctx)
 	case "prepareModule":
 		return engine.prepareModuleRequest(ctx, input.File, input.URL, input.Source, input.Bundled)
 	case "installModule":
@@ -593,6 +595,18 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.prepareCover(ctx, input.Drama)
 	case "detail":
 		return engine.nativeDetail(ctx, input.Drama)
+	case "comicPages":
+		return engine.readingComicPages(ctx, input)
+	case "comicImage":
+		return engine.readingComicImage(ctx, input)
+	case "novelText":
+		return engine.readingNovelText(ctx, input)
+	case "libraryKinds":
+		return engine.readingLibraryKinds(input.Source)
+	case "libraryItems":
+		return engine.readingLibraryItems(ctx, input)
+	case "libraryWrite":
+		return engine.readingLibraryWrite(ctx, input)
 	case "seasons":
 		return engine.nativeSeasons(ctx, input.Drama)
 	case "metadata":
@@ -794,13 +808,21 @@ func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama
 	if err != nil {
 		return nil, err
 	}
+	kind := p.Descriptor().Kind
 	if len(chapters) == 0 {
+		switch kind {
+		case contentKindComic:
+			return nil, errors.New("该漫画暂时没有可阅读的章节")
+		case contentKindNovel:
+			return nil, errors.New("该小说暂时没有可阅读的章节")
+		}
 		return nil, errors.New("该剧暂时没有可播放的分集")
 	}
 	if raw.ID == drama.ID {
 		drama = MergeNativeDrama(drama, NativeNormalize(raw))
 	}
 	drama.Source, drama.SourceID, drama.Episodes = source, sourceID, len(chapters)
+	drama.Kind = kind
 	if p.Descriptor().KeepDetailEpisodes {
 		drama.Episodes = max(drama.Episodes, NativeNormalize(raw).Episodes)
 	}
@@ -814,6 +836,9 @@ func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama
 func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput) (nativePlan, error) {
 	if _, _, valid := SplitProviderDramaID(input.Drama.ID); !valid {
 		return nativePlan{}, errors.New("剧集信息无效")
+	}
+	if p, ok := engine.downloader.provider(SourceFromDramaID(input.Drama.ID)); ok && p.Descriptor().Kind != contentKindVideo {
+		return nativePlan{}, errors.New("该内容不是视频，无法播放")
 	}
 	if !input.Force && engine.downloads != nil {
 		if plan, found, err := engine.downloads.localPlan(input.Drama.ID, input.Index); found || err != nil {

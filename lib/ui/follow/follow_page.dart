@@ -10,6 +10,7 @@ import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../live/live_entry_button.dart';
+import '../library/library_entry_button.dart';
 import '../settings/settings_rows.dart';
 import '../shell/app_shell.dart';
 import '../widgets/drama_grid.dart';
@@ -427,6 +428,7 @@ class _FollowPageState extends State<FollowPage> {
                       title: tr('追剧'),
                       actions: [
                         LiveEntryButton(store: widget.store),
+                        LibraryEntryButton(store: widget.store),
                         ?_refreshButtonFor(view, icon: false),
                         _editButtonFor(view, icon: false),
                       ],
@@ -495,6 +497,7 @@ class _FollowPageState extends State<FollowPage> {
                                   child: search,
                                 ),
                                 LiveEntryButton(store: widget.store),
+                                LibraryEntryButton(store: widget.store),
                                 ?refresh,
                                 edit,
                               ],

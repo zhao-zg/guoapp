@@ -218,10 +218,57 @@ class ModuleIndexEntry {
   final bool bundled;
 }
 
+class ModuleRepositoryRecord {
+  const ModuleRepositoryRecord({
+    required this.url,
+    required this.updatedAt,
+    required this.count,
+  });
+  factory ModuleRepositoryRecord.fromJson(Map<String, dynamic> json) =>
+      ModuleRepositoryRecord(
+        url: json['url'] as String? ?? '',
+        updatedAt: json['updatedAt'] as String? ?? '',
+        count: json['count'] as int? ?? 0,
+      );
+  final String url;
+  final String updatedAt;
+  final int count;
+}
+
+class ModuleRepository {
+  const ModuleRepository({
+    required this.url,
+    required this.official,
+    required this.updatedAt,
+    required this.count,
+    required this.history,
+  });
+  factory ModuleRepository.fromJson(Map<String, dynamic> json) =>
+      ModuleRepository(
+        url: json['url'] as String? ?? '',
+        official: json['official'] == true,
+        updatedAt: json['updatedAt'] as String? ?? '',
+        count: json['count'] as int? ?? 0,
+        history: [
+          for (final row in json['history'] as List? ?? const [])
+            ModuleRepositoryRecord.fromJson(
+              Map<String, dynamic>.from(row as Map),
+            ),
+        ],
+      );
+  final String url;
+  final bool official;
+  final String updatedAt;
+  final int count;
+  final List<ModuleRepositoryRecord> history;
+  String get label => official ? tr('官方仓库') : url;
+}
+
 class ModuleStore {
-  const ModuleStore(this.entries, {this.warning = ''});
+  const ModuleStore(this.entries, {this.warning = '', this.repository});
   final List<ModuleIndexEntry> entries;
   final String warning;
+  final ModuleRepository? repository;
 }
 
 /// 随安装包提供的站源：列表里固定勾选，不能取消。

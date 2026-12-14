@@ -187,3 +187,31 @@ func (p *jsProvider) LivePrograms(ctx context.Context, channelIDs []string, star
 	programs := map[string][]LiveProgram{}
 	return programs, p.call(ctx, "livePrograms", &programs, channelIDs, startMS, endMS)
 }
+
+func (p *jsProvider) ComicPages(ctx context.Context, task Task) (ComicPages, error) {
+	pages := ComicPages{}
+	return pages, p.call(ctx, "comicPages", &pages, task)
+}
+
+func (p *jsProvider) NovelText(ctx context.Context, task Task) (NovelChapter, error) {
+	chapter := NovelChapter{}
+	return chapter, p.call(ctx, "novelText", &chapter, task)
+}
+
+func (p *jsProvider) LibraryKinds() []LibraryKind {
+	return append([]LibraryKind(nil), p.module.manifest.LibraryKinds...)
+}
+
+func (p *jsProvider) LibraryItems(ctx context.Context, kind string, page int) (LibraryPage, error) {
+	result := LibraryPage{}
+	return result, p.call(ctx, "libraryItems", &result, kind, page)
+}
+
+func (p *jsProvider) LibraryWrite(ctx context.Context, kind string, drama Drama, add bool) error {
+	var result map[string]any
+	return p.call(ctx, "libraryWrite", &result, kind, drama, add)
+}
+
+func (p *jsProvider) AllowedAddress(raw string) (bool, error) {
+	return p.allowedAddress(raw)
+}

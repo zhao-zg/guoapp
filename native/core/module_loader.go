@@ -21,14 +21,15 @@ import (
 )
 
 const (
-	moduleMinAPIVersion = 1
-	moduleAPIVersion    = 3
-	moduleRuntimeJS     = "js"
-	moduleDirectory     = "modules"
-	moduleManifest      = "manifest.json"
-	moduleEntry         = "main.js"
-	moduleEntryBytes    = 4 << 20
-	moduleStatePrefix   = "module-"
+	moduleMinAPIVersion    = 1
+	moduleAPIVersion       = 3
+	moduleRuntimeJS        = "js"
+	moduleDirectory        = "modules"
+	moduleManifest         = "manifest.json"
+	moduleEntry            = "main.js"
+	moduleEntryBytes       = 4 << 20
+	moduleStatePrefix      = "module-"
+	moduleLibraryKindLimit = 16
 )
 
 var moduleIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
@@ -48,12 +49,22 @@ var moduleCapabilityTypes = map[string][]reflect.Type{
 	"catalogState":    {reflect.TypeFor[CatalogStateful]()},
 	"mediaAuth":       {reflect.TypeFor[MediaAuthorizer]()},
 	"live":            {reflect.TypeFor[LiveProvider](), reflect.TypeFor[LiveGuide]()},
+	"comic":           {reflect.TypeFor[ComicProvider]()},
+	"novel":           {reflect.TypeFor[NovelProvider]()},
+	"library":         {reflect.TypeFor[LibraryProvider]()},
 }
 
 type ModuleRanking struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+}
+
+type ModuleAuth struct {
+	Bridge   bool   `json:"bridge"`
+	SaveMode string `json:"saveMode"`
+	Type     string `json:"type"`
+	URL      string `json:"url"`
 }
 
 type ModuleManifest struct {
@@ -68,6 +79,12 @@ type ModuleManifest struct {
 	Capabilities      []string            `json:"capabilities"`
 	Adult             *bool               `json:"adult"`
 	AllowEmptyCatalog bool                `json:"allowEmptyCatalog"`
+	Comic             bool                `json:"comic"`
+	Novel             bool                `json:"novel"`
+	LibraryKinds      []LibraryKind       `json:"libraryKinds"`
+	Settings          map[string]any      `json:"settings"`
+	Auth              *ModuleAuth         `json:"auth,omitempty"`
+	BrowserFetch      bool                `json:"browserFetch"`
 
 	Group              string   `json:"group"`
 	GroupName          string   `json:"groupName"`
@@ -239,6 +256,52 @@ func parseModuleManifest(raw []byte) (ModuleManifest, map[reflect.Type]bool, err
 		searchCategories[id] = true
 		manifest.SearchCategories[index] = Category{ID: id, Name: name}
 	}
+	if err := validateModuleSettings(manifest.Settings); err != nil {
+		return manifest, nil, err
+	}
+	if err := validateModuleAuth(&manifest); err != nil {
+		return manifest, nil, err
+	}
+	if manifest.Comic && manifest.Novel {
+		return manifest, nil, errors.New("模块不能同时声明 comic 与 novel")
+	}
+	if manifest.Comic && !capabilities[reflect.TypeFor[ComicProvider]()] {
+		return manifest, nil, errors.New("声明 comic 时须同时声明 comic 能力")
+	}
+	if manifest.Novel && !capabilities[reflect.TypeFor[NovelProvider]()] {
+		return manifest, nil, errors.New("声明 novel 时须同时声明 novel 能力")
+	}
+	if len(manifest.LibraryKinds) > 0 {
+		if !capabilities[reflect.TypeFor[LibraryProvider]()] {
+			return manifest, nil, errors.New("声明 libraryKinds 时须同时声明 library 能力")
+		}
+		if len(manifest.LibraryKinds) > moduleLibraryKindLimit {
+			return manifest, nil, fmt.Errorf("书架分类最多 %d 个", moduleLibraryKindLimit)
+		}
+		kinds := map[string]bool{}
+		for index := range manifest.LibraryKinds {
+			kind := &manifest.LibraryKinds[index]
+			kind.ID = strings.TrimSpace(kind.ID)
+			kind.Name = strings.TrimSpace(kind.Name)
+			kind.Style = strings.ToLower(strings.TrimSpace(kind.Style))
+			if !moduleIDPattern.MatchString(kind.ID) {
+				return manifest, nil, errors.New("书架分类标识只能用小写字母、数字、下划线和连字符，最长 32 个字符")
+			}
+			if kind.Name == "" || len(kind.Name) > 32 {
+				return manifest, nil, errors.New("书架分类缺少名称或名称过长")
+			}
+			if kind.Style == "" {
+				kind.Style = "cover"
+			}
+			if kind.Style != "cover" && kind.Style != "avatar" {
+				return manifest, nil, fmt.Errorf("书架分类样式 %q 只支持 cover 或 avatar", kind.Style)
+			}
+			if kinds[kind.ID] {
+				return manifest, nil, errors.New("书架分类标识重复")
+			}
+			kinds[kind.ID] = true
+		}
+	}
 	return manifest, capabilities, nil
 }
 
@@ -401,7 +464,24 @@ func (module *jsModule) descriptor() SourceDescriptor {
 	if module.manifest.DynamicHosts != nil {
 		matchesHost = module.allowsDynamicHost
 	}
+	kind := contentKindVideo
+	switch {
+	case module.manifest.Comic:
+		kind = contentKindComic
+	case module.manifest.Novel:
+		kind = contentKindNovel
+	}
+	loginURL, loginSaveMode := "", ""
+	if auth := module.manifest.Auth; auth != nil {
+		loginURL, loginSaveMode = auth.URL, auth.SaveMode
+	}
 	return SourceDescriptor{
+		Kind:              kind,
+		LibraryKinds:      append([]LibraryKind(nil), module.manifest.LibraryKinds...),
+		Settings:          moduleSettingsDefaultsCopy(module.manifest.Settings),
+		LoginURL:          loginURL,
+		LoginSaveMode:     loginSaveMode,
+		BrowserFetch:      module.manifest.BrowserFetch,
 		Rankings:          rankings,
 		SearchCategories:  append([]Category(nil), module.manifest.SearchCategories...),
 		ID:                module.manifest.ID,

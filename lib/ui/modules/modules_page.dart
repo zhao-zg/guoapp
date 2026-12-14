@@ -15,9 +15,11 @@ import '../../source_account.dart';
 import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../settings/settings_rows.dart';
+import '../settings/source_access_page.dart';
 import '../settings/source_verify_page.dart';
 import 'lan_transfer_dialog.dart';
 import 'module_install.dart';
+import 'module_repository_page.dart';
 import '../settings/source_account_view.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/focus_ring.dart';
@@ -310,9 +312,7 @@ class _ModulesPageState extends State<ModulesPage>
           await _installPrepared(await _repository.prepareModule(url: url));
         case LanModuleFile(:final path):
           try {
-            await _installPrepared(
-              await _repository.prepareModule(file: path),
-            );
+            await _installPrepared(await _repository.prepareModule(file: path));
           } finally {
             try {
               await File(path).delete();
@@ -535,11 +535,36 @@ class _ModulesPageState extends State<ModulesPage>
           ),
         );
     final groups = [
-      (tr('非限制级'), [for (final entry in entries) if (!entry.adult) entry]),
-      (tr('限制级'), [for (final entry in entries) if (entry.adult) entry]),
+      (
+        tr('非限制级'),
+        [
+          for (final entry in entries)
+            if (!entry.adult) entry,
+        ],
+      ),
+      (
+        tr('限制级'),
+        [
+          for (final entry in entries)
+            if (entry.adult) entry,
+        ],
+      ),
     ];
+    final repository = bundled ? null : _index?.repository;
     return _list([
       if (warning.isNotEmpty) _Note(warning),
+      if (repository != null)
+        SettingsCard(
+          children: [
+            SettingsTile(
+              icon: Icons.cloud_outlined,
+              title: tr('在线仓库'),
+              subtitle: repository.official ? tr('官方仓库') : repository.url,
+              value: repository.count > 0 ? '${repository.count}' : null,
+              onTap: _openRepository,
+            ),
+          ],
+        ),
       if (!bundled && entries.isNotEmpty)
         SettingsCard(
           children: [
@@ -612,14 +637,33 @@ class _ModulesPageState extends State<ModulesPage>
     ]);
   }
 
+  Future<void> _openSourceAccess() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const SourceAccessPage()));
+
+  Widget _accessButton() => BarButton(
+    icon: Icons.key_outlined,
+    tooltip: tr('站源登录与参数'),
+    onPressed: _openSourceAccess,
+  );
+
   Widget _verifyButton() => BarButton(
     icon: Icons.verified_user_outlined,
     tooltip: tr('站源人机验证'),
     onPressed: _openSourceVerify,
   );
 
-  Future<void> _openSourceVerify() => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => const SourceVerifyPage()),
+  Future<void> _openSourceVerify() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const SourceVerifyPage()));
+
+  Future<void> _openRepository() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ModuleRepositoryPage(
+        repository: _index?.repository,
+        onChanged: _loadIndex,
+      ),
+    ),
   );
 
   Widget? _refreshButton() => _tabs.index == 1
@@ -775,6 +819,7 @@ class _ModulesPageState extends State<ModulesPage>
                 ),
               ),
               _verifyButton(),
+              _accessButton(),
               ?_refreshButton(),
             ],
           ),
@@ -830,7 +875,12 @@ class _ModulesPageState extends State<ModulesPage>
         : Scaffold(
             appBar: AppBar(
               title: Text(tr('模块')),
-              actions: [_verifyButton(), ?_refreshButton(), const SizedBox(width: 8)],
+              actions: [
+                _verifyButton(),
+                _accessButton(),
+                ?_refreshButton(),
+                const SizedBox(width: 8),
+              ],
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(48),
                 child: _tabBar(),
