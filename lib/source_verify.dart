@@ -13,7 +13,7 @@ final RegExp _verifyHints = RegExp(
 );
 
 final RegExp _blockHints = RegExp(
-  r'拒绝访问|Why have I been blocked|Sorry, you have been blocked|you have been blocked',
+  r'拒绝访问|拒绝当前网络|1020|Why have I been blocked|Sorry, you have been blocked|you have been blocked',
   caseSensitive: false,
 );
 

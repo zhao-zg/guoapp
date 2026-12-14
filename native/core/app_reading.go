@@ -184,6 +184,9 @@ func readingVerifyError(err error) error {
 		return nil
 	}
 	message := err.Error()
+	if strings.Contains(message, "1020") || strings.Contains(message, "拒绝访问") || strings.Contains(message, "拒绝当前网络") {
+		return errors.New("站点直接拒绝当前网络的访问（1020），请更换网络或代理后重试")
+	}
 	if strings.Contains(message, "浏览器验证") || strings.Contains(message, "Cloudflare") || strings.Contains(message, "人机验证") {
 		return errors.New("站源需要人机验证，请先完成人机验证后再试")
 	}
