@@ -292,7 +292,7 @@ Route<T> fadeRoute<T>(WidgetBuilder builder, {RouteSettings? settings}) =>
             ),
     );
 
-Route<T> instantRoute<T>(WidgetBuilder builder, {RouteSettings? settings}) =>
+PageRoute<T> instantRoute<T>(WidgetBuilder builder, {RouteSettings? settings}) =>
     PageRouteBuilder<T>(
       settings: settings,
       transitionDuration: Duration.zero,

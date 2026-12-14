@@ -439,7 +439,7 @@ class _DetailPageState extends State<DetailPage> {
     }
     _watching = true;
     _watched = handle;
-    final route = AppScope.of(context).television
+    final PageRoute<void> route = AppScope.of(context).television
         ? instantRoute<void>(
             (_) => PlaybackPage(store: widget.store, handle: handle),
           )
