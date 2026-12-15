@@ -12,6 +12,7 @@ import '../../diary_service.dart';
 import '../../local_store.dart';
 import '../../picture_in_picture.dart';
 import '../../playback_session.dart';
+import '../../playback_timeline.dart';
 import '../../wide_window.dart';
 import '../app_scope.dart';
 import 'audio_player_page.dart';
@@ -19,6 +20,7 @@ import 'landscape_player_page.dart';
 import 'mini_player.dart';
 import 'playback_handle.dart';
 import 'player_page.dart';
+import 'player_timeline_binding.dart';
 import 'portrait_player_page.dart';
 import 'television_player_page.dart';
 import 'window_fullscreen.dart';
@@ -32,7 +34,8 @@ class PlaybackPage extends StatefulWidget {
   State<PlaybackPage> createState() => _PlaybackPageState();
 }
 
-class _PlaybackPageState extends State<PlaybackPage> {
+class _PlaybackPageState extends State<PlaybackPage>
+    with PlaybackTimelineBinding, PlaybackTimelineAdapter {
   final _padFullscreen = ValueNotifier(false);
   bool _windowFullscreen = false;
   final _pageScope = FocusScopeNode(debugLabel: 'playbackPage');
@@ -47,7 +50,6 @@ class _PlaybackPageState extends State<PlaybackPage> {
   bool _televisionCached = false;
   BackgroundPlaybackController? _backgroundPlayback;
   Player? _bound;
-  final _playbackStreams = <StreamSubscription<Object>>[];
 
   PlaybackSession get _session => widget.handle.session;
 
@@ -167,26 +169,39 @@ class _PlaybackPageState extends State<PlaybackPage> {
     if (identical(player, _bound)) return;
     _unbind();
     _bound = player;
-    final stream = player.stream;
-    for (final changes in <Stream<Object>>[
-      stream.playing,
-      if (Platform.isIOS) ...[
-        stream.position,
-        stream.duration,
-        stream.buffering,
-        stream.rate,
-        stream.completed,
-      ],
-    ]) {
-      _playbackStreams.add(changes.listen((_) => _sync()));
-    }
+    bindPlaybackTimeline(player);
   }
 
   void _unbind() {
-    for (final subscription in _playbackStreams) {
-      unawaited(subscription.cancel());
-    }
-    _playbackStreams.clear();
+    releasePlaybackTimeline();
+  }
+
+  @override
+  void onPlaybackPlaying(bool playing) => _sync();
+
+  @override
+  void onPlaybackPosition(Duration position) {
+    if (Platform.isIOS) _sync();
+  }
+
+  @override
+  void onPlaybackDuration(Duration duration) {
+    if (Platform.isIOS) _sync();
+  }
+
+  @override
+  void onPlaybackBuffering(bool buffering) {
+    if (Platform.isIOS) _sync();
+  }
+
+  @override
+  void onPlaybackRate(double rate) {
+    if (Platform.isIOS) _sync();
+  }
+
+  @override
+  void onPlaybackCompleted(bool completed) {
+    if (Platform.isIOS) _sync();
   }
 
   void _sync() {
@@ -282,19 +297,10 @@ class _PlaybackPageState extends State<PlaybackPage> {
     if (target == state.position) return state.position;
     if (!await session.seekTo(target) || !current()) return null;
     if (!reached(player.state.position)) {
-      final reachedTarget = Completer<void>();
-      final subscription = player.stream.position.listen((position) {
-        if (!reachedTarget.isCompleted && (!current() || reached(position))) {
-          reachedTarget.complete();
-        }
-      });
-      try {
-        await reachedTarget.future.timeout(const Duration(seconds: 3));
-      } on TimeoutException {
-        return null;
-      } finally {
-        await subscription.cancel();
-      }
+      final settled = await PlaybackTimeline.of(
+        player,
+      ).waitForPosition((position) => !current() || reached(position));
+      if (!settled) return null;
     }
     return current() ? player.state.position : null;
   }

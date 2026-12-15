@@ -90,7 +90,7 @@ func (d *Downloader) writeRankingCacheLocked() {
 	d.writeRankingCacheSnapshot(d.snapshotRankingCacheLocked())
 }
 
-func (engine *nativeEngine) nativeRanking(ctx context.Context, input nativeInput) (any, error) {
+func (engine *nativeEngine) nativeRanking(ctx context.Context, input rankingRequest) (any, error) {
 	board, found := findRankingBoard(input.Board)
 	if !found || !nativeSourceAvailable(board.Source) {
 		return nil, errNativeBuildSource

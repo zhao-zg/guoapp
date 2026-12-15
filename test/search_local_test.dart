@@ -3,8 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('本机联想按开头优先，其次包含，同名只留先到的', () {
-    final library = LocalLibrary()
-      ..addAll(['庆余年 第二季', '庆余年', '赘婿', '赘婿与庆余年']);
+    final library = LocalLibrary()..addAll(['庆余年 第二季', '庆余年', '赘婿', '赘婿与庆余年']);
 
     final match = library.match('庆余年');
     expect(match.prefix, ['庆余年 第二季']);

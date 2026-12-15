@@ -104,7 +104,7 @@ func TestDownloadCompletedRecordsDoNotBlockEnqueue(t *testing.T) {
 	}
 
 	nextDrama := testDownloadDrama(source, "new-drama")
-	added, err := manager.enqueueContext(context.Background(), nativeInput{
+	added, err := manager.enqueueContext(context.Background(), enqueueDownloadsRequest{
 		Drama:   nextDrama,
 		Quality: 1080,
 		Entries: []nativeDownloadEpisode{
@@ -159,7 +159,7 @@ func TestDownloadPendingLimitStillEnforced(t *testing.T) {
 	}
 
 	extraDrama := testDownloadDrama(source, "extra")
-	if _, err := manager.enqueueContext(context.Background(), nativeInput{
+	if _, err := manager.enqueueContext(context.Background(), enqueueDownloadsRequest{
 		Drama:   extraDrama,
 		Quality: 720,
 		Entries: []nativeDownloadEpisode{{Index: 1, Chapter: testDownloadChapter(source, "e1", 1)}},
@@ -167,7 +167,7 @@ func TestDownloadPendingLimitStillEnforced(t *testing.T) {
 		t.Fatal("未完成任务达到上限时应拒绝新增任务")
 	}
 
-	if _, err := manager.enqueueContext(context.Background(), nativeInput{
+	if _, err := manager.enqueueContext(context.Background(), enqueueDownloadsRequest{
 		Drama:   drama,
 		Quality: 720,
 		Force:   true,
@@ -176,7 +176,7 @@ func TestDownloadPendingLimitStillEnforced(t *testing.T) {
 		t.Fatal("未完成任务达到上限时，失效的已完成任务不应再加入队列")
 	}
 
-	repaired, err := manager.enqueueContext(context.Background(), nativeInput{
+	repaired, err := manager.enqueueContext(context.Background(), enqueueDownloadsRequest{
 		Drama:   drama,
 		Quality: 720,
 		Force:   true,
@@ -397,7 +397,7 @@ func TestDownloadSnapshotSinceCache(t *testing.T) {
 	manager := newTestDownloadManager(t, source)
 
 	drama := testDownloadDrama(source, "cache-drama")
-	added, err := manager.enqueueContext(context.Background(), nativeInput{
+	added, err := manager.enqueueContext(context.Background(), enqueueDownloadsRequest{
 		Drama:   drama,
 		Quality: 1080,
 		Entries: []nativeDownloadEpisode{

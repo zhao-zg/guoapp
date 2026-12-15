@@ -212,8 +212,10 @@ class WebDavCard extends StatelessWidget {
                 subtitle: admin ? tr('启动、切回前台及记录变更时同步') : adminOnly,
                 value: controller.config.autoSync,
                 onChanged: admin
-                    ? (value) =>
-                          saveSetting(context, () => controller.setAutoSync(value))
+                    ? (value) => saveSetting(
+                        context,
+                        () => controller.setAutoSync(value),
+                      )
                     : null,
               ),
               SettingsTile(
@@ -236,18 +238,11 @@ class WebDavCard extends StatelessWidget {
                   final choice = await showOptionDialog<String>(
                     context,
                     title: tr('选择覆盖方向'),
-                    options: {
-                      'push': tr('用本机覆盖云端'),
-                      'pull': tr('用云端覆盖本机'),
-                    },
+                    options: {'push': tr('用本机覆盖云端'), 'pull': tr('用云端覆盖本机')},
                     selected: null,
                   );
                   if (choice == null || !context.mounted) return;
-                  await _overwrite(
-                    context,
-                    controller,
-                    push: choice == 'push',
-                  );
+                  await _overwrite(context, controller, push: choice == 'push');
                 },
               ),
             ],
@@ -410,9 +405,9 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
               ),
               Text(
                 tr('WebDAV 仅同步当前用户的追剧、历史和搜索，密码仅存本机。'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
               ),
               if (_status case final message?)
                 Text(

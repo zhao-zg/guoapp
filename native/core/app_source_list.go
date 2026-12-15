@@ -4,6 +4,7 @@ type nativeSourceInfo struct {
 	ID               string            `json:"id"`
 	Name             string            `json:"name"`
 	Description      string            `json:"description"`
+	Category         string            `json:"category,omitempty"`
 	Group            string            `json:"group"`
 	GroupName        string            `json:"groupName"`
 	EntryName        string            `json:"entryName"`
@@ -42,7 +43,7 @@ func (engine *nativeEngine) sourceList() []nativeSourceInfo {
 			continue
 		}
 		info := nativeSourceInfo{
-			ID: id, Name: descriptor.Name, Description: descriptor.Description,
+			ID: id, Name: descriptor.Name, Description: descriptor.Description, Category: descriptor.Category,
 			Group: descriptor.Group, GroupName: descriptor.GroupName, EntryName: descriptor.EntryName,
 			Available: nativeSourceAvailable(id), VIPPrompt: !descriptor.SkipVIPPrompt, Adult: descriptor.Adult,
 			Bundled: isBundledModule(id),

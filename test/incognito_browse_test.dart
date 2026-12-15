@@ -4,6 +4,7 @@ import 'package:buliao_app/diary_service.dart';
 import 'package:buliao_app/follow_updater.dart';
 import 'package:buliao_app/models.dart';
 import 'package:buliao_app/playback_session.dart';
+import 'package:buliao_app/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_player.dart';

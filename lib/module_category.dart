@@ -47,6 +47,7 @@ const _categoryKeys = <String, ModuleCategory>{
 };
 
 const _overrides = <String, ModuleCategory>{
+  'hongguo': ModuleCategory.drama,
   'ehentai': ModuleCategory.comic,
   'hanime1': ModuleCategory.anime,
   '17rip': ModuleCategory.video,
@@ -139,8 +140,13 @@ ModuleCategory moduleCategoryOfModule(SourceModule module) => moduleCategoryOf(
   adult: module.adult,
 );
 
-ModuleCategory moduleCategoryOfSite(SourceSite site) =>
-    moduleCategoryOf(id: site.id, name: site.name, adult: site.adult);
+ModuleCategory moduleCategoryOfSite(SourceSite site) => moduleCategoryOf(
+  id: site.id,
+  name: site.name,
+  description: site.description,
+  category: site.category,
+  adult: site.adult,
+);
 
 List<(ModuleCategory, List<T>)> groupModulesByCategory<T>(
   Iterable<T> items,

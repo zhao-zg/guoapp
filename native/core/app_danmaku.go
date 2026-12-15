@@ -84,7 +84,7 @@ func sliceOfflineDanmaku(cached nativeOfflineDanmaku, episodeID string, startMS,
 	}
 }
 
-func (engine *nativeEngine) nativeDanmaku(ctx context.Context, input nativeInput) (DanmakuPage, error) {
+func (engine *nativeEngine) nativeDanmaku(ctx context.Context, input danmakuRequest) (DanmakuPage, error) {
 	if input.StartMS < 0 || input.DurationMS <= input.StartMS || input.DurationMS > DanmakuMaxDurationMS {
 		return DanmakuPage{}, errors.New("弹幕时间范围无效")
 	}

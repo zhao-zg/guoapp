@@ -240,12 +240,15 @@ class SettingsSection extends StatelessWidget {
             subtitle: tr(
               '网络视频提前缓冲的时长倍率；4K 或网络不稳定时可调高，数值越大起播越慢但更不容易卡顿。下次打开视频时生效',
             ),
-            options: {for (final level in playbackBufferLevels) level: '$level'},
+            options: {
+              for (final level in playbackBufferLevels) level: '$level',
+            },
             value: preferences.bufferLevel,
             onChanged: (level) =>
                 savePreferences(preferences.copyWith(bufferLevel: level)),
           ),
-          if (Platform.isAndroid && preferences.androidEngine == AndroidPlayerEngine.exoplayer)
+          if (Platform.isAndroid &&
+              preferences.androidEngine == AndroidPlayerEngine.exoplayer)
             ValueTile<int>(
               title: tr('渲染分辨率上限'),
               subtitle: tr(
@@ -259,8 +262,9 @@ class SettingsSection extends StatelessWidget {
                 2160: '2160P',
               },
               value: preferences.maxTextureHeight,
-              onChanged: (height) =>
-                  savePreferences(preferences.copyWith(maxTextureHeight: height)),
+              onChanged: (height) => savePreferences(
+                preferences.copyWith(maxTextureHeight: height),
+              ),
             ),
         ],
       ),
@@ -327,7 +331,8 @@ class SettingsSection extends StatelessWidget {
                   preferences.preload &&
                   preferences.preopens(television: television),
               onChanged: preferences.preload
-                  ? (value) => savePreferences(preferences.copyWith(preopen: value))
+                  ? (value) =>
+                        savePreferences(preferences.copyWith(preopen: value))
                   : null,
             ),
           ?_editorError(),
@@ -545,8 +550,10 @@ class SettingsSection extends StatelessWidget {
                   : tr('需先开启封面模糊按钮'),
               value: store.blurCoversButton && store.blurAllCovers,
               onChanged: store.blurCoversButton
-                  ? (value) =>
-                        saveSetting(context, () => store.setBlurAllCovers(value))
+                  ? (value) => saveSetting(
+                      context,
+                      () => store.setBlurAllCovers(value),
+                    )
                   : null,
             ),
             ValueTile<String>(

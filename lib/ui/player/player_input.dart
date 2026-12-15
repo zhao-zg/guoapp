@@ -69,8 +69,7 @@ class PlayerInputController {
     // 直播没有时移，快进/快退与上一集/下一集在直播下都是死键，统一转成换台。
     if (playback.live && onSwitchChannel != null) {
       switch (action) {
-        case PlayerInputAction.seekForward ||
-            PlayerInputAction.nextEpisode:
+        case PlayerInputAction.seekForward || PlayerInputAction.nextEpisode:
           onSwitchChannel!(1);
           return;
         case PlayerInputAction.seekBackward ||

@@ -223,15 +223,11 @@ Future<void> _startUpdate(BuildContext context, AppUpdate update) async {
     case UpdateInstallOutcome.permissionRequired:
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(tr('请允许安装未知应用，返回后会自动继续安装'))),
-        );
+        ..showSnackBar(SnackBar(content: Text(tr('请允许安装未知应用，返回后会自动继续安装'))));
     case UpdateInstallOutcome.denied:
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(tr('未获得安装权限，已改为打开发布页'))),
-        );
+        ..showSnackBar(SnackBar(content: Text(tr('未获得安装权限，已改为打开发布页'))));
       await _openRelease(context, update.url);
     case UpdateInstallOutcome.failed:
       final message = result?.message ?? '';

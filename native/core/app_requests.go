@@ -13,15 +13,15 @@ type nativeReadRequest struct {
 	updated  time.Time
 }
 
-func validNativeRead(input nativeInput) bool {
-	return input.Sequence > 0 && len(input.Session) > 0 && len(input.Session) <= 128 &&
-		strings.IndexFunc(input.Session, func(r rune) bool {
+func validNativeRead(session string, sequence int64) bool {
+	return sequence > 0 && len(session) > 0 && len(session) <= 128 &&
+		strings.IndexFunc(session, func(r rune) bool {
 			return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || strings.ContainsRune("-_:.", r))
 		}) < 0
 }
 
-func (engine *nativeEngine) beginRead(ctx context.Context, input nativeInput) (context.Context, func(), error) {
-	if !validNativeRead(input) {
+func (engine *nativeEngine) beginRead(ctx context.Context, session string, sequence int64) (context.Context, func(), error) {
+	if !validNativeRead(session, sequence) {
 		return nil, nil, errors.New("请求标记无效")
 	}
 	for {
@@ -30,8 +30,8 @@ func (engine *nativeEngine) beginRead(ctx context.Context, input nativeInput) (c
 		}
 		engine.readMu.Lock()
 		engine.prepareReadsLocked()
-		previous := engine.reads[input.Session]
-		if input.Sequence <= previous.sequence {
+		previous := engine.reads[session]
+		if sequence <= previous.sequence {
 			engine.readMu.Unlock()
 			return nil, nil, context.Canceled
 		}
@@ -53,7 +53,7 @@ func (engine *nativeEngine) beginRead(ctx context.Context, input nativeInput) (c
 			continue
 		}
 		work, cancel := context.WithCancel(ctx)
-		engine.reads[input.Session] = nativeReadRequest{sequence: input.Sequence, cancel: cancel, updated: time.Now()}
+		engine.reads[session] = nativeReadRequest{sequence: sequence, cancel: cancel, updated: time.Now()}
 		engine.readCount++
 		engine.readMu.Unlock()
 		finish := func() {
@@ -61,9 +61,9 @@ func (engine *nativeEngine) beginRead(ctx context.Context, input nativeInput) (c
 			engine.readMu.Lock()
 			defer engine.readMu.Unlock()
 			engine.readCount--
-			if request := engine.reads[input.Session]; request.sequence == input.Sequence {
+			if request := engine.reads[session]; request.sequence == sequence {
 				request.cancel, request.updated = nil, time.Now()
-				engine.reads[input.Session] = request
+				engine.reads[session] = request
 			}
 			engine.notifyReadsLocked()
 		}
@@ -89,20 +89,20 @@ func (engine *nativeEngine) prepareReadsLocked() {
 	}
 }
 
-func (engine *nativeEngine) cancelRead(input nativeInput) {
-	if !validNativeRead(input) {
+func (engine *nativeEngine) cancelRead(session string, sequence int64) {
+	if !validNativeRead(session, sequence) {
 		return
 	}
 	engine.readMu.Lock()
 	defer engine.readMu.Unlock()
 	engine.prepareReadsLocked()
-	previous := engine.reads[input.Session]
-	if input.Sequence < previous.sequence {
+	previous := engine.reads[session]
+	if sequence < previous.sequence {
 		return
 	}
 	if previous.cancel != nil {
 		previous.cancel()
 	}
-	engine.reads[input.Session] = nativeReadRequest{sequence: input.Sequence, updated: time.Now()}
+	engine.reads[session] = nativeReadRequest{sequence: sequence, updated: time.Now()}
 	engine.notifyReadsLocked()
 }

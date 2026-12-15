@@ -11,10 +11,7 @@ func fillNativeReads(t *testing.T, engine *nativeEngine) []func() {
 	t.Helper()
 	finishes := make([]func(), 0, 16)
 	for index := 0; index < 16; index += 1 {
-		_, finish, err := engine.beginRead(context.Background(), nativeInput{
-			Session:  fmt.Sprintf("busy-%d", index),
-			Sequence: 1,
-		})
+		_, finish, err := engine.beginRead(context.Background(), fmt.Sprintf("busy-%d", index), 1)
 		if err != nil {
 			t.Fatalf("占满读取名额失败: %v", err)
 		}
@@ -36,10 +33,7 @@ func TestBeginReadQueuesWhenBusy(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		_, finish, err := engine.beginRead(ctx, nativeInput{
-			Session:  "queued",
-			Sequence: 1,
-		})
+		_, finish, err := engine.beginRead(ctx, "queued", 1)
 		if err == nil {
 			finish()
 		}
@@ -76,10 +70,7 @@ func TestCancelReadAbortsQueuedRead(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		_, finish, err := engine.beginRead(ctx, nativeInput{
-			Session:  "queued",
-			Sequence: 1,
-		})
+		_, finish, err := engine.beginRead(ctx, "queued", 1)
 		if err == nil {
 			finish()
 		}
@@ -87,7 +78,7 @@ func TestCancelReadAbortsQueuedRead(t *testing.T) {
 	}()
 	time.Sleep(20 * time.Millisecond)
 
-	engine.cancelRead(nativeInput{Session: "queued", Sequence: 1})
+	engine.cancelRead("queued", 1)
 	select {
 	case err := <-result:
 		if err != context.Canceled {

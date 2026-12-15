@@ -75,11 +75,10 @@ class _LibraryShelfPageState extends State<LibraryShelfPage> {
       if (site.libraryKinds.isNotEmpty) site,
   ];
 
-  List<LibraryKind> get _kinds =>
-      _sources
-          .where((site) => site.id == _source)
-          .expand((site) => site.libraryKinds)
-          .toList();
+  List<LibraryKind> get _kinds => _sources
+      .where((site) => site.id == _source)
+      .expand((site) => site.libraryKinds)
+      .toList();
 
   @override
   void initState() {
@@ -100,11 +99,9 @@ class _LibraryShelfPageState extends State<LibraryShelfPage> {
       _error = null;
     });
     try {
-      final page = await AppScope.of(context).repository.libraryItems(
-        _source,
-        _kind,
-        page: _page,
-      );
+      final page = await AppScope.of(
+        context,
+      ).repository.libraryItems(_source, _kind, page: _page);
       if (!mounted) return;
       setState(() {
         _items = [..._items, ...page.items];
@@ -160,10 +157,8 @@ class _LibraryShelfPageState extends State<LibraryShelfPage> {
                 ChoiceChip(
                   label: Text(site.entryName),
                   selected: site.id == _source,
-                  onSelected: (_) => _select(
-                    site.id,
-                    site.libraryKinds.first.id,
-                  ),
+                  onSelected: (_) =>
+                      _select(site.id, site.libraryKinds.first.id),
                 ),
             ],
           ),
@@ -232,10 +227,7 @@ class _LibraryShelfPageState extends State<LibraryShelfPage> {
                       dimension: 24,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : TextButton(
-                      onPressed: _nextPage,
-                      child: Text(tr('加载更多')),
-                    ),
+                  : TextButton(onPressed: _nextPage, child: Text(tr('加载更多'))),
             ),
           );
         }

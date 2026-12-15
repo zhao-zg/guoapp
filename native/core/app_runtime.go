@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -71,55 +72,6 @@ type LibraryDrama struct {
 	Badge          string   `json:"badge,omitempty"`
 	Remark         string   `json:"remark,omitempty"`
 	Quality        string   `json:"quality,omitempty"`
-}
-
-type nativeInput struct {
-	Message         string                  `json:"message"`
-	SystemProxy     nativeSystemProxy       `json:"systemProxy"`
-	Settings        nativeResourceSettings  `json:"settings"`
-	JobIDs          []string                `json:"jobIds"`
-	PlaybackSession string                  `json:"playbackSession"`
-	StartMS         int64                   `json:"startMs"`
-	DurationMS      int64                   `json:"durationMs"`
-	Board           string                  `json:"board"`
-	Entries         []nativeDownloadEpisode `json:"entries"`
-	JobID           string                  `json:"jobId"`
-	Command         string                  `json:"command"`
-	Action          string                  `json:"action"`
-	Directory       string                  `json:"directory"`
-	Cache           string                  `json:"cache"`
-	Downloads       string                  `json:"downloads"`
-	Source          string                  `json:"source"`
-	Page            int                     `json:"page"`
-	Query           string                  `json:"query"`
-	Category        string                  `json:"category"`
-	Kind            string                  `json:"kind"`
-	Add             bool                    `json:"add"`
-	Drama           LibraryDrama            `json:"drama"`
-	Chapter         Chapter                 `json:"chapter"`
-	Index           int                     `json:"index"`
-	Quality         int                     `json:"quality"`
-	Session         string                  `json:"session"`
-	Sequence        int64                   `json:"sequence"`
-	Force           bool                    `json:"force"`
-	Bundled         bool                    `json:"bundled"`
-	Version         string                  `json:"version"`
-	Since           string                  `json:"since"`
-	Account         json.RawMessage         `json:"account"`
-	Device          string                  `json:"device"`
-	File            string                  `json:"file"`
-	URL             string                  `json:"url"`
-	Referer         string                  `json:"referer"`
-	Host            string                  `json:"host"`
-	Cookie          string                  `json:"cookie"`
-	Values          map[string]any          `json:"values"`
-	UserAgent       string                  `json:"userAgent"`
-	Token           string                  `json:"token"`
-	Incognito       string                  `json:"incognito"`
-	Clear           bool                    `json:"clear"`
-	ChannelIDs      []string                `json:"channelIds"`
-	From            int64                   `json:"from"`
-	To              int64                   `json:"to"`
 }
 
 type nativeCatalogResult struct {
@@ -359,11 +311,11 @@ func NativeRequest(raw string) (result string) {
 			result = `{"ok":false,"error":"本地核心处理失败，请重试"}`
 		}
 	}()
-	input := nativeInput{Settings: defaultResourceSettings()}
-	if len(raw) > 1<<20 || json.Unmarshal([]byte(raw), &input) != nil {
+	var body map[string]json.RawMessage
+	if len(raw) > 1<<20 || json.Unmarshal([]byte(raw), &body) != nil {
 		return `{"ok":false,"error":"请求格式无效"}`
 	}
-	data, err := nativeDispatch(input)
+	data, err := nativeDispatch(json.RawMessage(raw))
 	envelope := nativeEnvelope{OK: err == nil}
 	if err != nil {
 		envelope.Error = PublicError(err).Error()
@@ -385,271 +337,84 @@ func NativeRequest(raw string) (result string) {
 	} else {
 		envelope.Data = data
 	}
-	body, marshalErr := json.Marshal(envelope)
+	bodyBytes, marshalErr := json.Marshal(envelope)
 	if marshalErr != nil {
 		return `{"ok":false,"error":"无法读取站源返回的数据"}`
 	}
-	return string(body)
+	return string(bodyBytes)
 }
 
-func nativeDispatch(input nativeInput) (any, error) {
-	if err := nativeAuthorizeInput(input); err != nil {
+func nativeInitialize(request initializeRequest) (any, error) {
+	nativeState.Lock()
+	if nativeState.engine == nil {
+		engine, err := newNativeEngine(request.Directory, request.Cache, request.Downloads)
+		if err != nil {
+			nativeState.Unlock()
+			return nil, err
+		}
+		nativeState.engine = engine
+	}
+	engine := nativeState.engine
+	nativeState.Unlock()
+	return map[string]any{"version": "0.2.17", "standalone": true, "sources": engine.sourceList()}, nil
+}
+
+func nativeDispatch(raw json.RawMessage) (any, error) {
+	var envelope actionEnvelope
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return nil, errors.New("请求格式无效")
+	}
+	var authorization actionAuthorization
+	if err := json.Unmarshal(raw, &authorization); err != nil {
+		return nil, errors.New("请求格式无效")
+	}
+	if err := authorizeAction(envelope.Action, authorization); err != nil {
 		return nil, err
 	}
-	nativeState.Lock()
-	if input.Action == "initialize" {
-		if nativeState.engine == nil {
-			engine, err := newNativeEngine(input.Directory, input.Cache, input.Downloads)
-			if err != nil {
-				nativeState.Unlock()
-				return nil, err
-			}
-			nativeState.engine = engine
-		}
-		engine := nativeState.engine
-		nativeState.Unlock()
-		return map[string]any{"version": "0.2.17", "standalone": true, "sources": engine.sourceList()}, nil
+	actionName := envelope.Action
+	if actionName == "soraniAccount" {
+		actionName = "sourceAccount"
 	}
+	spec, supported := nativeActions[actionName]
+	if envelope.Action == "initialize" {
+		if !supported {
+			return nil, errors.New("不支持的应用操作")
+		}
+		return spec.invoke(nil, context.Background(), envelope, raw)
+	}
+	nativeState.Lock()
 	engine := nativeState.engine
 	nativeState.Unlock()
 	if engine == nil {
 		return nil, errors.New("应用核心尚未就绪，请重新打开应用")
 	}
-	if validIncognitoMode(input.Incognito) {
-		engine.syncIncognito(input.Incognito, input.Action == "setIncognito" && input.Clear)
+	if validIncognitoMode(envelope.Incognito) {
+		engine.syncIncognito(envelope.Incognito, envelope.Action == "setIncognito" && envelope.Clear)
 	}
-	if input.Action == "setIncognito" {
-		if !validIncognitoMode(input.Incognito) {
-			return nil, errors.New("无痕模式无效")
-		}
-		return true, nil
+	if envelope.Action == "setIncognito" && !validIncognitoMode(envelope.Incognito) {
+		return nil, errors.New("无痕模式无效")
 	}
-	duration := 60 * time.Second
-	if input.Action == "moveDownloads" || input.Action == "deleteAllData" {
-		duration = 10 * time.Minute
-	} else if input.Action == "cacheDownloadDanmaku" {
-		duration = 2 * time.Minute
-	} else if input.Action == "danmaku" {
-		duration = 10 * time.Second
-	} else if input.Action == "preload" {
-		duration = 15 * time.Second
+	if !supported {
+		return nil, errors.New("不支持的应用操作")
+	}
+	duration := spec.timeout
+	if duration <= 0 {
+		duration = 60 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), duration)
 	defer cancel()
-	if input.Action == "danmaku" || input.Action == "preload" || input.Session != "" && (input.Action == "catalog" || input.Action == "categories" || input.Action == "suggestions" || input.Action == "recommendations" || input.Action == "metadata") {
-		work, finish, err := engine.beginRead(ctx, input)
+	if spec.read == readAlways || spec.read == readWithSession && envelope.Session != "" {
+		work, finish, err := engine.beginRead(ctx, envelope.Session, envelope.Sequence)
 		if err != nil {
 			return nil, err
 		}
 		defer finish()
 		ctx = work
 	}
-	switch input.Action {
-	case "recordVideoDiagnostic":
-		if engine.downloader == nil || engine.downloader.diagnostics == nil ||
-			engine.downloader.incognitoMode() == "all" ||
-			(input.Source != "" && engine.downloader.isIncognito(input.Source)) {
-			return true, nil
-		}
-		message := Truncate(redactErrorString(input.Message), 4096)
-		return true, engine.downloader.diagnostics.write(diagnosticEvent{
-			Event: "video.decoder", Level: "info", Source: input.Source, Message: message,
-		})
-	case "updateSystemProxy":
-		return true, engine.updateSystemProxy(input.SystemProxy)
-	case "resetNetwork":
-		engine.resetNetwork()
-		return true, nil
-	case "resourceSettings":
-		return engine.resourceSettings(), nil
-	case "moduleSettings":
-		return engine.moduleSettings(input.Source)
-	case "saveModuleSettings":
-		return engine.saveModuleSettings(input.Source, input.Values)
-	case "saveResourceSettings":
-		return engine.saveResourceSettings(input.Settings)
-	case "controlDownloadBatch":
-		return engine.downloads.controlBatch(ctx, input.JobIDs, input.Command)
-	case "preload":
-		return engine.nativePreload(ctx, input)
-	case "danmaku":
-		return engine.nativeDanmaku(ctx, input)
-	case "cancelRead":
-		engine.cancelRead(input)
-		return true, nil
-	case "recommendations":
-		return engine.nativeRecommendations(ctx, input)
-	case "cachedRecommendations":
-		return engine.cachedRecommendations(nativeActionSource(input), input.Category)
-	case "modules":
-		items, err := engine.modules()
-		return map[string]any{"items": items}, err
-	case "moduleIndex":
-		return engine.moduleStore(ctx)
-	case "moduleRepository":
-		return engine.moduleRepositoryStatus(), nil
-	case "switchModuleRepository":
-		return engine.switchModuleRepository(ctx, input.URL)
-	case "forgetModuleRepository":
-		return engine.forgetModuleRepository(input.URL)
-	case "webVerifyStatus":
-		return engine.webVerifyStatus(), nil
-	case "webVerifyRegister":
-		return engine.webVerifyRegister(input)
-	case "webVerifyClear":
-		webVerify.clear(input.Source)
-		return engine.webVerifyStatus(), nil
-	case "prepareModule":
-		return engine.prepareModuleRequest(ctx, input.File, input.URL, input.Source, input.Bundled)
-	case "installModule":
-		return engine.installModule(input.Token)
-	case "installModulePack":
-		return engine.installModulePack(input.Token)
-	case "uninstallModule":
-		return engine.uninstallModule(input.Source)
-	case "updateBundledModules":
-		return engine.updateBundledModules(ctx)
-	case "sourceDevices":
-		return engine.sourceDevices(ctx, nativeActionSource(input), input.Command == "register")
-	case "soraniAccount", "sourceAccount":
-		return engine.sourceAccount(ctx, nativeActionSource(input), input.Command, input.Account)
-	case "rankingBoards":
-		boards := []RankingBoard{}
-		for _, board := range allRankingBoards() {
-			if nativeSourceAvailable(board.Source) {
-				boards = append(boards, board)
-			}
-		}
-		return map[string]any{"items": boards}, nil
-	case "rankings":
-		return engine.nativeRanking(ctx, input)
-	case "suggestions":
-		items, err := engine.suggestions(ctx, nativeActionSource(input), input.Query)
-		return map[string]any{"items": items}, err
-	case "liveCategories":
-		items, err := engine.liveCategories(ctx, nativeActionSource(input))
-		return map[string]any{"items": items}, err
-	case "liveChannels":
-		items, err := engine.liveChannels(ctx, nativeActionSource(input), input.Category)
-		return map[string]any{"items": items}, err
-	case "liveNow":
-		windows, err := engine.liveNow(ctx, nativeActionSource(input), input.ChannelIDs)
-		return map[string]any{"windows": windows}, err
-	case "livePrograms":
-		programs, err := engine.livePrograms(ctx, nativeActionSource(input), input.ChannelIDs, input.From, input.To)
-		return map[string]any{"programs": programs}, err
-	case "downloadDirectory":
-		engine.downloads.mu.Lock()
-		root := engine.downloads.root
-		engine.downloads.mu.Unlock()
-		return map[string]string{"directory": root}, nil
-	case "storage":
-		return engine.storage()
-	case "installId":
-		id, err := engine.installID()
-		return map[string]string{"id": id}, err
-	case "cache":
-		return map[string]int64{"bytes": engine.cacheBytes()}, nil
-	case "clearCache":
-		return true, engine.clearCache()
-	case "deleteAllData":
-		leftover, err := engine.deleteAllData()
-		return map[string]any{"leftover": leftover}, err
-	case "moveDownloads":
-		leftover, reason, err := engine.moveDownloads(ctx, input.Directory)
-		return map[string]string{"leftover": leftover, "leftoverReason": reason}, err
-	case "workLease":
-		count, err := engine.workLease(input.JobID, input.Command)
-		return map[string]int{"count": count}, err
-	case "downloads":
-		return engine.downloads.snapshotSince(input.Since)
-	case "enqueueDownloads":
-		added, err := engine.downloads.enqueueContext(ctx, input)
-		return map[string]int{"added": added}, err
-	case "controlDownloads":
-		return true, engine.downloads.control(input.JobID, input.Command)
-	case "beginConversion":
-		return engine.downloads.beginConversion(input.JobID)
-	case "finishConversion":
-		return true, engine.downloads.finishConversion(input.JobID, input.Command, input.DurationMS)
-	case "cacheDownloadDanmaku":
-		return engine.cacheDownloadDanmaku(ctx, input.JobID, input.DurationMS)
-	case "localPlayback":
-		plan, _, err := engine.downloads.localPlan(input.Drama.ID, input.Index)
-		if err == nil {
-			plan = engine.attachLocalPlayback(ctx, plan, input.Drama.ID, input.Index)
-		}
-		return plan, err
-	case "catalog":
-		return engine.nativeCatalog(ctx, input)
-	case "cached":
-		if !ValidNativeCategory(canonicalProviderSource(input.Source), input.Category) {
-			return nil, errors.New("内容分类无效")
-		}
-		return engine.nativeCached(nativeCatalogKey(input.Source, input.Category)), nil
-	case "categories":
-		items, err := engine.nativeCategories(ctx, input.Source, input.Force)
-		return map[string]any{"items": items}, err
-	case "cover":
-		return engine.loadCover(ctx, input.Drama, input.Force)
-	case "prepareCover":
-		return engine.prepareCover(ctx, input.Drama)
-	case "detail":
-		return engine.nativeDetail(ctx, input.Drama)
-	case "comicPages":
-		return engine.readingComicPages(ctx, input)
-	case "comicImage":
-		return engine.readingComicImage(ctx, input)
-	case "novelText":
-		return engine.readingNovelText(ctx, input)
-	case "libraryKinds":
-		return engine.readingLibraryKinds(input.Source)
-	case "libraryItems":
-		return engine.readingLibraryItems(ctx, input)
-	case "libraryWrite":
-		return engine.readingLibraryWrite(ctx, input)
-	case "seasons":
-		return engine.nativeSeasons(ctx, input.Drama)
-	case "metadata":
-		return engine.nativeMetadata(ctx, input.Drama)
-	case "followCheck":
-		return engine.nativeFollowCheck(ctx, input.Drama, input.Force)
-	case "followSeasons":
-		return engine.nativeFollowSeasons(ctx, input.Drama, input.Force)
-	case "resolve", "fallback":
-		playback, finish, err := engine.nativeBeginPlayback(ctx, input.Sequence)
-		if err != nil {
-			return nil, err
-		}
-		defer finish()
-		if input.Action == "fallback" {
-			return engine.nativeNextPlayback(playback, input.Session)
-		}
-		return engine.nativeResolve(playback, input)
-	case "cancelPlayback":
-		engine.nativeCancelPlayback(input.Sequence)
-		return true, nil
-	case "release":
-		engine.nativeReleasePlayback(input.Session)
-		return true, nil
-	case "cast":
-		return engine.nativeCast(ctx, input)
-	case "checkUpdate":
-		return engine.checkUpdate(ctx, input.Version)
-	case "resolveUpdateDownload":
-		resolved, err := engine.resolveUpdateDownload(ctx, input.URL)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]string{"url": resolved}, nil
-	case "reportUsage":
-		return true, engine.reportUsage(ctx, input.Version)
-	default:
-		return nil, errors.New("不支持的应用操作")
-	}
+	return spec.invoke(engine, ctx, envelope, raw)
 }
 
-func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput) (nativeCatalogResult, error) {
+func (engine *nativeEngine) nativeCatalog(ctx context.Context, input catalogRequest) (nativeCatalogResult, error) {
 	source := canonicalProviderSource(input.Source)
 	if !registeredProviderSource(source) {
 		return nativeCatalogResult{}, errors.New("请选择有效站源")
@@ -851,11 +616,13 @@ func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama
 	return map[string]any{"drama": drama, "chapters": chapters, "warning": warning}, nil
 }
 
-func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput) (nativePlan, error) {
+func (engine *nativeEngine) nativeResolve(ctx context.Context, input resolveRequest) (nativePlan, error) {
+	started := time.Now()
+	source := SourceFromDramaID(input.Drama.ID)
 	if _, _, valid := SplitProviderDramaID(input.Drama.ID); !valid {
 		return nativePlan{}, errors.New("剧集信息无效")
 	}
-	if p, ok := engine.downloader.provider(SourceFromDramaID(input.Drama.ID)); ok && p.Descriptor().Kind != contentKindVideo {
+	if p, ok := engine.downloader.provider(source); ok && p.Descriptor().Kind != contentKindVideo {
 		return nativePlan{}, errors.New("该内容不是视频，无法播放")
 	}
 	if !input.Force && engine.downloads != nil {
@@ -863,16 +630,22 @@ func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput
 			if err == nil {
 				plan = engine.attachLocalPlayback(ctx, plan, input.Drama.ID, input.Index)
 			}
+			status := "ok"
+			if err != nil {
+				status = "error"
+			}
+			recordPlaybackPerf(engine.downloader, source, perfMessage("resolve", started, fmt.Sprintf("strategy=local status=%s", status)))
 			return plan, err
 		}
 	}
 	task := Task{DramaID: input.Drama.ID, DramaTitle: input.Drama.Title, Chapter: input.Chapter, Index: input.Index}
 	media, err := engine.downloader.resolveProviderMedia(ctx, task)
 	if err != nil {
+		recordPlaybackPerf(engine.downloader, source, perfMessage("resolve", started, "strategy=provider status=error"))
 		return nativePlan{}, err
 	}
 	choice := nativePlaybackChoices(media, input.Quality)
-	choice.source = SourceFromDramaID(task.DramaID)
+	choice.source = srcOr(source, SourceFromDramaID(task.DramaID))
 	if p, ok := engine.downloader.provider(choice.source); ok {
 		if danmaku, ok := providerAs[DanmakuProvider](p); ok {
 			if series, video, valid := danmaku.DanmakuIDs(task); valid {
@@ -880,5 +653,18 @@ func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput
 			}
 		}
 	}
-	return engine.nativeOpenPlayback(ctx, choice)
+	plan, err := engine.nativeOpenPlayback(ctx, choice)
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	recordPlaybackPerf(engine.downloader, source, perfMessage("resolve", started, fmt.Sprintf("strategy=provider status=%s", status)))
+	return plan, err
+}
+
+func srcOr(value, fallback string) string {
+	if value != "" {
+		return value
+	}
+	return fallback
 }

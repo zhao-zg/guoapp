@@ -615,7 +615,9 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 			started := time.Now()
 			copied := stream.nativeCopySegment(writer, reader, ctx, session, asset, declared, request.Header.Get("Range") != "")
 			if copied > 0 {
-				session.recordSegmentFetch(time.Since(started))
+				elapsed := time.Since(started)
+				session.recordSegmentFetch(elapsed)
+				recordPlaybackPerf(stream.downloader, session.source, fmt.Sprintf("phase=stream kind=segment ms=%d bytes=%d", elapsed.Milliseconds(), copied))
 			}
 		} else {
 			buf := getStreamCopyBuffer()

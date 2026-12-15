@@ -122,7 +122,11 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
     if (next >= widget.episodes.length) return;
     if (_prefetching.contains(next)) return;
     final episode = widget.episodes[next];
-    if (await readOfflineNovel(widget.drama.source, widget.drama.id, episode.id) !=
+    if (await readOfflineNovel(
+          widget.drama.source,
+          widget.drama.id,
+          episode.id,
+        ) !=
         null) {
       return;
     }
@@ -195,10 +199,12 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       final ratio = _paragraph.clamp(0, total - 1) / (total - 1);
-      _scroll.jumpTo((_scroll.position.maxScrollExtent * ratio).clamp(
-        0,
-        _scroll.position.maxScrollExtent,
-      ));
+      _scroll.jumpTo(
+        (_scroll.position.maxScrollExtent * ratio).clamp(
+          0,
+          _scroll.position.maxScrollExtent,
+        ),
+      );
     });
   }
 
@@ -206,9 +212,7 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
     final total = _content.paragraphs.length;
     final extent = _scroll.hasClients ? _scroll.position.maxScrollExtent : 0.0;
     final offset = total > 1 && extent > 0
-        ? (_scroll.position.pixels / extent * total)
-              .clamp(0, total - 1)
-              .toInt()
+        ? (_scroll.position.pixels / extent * total).clamp(0, total - 1).toInt()
         : _paragraph;
     unawaited(
       writeReaderProgress(

@@ -81,14 +81,34 @@
 
 ## 本机存储、模型与桥
 
-- `lib/core_bridge.dart`、`lib/local_store.dart`、`lib/models.dart`、
-  `native/core/app_runtime.go`、`native/core/models.go`、`native/core/app_catalog_cache.go`、
+- `lib/core_bridge.dart`、`lib/core/bridge/*`、`lib/core/contracts/*`、`lib/local_store.dart`、`lib/models.dart`、
+  `native/core/app_runtime.go`、`native/core/action_registry.go`、`native/core/action_authorization.go`、`native/core/native_requests.go`、
+  `native/core/models.go`、`native/core/app_catalog_cache.go`、`native/core/app_cover_decode.go`、`native/core/app_cover_memory.go`、`native/core/app_playback_perf.go`、`test/fixtures/bridge/actions.json`、
   `lib/playback_preferences.dart`、`lib/playback_preloader.dart`、`lib/playback_session.dart`、
+  `lib/playback_session_controls.dart`、`lib/playback_session_health.dart`、`lib/playback_session_playback.dart`、
+  `lib/playback_session_skip.dart`、`lib/playback_session_sync.dart`、`lib/playback_timeline.dart`、
+  `lib/playback_trace.dart`、`lib/storage/local_files.dart`、`lib/local_store_bootstrap.dart`、
+  `lib/local_store_persistence.dart`、`lib/local_store_settings.dart`、`lib/local_store_library.dart`、
+  `lib/local_store_sync.dart`、`lib/local_store_profiles.dart`、
   `lib/android_exo_player.dart`、`lib/app_language_en.dart`
+
+## 目录收敛
+
+- 已将追剧状态/列表、目录排序、跳过区间、阅读模型/进度、下载偏好、本地档案/快照/文件原子写迁移到 `lib/features/` 与 `lib/storage/`，根目录保留同名导出文件兼容旧引用。
+- 文件：`lib/features/catalog/catalog_sort.dart`、`lib/features/follow/follow_state.dart`、`lib/features/follow/follow_list.dart`、`lib/features/player/drama_skip_range.dart`、`lib/features/reader/reading_models.dart`、`lib/features/reader/reader_progress.dart`、`lib/storage/download_preferences.dart`、`lib/storage/local_profiles.dart`、`lib/storage/local_snapshot.dart`、`lib/storage/local_files.dart`
+- 播放器选集与分季弹层独立为 `lib/ui/player/episode_sheets.dart`，播放偏好保存失败提示与变更包装统一到 `lib/ui/player/player_feedback.dart`。
+- 本地存储按设置、历史/收藏关注、档案备份与同步元数据拆分为 part 文件；观看进度等非关键写按文件合并并跳过相同快照，生命周期暂停/分离/退出前等待 flush。
+
+## 播放性能观测
+
+- 播放会话在暂停、切集、完成与销毁时输出脱敏性能汇总，原生解析、预加载、模块调用和流代理输出阶段耗时。
+- 文件：`lib/playback_trace.dart`、`lib/diary_service.dart`、`native/core/app_playback_perf.go`、
+  `scripts/playback_report.py`、`docs/playback-performance.md`
+- 说明：日志页的 `[Video] perf` 与 `[Perf]` 行可直接用统计脚本计算 P50/P90；无痕模式不写入。
 
 ## 构建与发布
 
-- `.github/workflows/build.yml`、`.github/workflows/sync-upstream.yml`、
+- `.github/workflows/build.yml`、`.github/workflows/checks.yml`、`.github/workflows/sync-upstream.yml`、
   `.github/ISSUE_TEMPLATE/feature.yml`、`scripts/*.py`、`android/app/build.gradle.kts`、
   `android/gradle.properties`、`pubspec.yaml`、`worker/src/index.js`、
   `native/darwin_mpv/build.py`、`native/linux_mpv/build.py`、`native/module_example/*`

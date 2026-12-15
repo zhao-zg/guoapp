@@ -61,16 +61,19 @@ class SourceCatalog {
     final cached = repository
         .cached(source.id)
         .then<CatalogPage?>((page) => page, onError: (_) => null);
-    final boards = repository
-        .rankingBoards()
-        .then<List<RankingBoard>?>((list) => list, onError: (_) => null);
-    final remote = repository.categories(source.id, force: force).then<
-      ({List<CatalogCategory>? value, Object? error, StackTrace? stack})
-    >(
-      (value) => (value: value, error: null, stack: null),
-      onError: (Object error, StackTrace stack) =>
-          (value: null, error: error, stack: stack),
+    final boards = repository.rankingBoards().then<List<RankingBoard>?>(
+      (list) => list,
+      onError: (_) => null,
     );
+    final remote = repository
+        .categories(source.id, force: force)
+        .then<
+          ({List<CatalogCategory>? value, Object? error, StackTrace? stack})
+        >(
+          (value) => (value: value, error: null, stack: null),
+          onError: (Object error, StackTrace stack) =>
+              (value: null, error: error, stack: stack),
+        );
     final cachedPage = await cached;
     if (cachedPage != null) remember(cachedPage.items);
     final boardList = await boards;

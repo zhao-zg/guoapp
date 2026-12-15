@@ -121,7 +121,7 @@ func TestCacheDownloadDanmakuAndOfflinePlayback(t *testing.T) {
 
 	callsBefore := provider.calls
 	provider.fail = true
-	page, err := engine.nativeDanmaku(ctx, nativeInput{
+	page, err := engine.nativeDanmaku(ctx, danmakuRequest{
 		PlaybackSession: plan.Session,
 		StartMS:         0,
 		DurationMS:      65000,
@@ -141,7 +141,7 @@ func TestCacheDownloadDanmakuAndOfflinePlayback(t *testing.T) {
 	if _, err := engine.cacheDownloadDanmaku(ctx, record.ID, 0); err != nil {
 		t.Fatalf("overwrite cacheDownloadDanmaku failed: %v", err)
 	}
-	updated, err := engine.nativeDanmaku(ctx, nativeInput{
+	updated, err := engine.nativeDanmaku(ctx, danmakuRequest{
 		PlaybackSession: plan.Session,
 		StartMS:         30000,
 		DurationMS:      65000,
@@ -182,7 +182,7 @@ func TestLocalPlaybackFallsBackToOnlineDanmaku(t *testing.T) {
 		t.Fatalf("unexpected fallback local plan: %+v", plan)
 	}
 
-	page, err := engine.nativeDanmaku(ctx, nativeInput{
+	page, err := engine.nativeDanmaku(ctx, danmakuRequest{
 		PlaybackSession: plan.Session,
 		StartMS:         0,
 		DurationMS:      65000,

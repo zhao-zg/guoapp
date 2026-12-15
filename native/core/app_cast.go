@@ -326,7 +326,7 @@ func castMetadata(title, address, contentType string) string {
 		castEscape(address) + `</res></item></DIDL-Lite>`
 }
 
-func (engine *nativeEngine) castPlay(ctx context.Context, input nativeInput) (any, error) {
+func (engine *nativeEngine) castPlay(ctx context.Context, input castRequest) (any, error) {
 	engine.cast.mu.Lock()
 	device, known := engine.cast.devices[input.Device]
 	previous, previousToken, wasActive := engine.cast.device, engine.cast.token, engine.cast.active
@@ -435,7 +435,7 @@ func (engine *nativeEngine) castRelease() {
 	}
 }
 
-func (engine *nativeEngine) nativeCast(ctx context.Context, input nativeInput) (any, error) {
+func (engine *nativeEngine) nativeCast(ctx context.Context, input castRequest) (any, error) {
 	if input.Command == "discover" {
 		return map[string]any{"items": engine.castDiscover(ctx)}, nil
 	}

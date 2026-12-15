@@ -69,6 +69,9 @@ class DiaryService {
             } else if (name == 'video.decoder') {
               final time = DateTime.parse(event['time'] as String).toLocal();
               lines.add('[${_clock(time)}] [Video] ${event['message']}');
+            } else if (name == 'playback.perf') {
+              final time = DateTime.parse(event['time'] as String).toLocal();
+              lines.add('[${_clock(time)}] [Perf] ${event['message']}');
             }
           } catch (_) {}
         }

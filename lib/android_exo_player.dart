@@ -64,9 +64,7 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
   final ValueNotifier<int?> textureId = ValueNotifier<int?>(null);
   final ValueNotifier<int?> surfaceViewId = ValueNotifier<int?>(null);
   final ValueNotifier<Map<String, Object?>?> output = ValueNotifier(null);
-  final ValueNotifier<Map<String, Object?>?> capabilities = ValueNotifier(
-    null,
-  );
+  final ValueNotifier<Map<String, Object?>?> capabilities = ValueNotifier(null);
   final ValueNotifier<Rect> videoCrop = ValueNotifier<Rect>(
     const Rect.fromLTRB(0, 0, 1, 1),
   );
@@ -161,7 +159,9 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
       _useSurfaceView = useSurfaceView;
       _instances[id] = this;
       final reported = result?['capabilities'];
-      if (reported is Map) capabilities.value = Map<String, Object?>.from(reported);
+      if (reported is Map) {
+        capabilities.value = Map<String, Object?>.from(reported);
+      }
       if (useSurfaceView) {
         textureId.value = null;
         surfaceViewId.value = id;
@@ -320,11 +320,11 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
       case 'trackInfo':
         final info = event['info'];
         if (info is Map) {
-          _audioTracks = (info['audioTracks'] as List?)
-                  ?.cast<Map<String, Object?>>() ??
+          _audioTracks =
+              (info['audioTracks'] as List?)?.cast<Map<String, Object?>>() ??
               [];
-          _subtitleTracks = (info['subtitleTracks'] as List?)
-                  ?.cast<Map<String, Object?>>() ??
+          _subtitleTracks =
+              (info['subtitleTracks'] as List?)?.cast<Map<String, Object?>>() ??
               [];
           _selectedAudioIndex = (info['audioSelected'] as num?)?.toInt() ?? -1;
           _selectedSubtitleIndex =
@@ -334,19 +334,13 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
         final index = (event['index'] as num?)?.toInt() ?? -1;
         _selectedAudioIndex = index;
         _audioTracks = _audioTracks.map((track) {
-          return {
-            ...track,
-            'selected': track['index'] == index,
-          };
+          return {...track, 'selected': track['index'] == index};
         }).toList();
       case 'subtitleTrack':
         final index = (event['index'] as num?)?.toInt() ?? -1;
         _selectedSubtitleIndex = index;
         _subtitleTracks = _subtitleTracks.map((track) {
-          return {
-            ...track,
-            'selected': track['index'] == index,
-          };
+          return {...track, 'selected': track['index'] == index};
         }).toList();
       case 'rate':
         final rate = (event['rate'] as num? ?? 1.0).toDouble();
@@ -394,17 +388,15 @@ class AndroidExoPlayer extends PlatformPlayer implements SeamlessQueuePlayer {
   }) async {
     final id = await _requireId();
     if (id == null) return false;
-    final result = await _channel.invokeMapMethod<String, dynamic>(
-      'updateOutput',
-      {
-        'id': id,
-        'dolbyVisionPolicy': dolbyVisionPolicy,
-        'audioPassthrough': audioPassthrough,
-        'tunnel': tunnel,
-        'surfaceView': useSurfaceView,
-        'maxTextureHeight': maxTextureHeight,
-      },
-    );
+    final result = await _channel
+        .invokeMapMethod<String, dynamic>('updateOutput', {
+          'id': id,
+          'dolbyVisionPolicy': dolbyVisionPolicy,
+          'audioPassthrough': audioPassthrough,
+          'tunnel': tunnel,
+          'surfaceView': useSurfaceView,
+          'maxTextureHeight': maxTextureHeight,
+        });
     return result?['requiresRestart'] == true;
   }
 

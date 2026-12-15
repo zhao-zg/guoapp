@@ -72,8 +72,8 @@ func (engine *nativeEngine) cachedRecommendations(source, genre string) (nativeC
 	return engine.cachedRecommendationsRaw(source, genre, true), nil
 }
 
-func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input nativeInput) (nativeCatalogResult, error) {
-	source, genre := nativeActionSource(input), input.Category
+func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input recommendationsRequest) (nativeCatalogResult, error) {
+	source, genre := input.Source, input.Category
 	recommender, err := engine.recommender(source)
 	if err != nil {
 		return nativeCatalogResult{}, err

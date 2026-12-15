@@ -2,13 +2,19 @@ import 'dart:convert';
 
 import 'package:buliao_app/models.dart';
 import 'package:buliao_app/webdav_sync_data.dart';
+import 'package:buliao_app/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
 import 'support/source_fixture.dart';
 
-LiveMark _mark(String id, {int at = 1, String source = 'zhibo'}) =>
-    LiveMark(source: source, id: id, name: '频道 $id', logo: 'https://x/$id.png', at: at);
+LiveMark _mark(String id, {int at = 1, String source = 'zhibo'}) => LiveMark(
+  source: source,
+  id: id,
+  name: '频道 $id',
+  logo: 'https://x/$id.png',
+  at: at,
+);
 
 void main() {
   group('LiveMark', () {
@@ -25,8 +31,14 @@ void main() {
     test('缺字段返回 null', () {
       expect(LiveMark.fromJson(null), isNull);
       expect(LiveMark.fromJson(const {'source': 'zhibo', 'id': 'a'}), isNull);
-      expect(LiveMark.fromJson(const {'source': '', 'id': 'a', 'name': 'n'}), isNull);
-      expect(LiveMark.fromJson(const {'source': 'zhibo', 'id': '', 'name': 'n'}), isNull);
+      expect(
+        LiveMark.fromJson(const {'source': '', 'id': 'a', 'name': 'n'}),
+        isNull,
+      );
+      expect(
+        LiveMark.fromJson(const {'source': 'zhibo', 'id': '', 'name': 'n'}),
+        isNull,
+      );
     });
 
     test('toChannel 生成完整 dramaId', () {

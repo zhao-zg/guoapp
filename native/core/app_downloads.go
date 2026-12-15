@@ -417,7 +417,7 @@ func (manager *nativeDownloads) snapshotSince(since string) (map[string]any, err
 	return map[string]any{"jobs": json.RawMessage(data), "fingerprint": fingerprint}, nil
 }
 
-func (manager *nativeDownloads) enqueueContext(ctx context.Context, input nativeInput) (int, error) {
+func (manager *nativeDownloads) enqueueContext(ctx context.Context, input enqueueDownloadsRequest) (int, error) {
 	if !nativeDramaAvailable(input.Drama) {
 		return 0, errNativeBuildSource
 	}

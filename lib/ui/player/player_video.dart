@@ -13,8 +13,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../android_exo_player.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
+import '../../playback_timeline.dart';
 import 'audio_artwork.dart';
 import 'playback_handle.dart';
+import 'player_timeline_binding.dart';
 
 class PlayerVideo extends StatelessWidget {
   const PlayerVideo({
@@ -127,9 +129,9 @@ class _ExoVideo extends StatefulWidget {
   State<_ExoVideo> createState() => _ExoVideoState();
 }
 
-class _ExoVideoState extends State<_ExoVideo> {
+class _ExoVideoState extends State<_ExoVideo>
+    with PlaybackTimelineBinding, PlaybackTimelineAdapter {
   final _wakelock = Wakelock();
-  final _subscriptions = <StreamSubscription<dynamic>>[];
   bool? _wakelockActive;
   late Listenable _surfaceListenable = _buildSurfaceListenable();
 
@@ -170,22 +172,23 @@ class _ExoVideoState extends State<_ExoVideo> {
 
   void _bind() {
     widget.session.addListener(_syncWakelock);
-    final stream = widget.player.stream;
-    _subscriptions.addAll([
-      stream.playing.listen((_) => _syncWakelock()),
-      stream.buffering.listen((_) => _syncWakelock()),
-      stream.completed.listen((_) => _syncWakelock()),
-    ]);
+    bindPlaybackTimeline(widget.player);
     _syncWakelock();
   }
 
   void _unbind(PlaybackSession session) {
     session.removeListener(_syncWakelock);
-    for (final subscription in _subscriptions) {
-      unawaited(subscription.cancel());
-    }
-    _subscriptions.clear();
+    releasePlaybackTimeline();
   }
+
+  @override
+  void onPlaybackPlaying(bool playing) => _syncWakelock();
+
+  @override
+  void onPlaybackBuffering(bool buffering) => _syncWakelock();
+
+  @override
+  void onPlaybackCompleted(bool completed) => _syncWakelock();
 
   void _syncWakelock() {
     final state = widget.player.state;
@@ -345,11 +348,11 @@ class _OutputSizeState extends State<_OutputSize> {
   Widget build(BuildContext context) => widget.child;
 }
 
-class _VideoOutput {
+class _VideoOutput with PlaybackTimelineAdapter {
   _VideoOutput(this.controller) {
-    _subscription = controller.player.stream.videoParams.listen(
-      (_) => _schedule(),
-    );
+    _timeline = PlaybackTimeline.of(controller.player)
+      ..retain()
+      ..addHandler(this);
   }
 
   static final _outputs = <VideoController, _VideoOutput>{};
@@ -366,14 +369,18 @@ class _VideoOutput {
     output._boxes.remove(owner);
     if (output._boxes.isNotEmpty) return;
     output._timer?.cancel();
-    unawaited(output._subscription.cancel());
+    output._timeline.removeHandler(output);
+    output._timeline.release();
     _outputs.remove(controller);
   }
 
   final VideoController controller;
   final _boxes = <Object, Size>{};
-  late final StreamSubscription<VideoParams> _subscription;
+  late final PlaybackTimeline _timeline;
   Timer? _timer;
+
+  @override
+  void onPlaybackVideoParams(VideoParams parameters) => _schedule();
 
   void _schedule() {
     _timer?.cancel();

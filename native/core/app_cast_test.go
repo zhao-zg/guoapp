@@ -72,7 +72,7 @@ func TestCastControlsRenderer(t *testing.T) {
 	}
 	engine := &nativeEngine{}
 	engine.cast.device, engine.cast.active = device, true
-	status, err := engine.nativeCast(ctx, nativeInput{Command: "status"})
+	status, err := engine.nativeCast(ctx, castRequest{Command: "status"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,23 +80,23 @@ func TestCastControlsRenderer(t *testing.T) {
 	if values["state"] != "paused" || values["positionMs"] != int64(63500) || values["durationMs"] != int64(125000) {
 		t.Fatalf("状态解析成了 %v", values)
 	}
-	if _, err := engine.nativeCast(ctx, nativeInput{Command: "seek", StartMS: 3725000}); err != nil {
+	if _, err := engine.nativeCast(ctx, castRequest{Command: "seek", StartMS: 3725000}); err != nil {
 		t.Fatal(err)
 	}
 	seek := calls[len(calls)-1]
 	if !strings.Contains(seek, "#Seek") || !strings.Contains(seek, "<Unit>REL_TIME</Unit><Target>1:02:05</Target>") {
 		t.Fatalf("拖动进度发出的请求是 %s", seek)
 	}
-	if _, err := engine.nativeCast(ctx, nativeInput{Command: "pause"}); err == nil || !strings.Contains(err.Error(), "701") {
+	if _, err := engine.nativeCast(ctx, castRequest{Command: "pause"}); err == nil || !strings.Contains(err.Error(), "701") {
 		t.Fatalf("设备拒绝暂停时返回了 %v", err)
 	}
-	if _, err := engine.nativeCast(ctx, nativeInput{Command: "stop"}); err != nil {
+	if _, err := engine.nativeCast(ctx, castRequest{Command: "stop"}); err != nil {
 		t.Fatal(err)
 	}
 	if engine.cast.active {
 		t.Fatal("停止后仍标记为投屏中")
 	}
-	if _, err := engine.nativeCast(ctx, nativeInput{Command: "status"}); err == nil {
+	if _, err := engine.nativeCast(ctx, castRequest{Command: "status"}); err == nil {
 		t.Fatal("停止后还能查询状态")
 	}
 }

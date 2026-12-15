@@ -37,22 +37,20 @@ class NativePlayback {
     Map<String, String> nextHeaders = const {},
   }) async {
     if (!supported || url.isEmpty) return null;
-    final result = await _channel.invokeMapMethod<String, Object?>(
-      'openNativePlayback',
-      {
-        'url': url,
-        'title': title,
-        'positionMs': position.inMilliseconds,
-        'bufferLevel': bufferLevel,
-        'headers': headers,
-        'tunnel': tunnel,
-        'dolbyVisionPolicy': dolbyVisionPolicy,
-        'audioPassthrough': audioPassthrough,
-        'nextUrl': nextUrl,
-        'nextTitle': nextTitle,
-        'nextHeaders': nextHeaders,
-      },
-    );
+    final result = await _channel
+        .invokeMapMethod<String, Object?>('openNativePlayback', {
+          'url': url,
+          'title': title,
+          'positionMs': position.inMilliseconds,
+          'bufferLevel': bufferLevel,
+          'headers': headers,
+          'tunnel': tunnel,
+          'dolbyVisionPolicy': dolbyVisionPolicy,
+          'audioPassthrough': audioPassthrough,
+          'nextUrl': nextUrl,
+          'nextTitle': nextTitle,
+          'nextHeaders': nextHeaders,
+        });
     if (result == null) return null;
     return NativePlaybackResult(
       position: Duration(

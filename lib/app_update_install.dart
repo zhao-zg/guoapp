@@ -98,14 +98,17 @@ class UpdateInstall {
     required String version,
   }) async {
     if (!supported) {
-      return const UpdateInstallResult(UpdateInstallOutcome.failed, 'unsupported');
+      return const UpdateInstallResult(
+        UpdateInstallOutcome.failed,
+        'unsupported',
+      );
     }
     _listen();
     try {
-      final result = await _channel.invokeMapMethod<String, Object?>('install', {
-        'url': url,
-        'version': version,
-      });
+      final result = await _channel.invokeMapMethod<String, Object?>(
+        'install',
+        {'url': url, 'version': version},
+      );
       return switch (result?['status']) {
         'installing' => const UpdateInstallResult(
           UpdateInstallOutcome.installing,
@@ -121,7 +124,10 @@ class UpdateInstall {
         failure.message ?? failure.code,
       );
     } on MissingPluginException {
-      return const UpdateInstallResult(UpdateInstallOutcome.failed, 'unsupported');
+      return const UpdateInstallResult(
+        UpdateInstallOutcome.failed,
+        'unsupported',
+      );
     }
   }
 }

@@ -50,26 +50,36 @@ flutter test --dart-define=DISABLE_REMOTE_IMAGES=true
 flutter test --dart-define=DISABLE_REMOTE_IMAGES=true --dart-define=ONLY_HONGGUO=true   # 模拟只装了红果
 cd native
 go test -race ./...
+go vet ./...
+cd ..
+python3 -m py_compile scripts/*.py
+python3 scripts/check_bridge_actions.py
+python3 scripts/check_architecture.py
 ~~~
 
 Flutter 测试一律带 `DISABLE_REMOTE_IMAGES=true`，避免加载站源图片。测试只覆盖数据兼容、权限和逻辑层，界面改动不写测试；公共假仓库在 `test/support/`。
+
+`.github/workflows/checks.yml` 在 PR、推送 `main` 以及发布构建时运行上述检查，任何一项失败都会阻断发布。文件行数预算和目录依赖规则见 `docs/architecture.md`；拆分大文件后用 `python3 scripts/check_architecture.py --update-baseline` 下调 `scripts/architecture_baseline.json`，该文件需随拆分一起提交。
+
+播放性能事件写入现有诊断日志，日志页显示为 `[Video] perf` 与 `[Perf]`。字段定义、采集步骤和回归判断见 `docs/playback-performance.md`，统计脚本为 `python3 scripts/playback_report.py <app.log>`。
 
 ## 架构
 
 Flutter 界面 + Go 原生核心。站源请求、解析、签名、缓存、下载调度和播放代理都在 Go 里完成，Dart 只负责界面、播放器和本地用户数据。
 
-- **FFI**：`native/bridge` 以 `-buildmode=c-shared` 只导出 `DuanjuRequest(json) -> json` 与 `DuanjuFree`。`lib/core_bridge.dart` 的 `NativeRepository` 把每次调用编码成 `{"action": ...}`，在 `Isolate.run` 中调用；Go 侧在 `native/core/app_runtime.go` 的 `NativeRequest` 里按 action 分派。新增能力两端都要改。Android 与 Windows 动态加载（`libduanju_core.so` / `duanju_core.dll`）；iOS 与 macOS 改成 `-buildmode=c-archive` 静态库（`ios/DuanjuCore`、`macos/DuanjuCore`）链进主程序，Dart 侧用 `DynamicLibrary.process()` 查符号，避免 dylib 的签名与库校验问题。
+- **FFI**：`native/bridge` 以 `-buildmode=c-shared` 只导出 `DuanjuRequest(json) -> json` 与 `DuanjuFree`。`lib/core_bridge.dart` 的 `NativeRepository` 把每次调用编码成 `{"action": ...}`，在 `lib/core/bridge` 的 worker isolate 池中调用；Go 侧在 `native/core/app_runtime.go` 的 `NativeRequest` 接收请求，由 `native/core/action_registry.go` 的 action 注册表分发。新增能力两端与 `test/fixtures/bridge/actions.json` 都要改。Android 与 Windows 动态加载（`libduanju_core.so` / `duanju_core.dll`）；iOS 与 macOS 改成 `-buildmode=c-archive` 静态库（`ios/DuanjuCore`、`macos/DuanjuCore`）链进主程序，Dart 侧用 `DynamicLibrary.process()` 查符号，避免 dylib 的签名与库校验问题。
 - **Go 核心**：`native/core` 是运行时。站源模块由 `module_loader.go` 读取清单并注册，`module_script.go` 用 [goja](https://github.com/dop251/goja) 执行并适配成内部的 `Provider` 接口。`app_*.go` 运行时与业务（目录缓存、下载、弹幕、存储、设置），`network_*.go` HTTP 客户端、DNS、CDN、限流。`app_stream.go` 在本机起播放代理，重写 HLS playlist、透传 Range，并处理带密钥的媒体。
 - **Flutter**：界面在 `lib/ui/`（按页面分子目录，入口 `lib/main.dart` → `lib/ui/app.dart`），逻辑层平铺在 `lib/`，状态管理只用 ChangeNotifier。
+- **目录演进**：新桥接代码放 `lib/core/`，功能模块放 `lib/features/`，存储放 `lib/storage/`；旧的平铺文件按功能迁移，公共类型不改名。目录依赖、新增文件位置和文件大小由架构检查约束。
 - **播放与下载**：播放器用 [media_kit](https://github.com/media-kit/media-kit) / libmpv；每集下载完由 [FFmpegKit min-gpl](https://github.com/sk3llo/ffmpeg_kit_flutter)（含 GPL 媒体组件）转成单个 mp4，只换封装、不重新编码，不参与正常播放。
-- **本地数据**：存储格式须兼容旧版。本地快照遇到未知键会整体报错，新增设置若要兼容旧版须存为快照外的独立键。
+- **本地数据**：存储格式须兼容旧版。本地快照遇到未知键会整体报错，新增设置若要兼容旧版须存为快照外的独立键。`LocalStore` 按设置、历史/收藏关注、档案备份、同步元数据拆分，写入经串行队列；关键设置立即落盘，观看进度等非关键写按文件合并并跳过相同快照，应用暂停、分离、退出、档案切换和 WebDAV 同步前等待 `flush()`。
 
 ## 目录结构
 
 | 目录 | 内容 |
 | --- | --- |
 | `lib/ui` | 界面：主题、导航壳、各页面、播放器、公共组件 |
-| `lib` | 逻辑层：FFI、站源目录、播放、下载、本地存储与用户 |
+| `lib/core`、`lib/features`、`lib/storage` | 新代码目标目录：桥接契约、功能模块与本地存储；其余 `lib` 平铺文件为待迁移的兼容出口 |
 | `native/core`、`native/bridge` | Go 运行时（缓存、下载、播放代理）及 C ABI |
 | `native/module_example` | 示例站源模块（假数据，不访问网络） |
 | `android`、`windows`、`ios`、`macos` | 平台工程与资源 |
@@ -126,7 +136,7 @@ Flutter 界面 + Go 原生核心。站源请求、解析、签名、缓存、下
 
 ## 发布
 
-工作流 `.github/workflows/build.yml` 仅在 `main` 分支运行，推送和 PR 不会自动触发：
+工作流 `.github/workflows/build.yml` 仅在 `main` 分支运行，推送和 PR 不会自动触发；`.github/workflows/checks.yml` 会在 PR、推送 `main` 和发布构建时运行检查：
 
 - **定时自动构建**：每天 UTC 20:00 自动以 `pre-release` 模式构建滚动测试版并更新 `app-pre-release`（若 `main` 相比上次构建无新提交则跳过）。
 - **手动触发**：在 Actions 中运行 **Build app packages**，发布类型默认为正式版（`release`），也可切换为测试版（`pre-release`）。
@@ -147,7 +157,9 @@ Flutter 界面 + Go 原生核心。站源请求、解析、签名、缓存、下
 | `macos` | arm64 + x86_64 通用 dmg，ad-hoc 签名、未公证 |
 | `linux` | x86_64 AppImage（Ubuntu 22.04 / glibc 2.35 基线） |
 
-格式、分析、测试不阻塞出包；所有平台全部成功后才创建 tag 和 Release（正式版）或更新滚动 `app-pre-release`（测试版），任一平台失败就不发布，正式版已有 Release 不会被覆盖。
+格式、分析、测试、架构检查全部通过且所有平台构建成功后才创建 tag 和 Release（正式版）或更新滚动 `app-pre-release`（测试版），任一检查或平台失败就不发布，正式版已有 Release 不会被覆盖。
+
+上游同步由 `.github/workflows/sync-upstream.yml` 每天运行：把 `Xanerix/guoapp` 合入 `sync/upstream` 分支（冲突则中止、不推送），更新 `docs/upstream-status.md` 后创建或更新 PR，并由工作流直接运行 checks。必须配置 `SYNC_TOKEN` Secret（带 `contents` 与 `pull-requests` 写权限）；缺失时同步工作流会直接失败，避免 PR 无法触发检查。上游合并仍遵守 `docs/feature-inventory.md` 的三方核对规则。
 
 Android 签名只用仓库 Secrets：`SIGNING_KEYSTORE_BASE64`、`SIGNING_KEYSTORE_PASSWORD`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`，另需仓库变量 `SIGNING_CERT_SHA256`（证书 SHA-256，冒号和大小写不限），缺任意一项都会失败。CI 通过环境变量把签名传给 Gradle；本机读 `android/key.properties`（不入库）。
 

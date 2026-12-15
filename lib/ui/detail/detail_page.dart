@@ -1477,7 +1477,8 @@ class _DetailPageState extends State<DetailPage> {
         ? tr('电视直播')
         : [
             tr('{0} 集', [details.episodes.length]),
-            if (current != null) tr('当前第 {0} 集', [details.episodes[current].number]),
+            if (current != null)
+              tr('当前第 {0} 集', [details.episodes[current].number]),
           ].join(' · ');
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -2281,10 +2282,9 @@ class _EpisodeColumnsScope extends InheritedWidget {
   const _EpisodeColumnsScope({required this.columns, required super.child});
   final int columns;
 
-  static int of(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<_EpisodeColumnsScope>()!
-          .columns;
+  static int of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_EpisodeColumnsScope>()!
+      .columns;
 
   @override
   bool updateShouldNotify(_EpisodeColumnsScope oldWidget) =>

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -161,7 +162,7 @@ func TestResetNetworkClosesIdleConnectionsAndClearsCaches(t *testing.T) {
 		nativeState.Unlock()
 	})
 
-	data, err := nativeDispatch(nativeInput{Action: "resetNetwork"})
+	data, err := nativeDispatch(json.RawMessage(`{"action":"resetNetwork"}`))
 	if err != nil || data != true {
 		t.Fatalf("resetNetwork = %v, %v", data, err)
 	}

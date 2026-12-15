@@ -20,10 +20,18 @@ const (
 	nativePreloadMediaLimit = 1 << 20
 )
 
-func (engine *nativeEngine) nativePreload(ctx context.Context, input nativeInput) (nativePlan, error) {
+func (engine *nativeEngine) nativePreload(ctx context.Context, input resolveRequest) (plan nativePlan, err error) {
+	started := time.Now()
 	ctx = context.WithValue(ctx, BackgroundCatalogKey{}, true)
 	ctx = context.WithValue(ctx, nativePreloadKey{}, true)
-	plan, err := engine.nativeResolve(ctx, input)
+	defer func() {
+		status := "ok"
+		if err != nil {
+			status = "error"
+		}
+		recordPlaybackPerf(engine.downloader, SourceFromDramaID(input.Drama.ID), perfMessage("preload", started, fmt.Sprintf("bytes=%d local=%t status=%s", plan.PrefetchedBytes, plan.Local, status)))
+	}()
+	plan, err = engine.nativeResolve(ctx, input)
 	if err != nil || plan.Local {
 		return plan, err
 	}

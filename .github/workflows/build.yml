@@ -123,36 +123,9 @@ jobs:
   checks:
     needs: prepare
     if: needs.prepare.outputs.should_build == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-      - &setup-go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: native/go.mod
-          cache-dependency-path: native/go.sum
-      - &setup-flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.9'
-          channel: stable
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: dart format --output=none --set-exit-if-changed lib test
-        continue-on-error: true
-      - run: dart analyze --fatal-infos lib test
-        continue-on-error: true
-      # 测试当前不阻塞出包（开发优先、集中验证暂缓），结果仍会显示在运行详情里。
-      - run: flutter test --dart-define=DISABLE_REMOTE_IMAGES=true
-        continue-on-error: true
-      - run: flutter test --dart-define=DISABLE_REMOTE_IMAGES=true --dart-define=ONLY_HONGGUO=true
-        continue-on-error: true
-      - run: go test -race ./...
-        working-directory: native
-        continue-on-error: true
+    uses: ./.github/workflows/checks.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
 
   android:
     needs: prepare
@@ -490,7 +463,7 @@ jobs:
   release:
     needs: [checks, prepare, android, windows, ios, macos, macos-retry, linux]
     # 平台任务偶发被取消（例如 macOS runner 长时间分配不到）时不连坐发布，能出的包先发出去。
-    if: always() && needs.prepare.outputs.should_build == 'true' && needs.android.result == 'success'
+    if: always() && needs.prepare.outputs.should_build == 'true' && needs.checks.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

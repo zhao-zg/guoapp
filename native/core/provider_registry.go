@@ -61,6 +61,7 @@ type SourceDescriptor struct {
 	ID                 string
 	Name               string
 	Description        string
+	Category           string
 	Group              string
 	GroupName          string
 	EntryName          string

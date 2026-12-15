@@ -604,10 +604,8 @@ class AppShellState extends State<AppShell>
           BarButton(
             icon: Icons.live_tv_rounded,
             tooltip: tr('电视直播'),
-            onPressed: () => openPage<void>(
-              context,
-              (_) => LivePage(store: store),
-            ),
+            onPressed: () =>
+                openPage<void>(context, (_) => LivePage(store: store)),
           ),
       ],
     );

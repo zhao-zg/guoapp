@@ -347,33 +347,23 @@ class _ChoicePanelState<T> extends State<_ChoicePanel<T>> {
             primary: false,
             padding: EdgeInsets.all(inset),
             children: [
-              if (active != null)
+              for (final group in active == null ? groups : [active]) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
+                  child: CategorySectionHeader(
+                    title: group,
+                    count: count(group),
+                  ),
+                ),
                 _grid(
                   [
                     for (final option in options)
-                      if (option.group == active) option,
+                      if (option.group == group) option,
                   ],
                   spacing,
                   nested: true,
-                )
-              else
-                for (final group in groups) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
-                    child: CategorySectionHeader(
-                      title: group,
-                      count: count(group),
-                    ),
-                  ),
-                  _grid(
-                    [
-                      for (final option in options)
-                        if (option.group == group) option,
-                    ],
-                    spacing,
-                    nested: true,
-                  ),
-                ],
+                ),
+              ],
             ],
           ),
         ),

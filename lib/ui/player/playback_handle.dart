@@ -34,10 +34,9 @@ void ensureMediaKitInitialized() {
   );
 }
 
-int _playbackBufferSize(int level) =>
-    (32 * 1024 * 1024 * level)
-        .clamp(32 * 1024 * 1024, 192 * 1024 * 1024)
-        .toInt();
+int _playbackBufferSize(int level) => (32 * 1024 * 1024 * level)
+    .clamp(32 * 1024 * 1024, 192 * 1024 * 1024)
+    .toInt();
 
 Player _mpvPlayer({required int bufferLevel, bool audioPassthrough = false}) {
   ensureMediaKitInitialized();
@@ -57,10 +56,7 @@ Player _mpvPlayer({required int bufferLevel, bool audioPassthrough = false}) {
     final platform = player.platform;
     if (platform is NativePlayer) {
       unawaited(
-        platform.setProperty(
-          'audio-spdif',
-          'ac3,eac3,dts,dts-hd,truehd',
-        ),
+        platform.setProperty('audio-spdif', 'ac3,eac3,dts,dts-hd,truehd'),
       );
     }
   }

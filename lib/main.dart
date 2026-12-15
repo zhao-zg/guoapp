@@ -136,6 +136,7 @@ class _AppBootstrapState extends State<AppBootstrap>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(store?.flush());
     store?.dispose();
     super.dispose();
   }
@@ -150,6 +151,10 @@ class _AppBootstrapState extends State<AppBootstrap>
       if (Platform.isAndroid || Platform.isIOS) {
         unawaited(repository.resetNetwork().catchError((Object _) {}));
       }
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(store?.flush());
     }
     if (!Platform.isIOS) return;
     if (state == AppLifecycleState.paused ||

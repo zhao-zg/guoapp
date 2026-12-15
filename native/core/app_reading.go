@@ -38,7 +38,7 @@ func (engine *nativeEngine) readingProvider(source string) (Provider, SourceDesc
 	return provider, provider.Descriptor(), nil
 }
 
-func readingTask(source string, input nativeInput) Task {
+func readingTask(source string, input readingContentRequest) Task {
 	task := Task{DramaID: strings.TrimSpace(input.Drama.ID), DramaTitle: input.Drama.Title, Chapter: input.Chapter, Index: input.Index}
 	if task.DramaID == "" && strings.TrimSpace(input.Drama.SourceID) != "" {
 		task.DramaID = ProviderDramaID(canonicalProviderSource(source), strings.TrimSpace(input.Drama.SourceID))
@@ -46,7 +46,7 @@ func readingTask(source string, input nativeInput) Task {
 	return task
 }
 
-func (engine *nativeEngine) readingComicPages(ctx context.Context, input nativeInput) (ComicPages, error) {
+func (engine *nativeEngine) readingComicPages(ctx context.Context, input readingContentRequest) (ComicPages, error) {
 	provider, descriptor, err := engine.readingProvider(input.Source)
 	if err != nil {
 		return ComicPages{}, err
@@ -77,7 +77,7 @@ func (engine *nativeEngine) readingComicPages(ctx context.Context, input nativeI
 	return ComicPages{Pages: filtered}, nil
 }
 
-func (engine *nativeEngine) readingNovelText(ctx context.Context, input nativeInput) (NovelChapter, error) {
+func (engine *nativeEngine) readingNovelText(ctx context.Context, input readingContentRequest) (NovelChapter, error) {
 	provider, descriptor, err := engine.readingProvider(input.Source)
 	if err != nil {
 		return NovelChapter{}, err
@@ -118,7 +118,7 @@ func (engine *nativeEngine) readingLibraryKinds(source string) (map[string]any, 
 	return map[string]any{"kinds": library.LibraryKinds()}, nil
 }
 
-func (engine *nativeEngine) readingLibraryItems(ctx context.Context, input nativeInput) (map[string]any, error) {
+func (engine *nativeEngine) readingLibraryItems(ctx context.Context, input libraryItemsRequest) (map[string]any, error) {
 	provider, descriptor, err := engine.readingProvider(input.Source)
 	if err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func (engine *nativeEngine) readingLibraryItems(ctx context.Context, input nativ
 	return response, nil
 }
 
-func (engine *nativeEngine) readingLibraryWrite(ctx context.Context, input nativeInput) (map[string]any, error) {
+func (engine *nativeEngine) readingLibraryWrite(ctx context.Context, input libraryWriteRequest) (map[string]any, error) {
 	provider, _, err := engine.readingProvider(input.Source)
 	if err != nil {
 		return nil, err
@@ -193,7 +193,7 @@ func readingVerifyError(err error) error {
 	return err
 }
 
-func (engine *nativeEngine) readingComicImage(ctx context.Context, input nativeInput) (map[string]any, error) {
+func (engine *nativeEngine) readingComicImage(ctx context.Context, input comicImageRequest) (map[string]any, error) {
 	address := strings.TrimSpace(input.URL)
 	provider, descriptor, err := engine.readingProvider(input.Source)
 	if err != nil {

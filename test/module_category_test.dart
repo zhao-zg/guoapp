@@ -1,4 +1,5 @@
 import 'package:buliao_app/app_language.dart';
+import 'package:buliao_app/models.dart';
 import 'package:buliao_app/module_category.dart';
 import 'package:buliao_app/source_modules.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,5 +124,24 @@ void main() {
     expect(counts[ModuleCategory.drama], 2);
     expect(counts[ModuleCategory.video], 1);
     expect(counts.containsKey(ModuleCategory.comic), isFalse);
+  });
+
+  test('站源列表按描述与内置站源纠正表分类', () {
+    expect(
+      moduleCategoryOfSite(
+        const SourceSite('hongguo', '红果', '短剧 · 漫剧 · AI 剧 · 听书'),
+      ),
+      ModuleCategory.drama,
+    );
+    expect(
+      moduleCategoryOfSite(const SourceSite('4kvm', '4K', '免费在线影视资源')),
+      ModuleCategory.video,
+    );
+    expect(
+      moduleCategoryOfSite(
+        const SourceSite('custom', '爱丽丝', '动画资源', category: 'anime'),
+      ),
+      ModuleCategory.anime,
+    );
   });
 }

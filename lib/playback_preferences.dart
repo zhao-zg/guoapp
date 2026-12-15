@@ -278,8 +278,7 @@ class PlaybackPreferences {
     televisionDecoder: televisionDecoder ?? this.televisionDecoder,
     dolbyVisionPolicy: dolbyVisionPolicy ?? this.dolbyVisionPolicy,
     audioPassthrough: audioPassthrough ?? this.audioPassthrough,
-    televisionSurfaceView:
-        televisionSurfaceView ?? this.televisionSurfaceView,
+    televisionSurfaceView: televisionSurfaceView ?? this.televisionSurfaceView,
     nativeTelevisionPage: nativeTelevisionPage ?? this.nativeTelevisionPage,
     televisionTunnel: televisionTunnel ?? this.televisionTunnel,
     preopen: preopen ?? this.preopen,
@@ -353,8 +352,7 @@ class PlaybackPreferences {
     final boostSpeed = (value['boostSpeed'] as num? ?? 2).toDouble();
     final bufferLevel =
         (value['bufferLevel'] as num?)?.toInt() ?? defaultPlaybackBufferLevel;
-    final maxTextureHeight =
-        (value['maxTextureHeight'] as num?)?.toInt() ?? 0;
+    final maxTextureHeight = (value['maxTextureHeight'] as num?)?.toInt() ?? 0;
     final autoAdvance = value['autoAdvance'] as bool? ?? true;
     final danmaku = value['danmaku'] as bool? ?? true;
     final preload = value['preload'] as bool? ?? true;
@@ -416,8 +414,7 @@ class PlaybackPreferences {
           (value['audioPassthrough'] == false
               ? AudioOutputPolicy.pcm
               : AudioOutputPolicy.auto),
-      televisionSurfaceView:
-          value['televisionSurfaceView'] as bool? ?? true,
+      televisionSurfaceView: value['televisionSurfaceView'] as bool? ?? true,
       nativeTelevisionPage: value['nativeTelevisionPage'] as bool? ?? false,
       televisionTunnel: value['televisionTunnel'] as bool? ?? false,
       preopen: value['preopen'] as bool?,

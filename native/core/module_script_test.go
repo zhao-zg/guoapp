@@ -700,10 +700,10 @@ module.exports = {
 	if !foundSource {
 		t.Fatalf("sourceList missing %s", descriptor.ID)
 	}
-	if res, err := engine.nativeCatalog(ctx, nativeInput{Source: descriptor.ID, Query: "斗破", Category: "novel", Page: 1}); err != nil || len(res.Items) != 1 || res.Items[0].Title != "3:novel" {
+	if res, err := engine.nativeCatalog(ctx, catalogRequest{Source: descriptor.ID, Query: "斗破", Category: "novel", Page: 1}); err != nil || len(res.Items) != 1 || res.Items[0].Title != "3:novel" {
 		t.Fatalf("nativeCatalog search category = %+v, %v", res, err)
 	}
-	if _, err := engine.nativeCatalog(ctx, nativeInput{Source: descriptor.ID, Query: "斗破", Category: "drama", Page: 1}); err == nil {
+	if _, err := engine.nativeCatalog(ctx, catalogRequest{Source: descriptor.ID, Query: "斗破", Category: "drama", Page: 1}); err == nil {
 		t.Fatal("nativeCatalog unexpectedly accepted discover-only category during search")
 	}
 }

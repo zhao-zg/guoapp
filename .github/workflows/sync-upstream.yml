@@ -1,8 +1,7 @@
 name: Sync upstream
 
-# 每天自动把上游 Xanerix/guoapp 合进 main：有新提交就用 --no-ff 合，
-# 合并冲突立即停止、不推送；合并后刷新 docs/upstream-status.md 并做一次
-# Go 核编译冒烟。版本号与 CHANGELOG 仍由人工在提交前决定。
+# 每天自动把上游 Xanerix/guoapp 合进分支并发起 PR，检查通过后再由维护者合并。
+# 合并冲突立即停止、不推送；PR 在 checks 工作流中验证。
 on:
   schedule:
     - cron: '23 20 * * *'
@@ -10,26 +9,33 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: sync-upstream
   cancel-in-progress: false
 
 jobs:
-  sync:
+  merge:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
     steps:
+      - name: Verify sync token
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::缺少 SYNC_TOKEN Secret；同步 PR 需要它来触发 checks 工作流并允许推送分支。"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN || github.token }}
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: native/go.mod
-          cache-dependency-path: native/go.sum
+          token: ${{ secrets.SYNC_TOKEN }}
 
       - name: Merge upstream
         id: merge
@@ -50,22 +56,44 @@ jobs:
             git merge --abort || true
             exit 1
           fi
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-
-      - name: Verify Go core
-        if: steps.merge.outputs.changed == 'true'
-        run: |
-          set -euo pipefail
-          cd native
-          go build ./core/
-          go vet ./core/
-
-      - name: Refresh upstream status
-        if: steps.merge.outputs.changed == 'true'
-        run: |
-          set -euo pipefail
+          git checkout -B sync/upstream
           python3 scripts/upstream_status.py
           git add docs/upstream-status.md
           git commit -m "docs: 刷新上游同步状态" || true
-          git push origin main
+          git push --force origin HEAD:refs/heads/sync/upstream
           git log --oneline -1
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update sync pull request
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          commits="$(git log --no-merges --pretty=format:'- %h %s' main..HEAD -n 30 || true)"
+          cat > /tmp/pr-body.md <<EOF
+          自动合入上游 \`Xanerix/guoapp\`，合并提交保持 \`--no-ff\`，冲突时工作流会中止。
+
+          上游提交：
+
+          ${commits}
+
+          本 PR 会运行与发布前相同的 checks 工作流；检查通过后再合并到 \`main\`。
+          EOF
+          number="$(gh pr list --head sync/upstream --state open --json number --jq '.[0].number' || true)"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "sync: 合入上游 Xanerix/guoapp" --body-file /tmp/pr-body.md
+          else
+            gh pr create \
+              --base main \
+              --head sync/upstream \
+              --title "sync: 合入上游 Xanerix/guoapp" \
+              --body-file /tmp/pr-body.md
+          fi
+
+  checks:
+    needs: merge
+    if: needs.merge.outputs.changed == 'true'
+    uses: ./.github/workflows/checks.yml
+    with:
+      ref: sync/upstream

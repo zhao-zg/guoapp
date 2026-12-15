@@ -236,38 +236,38 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   Widget _imageError(ComicPage page, String message) {
     _autoVerify(message);
     return Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        message.trim().isEmpty ? tr('图片加载失败') : message.trim(),
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        children: [
-          TextButton(
-            onPressed: () => setState(() => _images.remove(page.url)),
-            child: Text(tr('重试')),
-          ),
-          if (message.contains('人机验证'))
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          message.trim().isEmpty ? tr('图片加载失败') : message.trim(),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
             TextButton(
-              onPressed: () async {
-                final verified = await promptReaderVerify(
-                  context,
-                  widget.drama.source,
-                  message,
-                );
-                if (!verified || !mounted) return;
-                setState(() => _images.clear());
-              },
-              child: Text(tr('去验证')),
+              onPressed: () => setState(() => _images.remove(page.url)),
+              child: Text(tr('重试')),
             ),
-        ],
-      ),
+            if (message.contains('人机验证'))
+              TextButton(
+                onPressed: () async {
+                  final verified = await promptReaderVerify(
+                    context,
+                    widget.drama.source,
+                    message,
+                  );
+                  if (!verified || !mounted) return;
+                  setState(() => _images.clear());
+                },
+                child: Text(tr('去验证')),
+              ),
+          ],
+        ),
       ],
     );
   }

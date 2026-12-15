@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
+import 'support/source_fixture.dart';
 
 class _ExploreTestRepository extends FakeRepository {
   final pendingRecommendations = <Completer<CatalogPage>>[];
@@ -93,10 +94,7 @@ void main() {
       final skeletonState = tester.state(find.byType(DramaGridSkeleton));
 
       repository.pendingRecommendations.single.complete(
-        CatalogPage([
-          drama('e1', title: '剧一'),
-          drama('e2', title: '剧二'),
-        ]),
+        CatalogPage([drama('e1', title: '剧一'), drama('e2', title: '剧二')]),
       );
       await tester.pump();
 
@@ -219,7 +217,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
     },
   );
-  testWidgets('电视端切换站源后回到推荐页', (tester) async {
+  testWidgets('电视端切换站源后回到推荐页', skip: !allSourcesEnabled, (tester) async {
     final repository = _ExploreTestRepository();
     final store = await openStore();
     await store.setExploreBanner(false);

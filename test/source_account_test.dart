@@ -179,7 +179,7 @@ void main() {
     final fields = sourceManifestFields('emby');
     expect(fields.map((field) => field.key), ['server', 'password']);
     expect(fields.last.required, isFalse);
-    final site = SourceSite.byId('emby')!;
+    final site = SourceSite.byId('emby');
     expect(site.settingSchema.first.title, '服务器地址');
     expect(site.settingSchema.first.type, 'url');
     expect(site.settingSchema.last.toggle, isTrue);

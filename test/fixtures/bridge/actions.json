@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "actions": {
+    "beginConversion": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "cache": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "cacheDownloadDanmaku": {
+      "timeoutMs": 120000,
+      "read": "readNone"
+    },
+    "cached": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "cachedRecommendations": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "cancelPlayback": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "cancelRead": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "cast": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "catalog": {
+      "timeoutMs": 60000,
+      "read": "readWithSession"
+    },
+    "categories": {
+      "timeoutMs": 60000,
+      "read": "readWithSession"
+    },
+    "checkUpdate": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "clearCache": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "comicImage": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "comicPages": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "controlDownloadBatch": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "controlDownloads": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "cover": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "danmaku": {
+      "timeoutMs": 10000,
+      "read": "readAlways"
+    },
+    "deleteAllData": {
+      "timeoutMs": 600000,
+      "read": "readNone"
+    },
+    "detail": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "downloadDirectory": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "downloads": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "enqueueDownloads": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "fallback": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "finishConversion": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "followCheck": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "followSeasons": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "forgetModuleRepository": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "initialize": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "installId": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "installModule": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "installModulePack": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "libraryItems": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "libraryKinds": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "libraryWrite": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "liveCategories": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "liveChannels": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "liveNow": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "livePrograms": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "localPlayback": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "metadata": {
+      "timeoutMs": 60000,
+      "read": "readWithSession"
+    },
+    "moduleIndex": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "moduleRepository": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "moduleSettings": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "modules": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "moveDownloads": {
+      "timeoutMs": 600000,
+      "read": "readNone"
+    },
+    "novelText": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "preload": {
+      "timeoutMs": 15000,
+      "read": "readAlways"
+    },
+    "prepareCover": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "prepareModule": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "rankingBoards": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "rankings": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "recommendations": {
+      "timeoutMs": 60000,
+      "read": "readWithSession"
+    },
+    "recordVideoDiagnostic": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "release": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "reportUsage": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "resetNetwork": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "resolve": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "resolveUpdateDownload": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "resourceSettings": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "saveModuleSettings": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "saveResourceSettings": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "seasons": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "setIncognito": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "sourceAccount": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "sourceDevices": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "storage": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "suggestions": {
+      "timeoutMs": 60000,
+      "read": "readWithSession"
+    },
+    "switchModuleRepository": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "uninstallModule": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "updateBundledModules": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "updateSystemProxy": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "webVerifyClear": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "webVerifyRegister": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "webVerifyStatus": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "workLease": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    }
+  }
+}

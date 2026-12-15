@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../local_store.dart';
 import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../media_controls.dart';

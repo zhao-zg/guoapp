@@ -10,6 +10,7 @@ import 'download_export.dart';
 import 'download_overview.dart';
 import 'media_pipeline.dart';
 import 'models.dart';
+import 'local_store.dart';
 
 class DownloadConverter extends ChangeNotifier {
   DownloadConverter(this.repository, this.downloads, {MediaExecutor? executor})
@@ -155,8 +156,7 @@ class DownloadConverter extends ChangeNotifier {
   }
 
   void _enqueueDanmakuCache(DownloadJob job, int durationMs) {
-    if (_disposed ||
-        _danmakuQueue.any((entry) => entry.job.id == job.id)) {
+    if (_disposed || _danmakuQueue.any((entry) => entry.job.id == job.id)) {
       return;
     }
     _danmakuQueue.add((job: job, durationMs: durationMs));

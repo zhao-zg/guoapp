@@ -12,6 +12,7 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
+import '../../playback_timeline.dart';
 import '../app_scope.dart';
 import '../downloads/download_actions.dart';
 import '../theme/app_theme.dart';
@@ -19,19 +20,23 @@ import '../theme/motion.dart';
 import '../widgets/contained_slider.dart';
 import '../widgets/follow_button.dart';
 import 'danmaku_overlay.dart';
-import 'episode_grid.dart';
+import 'episode_sheets.dart';
 import 'fade_presence.dart';
 import 'mini_player.dart';
 import 'playback_sheets.dart';
 import 'playback_handle.dart';
+import 'player_feedback.dart';
 import 'player_home_button.dart';
 import 'player_lock.dart';
 import 'live_switch.dart';
 import 'player_surface.dart';
+import 'player_timeline_binding.dart';
 import 'player_input.dart';
 import 'player_video.dart';
 import 'skip_settings.dart';
 import 'swipe_controls.dart';
+
+part 'portrait_controls.dart';
 
 const _maskHeight = 68.0;
 
@@ -58,7 +63,10 @@ class PortraitPlayerPage extends StatefulWidget {
 }
 
 class _PortraitPlayerPageState extends State<PortraitPlayerPage>
-    with WidgetsBindingObserver {
+    with
+        WidgetsBindingObserver,
+        PlaybackTimelineBinding,
+        PlaybackTimelineAdapter {
   late final _pages = PageController(initialPage: _session.index);
   late final _inputs = PlayerInputController(
     session: () => _session,
@@ -67,7 +75,6 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     onHint: _say,
     onSwitchChannel: _switchChannel,
   );
-  final List<StreamSubscription<dynamic>> _subscriptions = [];
   Player? _bound;
   Timer? _hintTimer;
   String _hint = '';
@@ -95,6 +102,8 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   bool _snapping = false;
 
   PlaybackSession get _session => widget.handle.session;
+
+  void _setState(VoidCallback fn) => setState(fn);
 
   @override
   void initState() {
@@ -131,9 +140,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_changed);
     _session.skipNotice.removeListener(_onSkipNotice);
-    for (final subscription in _subscriptions) {
-      unawaited(subscription.cancel());
-    }
+    releasePlaybackTimeline();
     _hintTimer?.cancel();
     _seekTimer?.cancel();
     _idleTimer?.cancel();
@@ -156,23 +163,25 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     final player = _session.player;
     if (identical(player, _bound)) return;
     _bound = player;
-    for (final subscription in _subscriptions) {
-      unawaited(subscription.cancel());
-    }
-    _subscriptions.clear();
-    final stream = player.stream;
-    _subscriptions.add(
-      stream.position.listen((position) {
-        final target = _seekTarget;
-        if (target != null && (position.inMilliseconds - target).abs() < 1000) {
-          _endSeek();
-        }
-      }),
-    );
-    for (final changes in [stream.duration, stream.buffering, stream.playing]) {
-      _subscriptions.add(changes.listen((_) => _refresh()));
+    bindPlaybackTimeline(player);
+  }
+
+  @override
+  void onPlaybackPosition(Duration position) {
+    final target = _seekTarget;
+    if (target != null && (position.inMilliseconds - target).abs() < 1000) {
+      _endSeek();
     }
   }
+
+  @override
+  void onPlaybackPlaying(bool playing) => _refresh();
+
+  @override
+  void onPlaybackBuffering(bool buffering) => _refresh();
+
+  @override
+  void onPlaybackDuration(Duration duration) => _refresh();
 
   void _changed() {
     _bind();
@@ -493,10 +502,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   }
 
   void _saveFailed() {
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(tr('播放偏好未能保存，请重试'))));
+    showPlaybackSaveFailed(context);
   }
 
   @override
@@ -645,7 +651,8 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
               topLimit: (session.videoSize?.aspectRatio ?? 0) > 1
                   ? math.max(_bars.top, MediaQuery.paddingOf(context).top) + 56
                   : null,
-              surfaceViewActive: session.player.platform is AndroidExoPlayer &&
+              surfaceViewActive:
+                  session.player.platform is AndroidExoPlayer &&
                   (session.player.platform as AndroidExoPlayer).useSurfaceView,
             ),
             SwipeControls(
@@ -672,515 +679,6 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       ),
     );
   }
-
-  Widget _controls(BuildContext context) {
-    final session = _session;
-    final live = MediaQuery.paddingOf(context);
-    final padding = _bars = EdgeInsets.only(
-      left: live.left,
-      top: math.max(_bars.top, live.top),
-      right: live.right,
-      bottom: math.max(_bars.bottom, live.bottom),
-    );
-    final left = padding.left;
-    final right = padding.right;
-    final bottom = padding.bottom;
-    final locked = session.boostLocked;
-    _syncSystemBars();
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        _chrome(
-          Stack(
-            fit: StackFit.expand,
-            children: [
-              const IgnorePointer(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: _Shade(height: 130, top: true),
-                ),
-              ),
-              const IgnorePointer(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: _Shade(height: 220, top: false),
-                ),
-              ),
-              Positioned(
-                key: const ValueKey('header'),
-                left: left + 4,
-                right: right + 12,
-                top: padding.top,
-                height: 56,
-                child: _header(),
-              ),
-              Positioned(
-                key: const ValueKey('progress'),
-                left: left + 16,
-                right: right + 16,
-                bottom: bottom + 60,
-                height: 32,
-                child: _progress(context),
-              ),
-              Positioned(
-                key: const ValueKey('episodes'),
-                left: left + 16,
-                right: right + (widget.onFullscreen == null ? 16 : 68),
-                bottom: bottom + 16,
-                height: 44,
-                child: _episodeStrip(),
-              ),
-              if (widget.onFullscreen case final onFullscreen?)
-                Positioned(
-                  key: const ValueKey('fullscreen'),
-                  right: right + 16,
-                  bottom: bottom + 16,
-                  width: 44,
-                  height: 44,
-                  child: IconButton(
-                    onPressed: () {
-                      setState(_wake);
-                      onFullscreen();
-                    },
-                    icon: const Icon(Icons.fullscreen_rounded),
-                    color: Colors.white,
-                    tooltip: tr('全屏'),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: .14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Center(
-          child: FadePresence(
-            scaleFrom: .8,
-            child: session.ready && session.paused
-                ? IgnorePointer(
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .35),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.play_arrow_rounded,
-                        size: 44,
-                        color: Colors.white.withValues(alpha: .9),
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-        ),
-        FadePresence(
-          duration: Motion.medium,
-          child: session.ready && session.stalled
-              ? const IgnorePointer(
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              : null,
-        ),
-        FadePresence(
-          duration: Motion.medium,
-          child: switch (session.error) {
-            final error? => PlaybackFailure(session: session, error: error),
-            null => null,
-          },
-        ),
-        if (bottom > 0)
-          Positioned(
-            key: const ValueKey('system-gesture-guard'),
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: bottom,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: session.locked ? null : session.togglePlayback,
-              onVerticalDragStart: session.locked ? null : (_) {},
-            ),
-          ),
-        Positioned(
-          left: left,
-          right: right,
-          bottom: bottom + 140,
-          child: FadePresence(
-            scaleFrom: .9,
-            child: _dragging
-                ? IgnorePointer(
-                    child: Center(child: _seekBubble(_seekValue ?? 0)),
-                  )
-                : null,
-          ),
-        ),
-        Positioned(
-          left: left,
-          right: right,
-          top: padding.top + 76,
-          child: FadePresence(
-            child: _holding
-                ? IgnorePointer(child: Center(child: _boostBadge()))
-                : null,
-          ),
-        ),
-        if (_holding) ...[
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: bottom + _maskHeight,
-            child: IgnorePointer(
-              child: ColoredBox(
-                color: Colors.black,
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: bottom),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    spacing: 8,
-                    children: [
-                      Icon(
-                        !_lockArmed
-                            ? Icons.fast_forward_rounded
-                            : locked
-                            ? Icons.lock_open_rounded
-                            : Icons.lock_rounded,
-                        size: 20,
-                        color: Colors.white,
-                      ),
-                      Text(
-                        tr(
-                          switch ((_lockArmed, locked)) {
-                            (true, true) => '松手取消 {0}',
-                            (true, false) => '松手锁定 {0}',
-                            (false, true) => '下滑松手取消 {0}',
-                            (false, false) => '下滑松手锁定 {0}',
-                          },
-                          [session.store.playbackPreferences.boostLabel],
-                        ),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-        FadePresence(
-          child: _hint.isEmpty
-              ? null
-              : IgnorePointer(
-                  child: Align(
-                    alignment: const Alignment(0, -.5),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .72),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _hint,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-        if (session.saveWarning case final warning?)
-          Positioned(
-            top: padding.top + 64,
-            left: left + 12,
-            right: right + 12,
-            child: Material(
-              color: const Color(0xE6322424),
-              borderRadius: BorderRadius.circular(10),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        warning,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: session.saveProgress,
-                      child: Text(tr('重试保存')),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _header() {
-    final session = _session;
-    const shadow = [Shadow(color: Color(0x66000000), blurRadius: 2)];
-    return Row(
-      spacing: 2,
-      children: [
-        IconButton(
-          onPressed: () => unawaited(Navigator.maybePop(context)),
-          icon: const Icon(Icons.arrow_back_rounded),
-          color: Colors.white,
-          tooltip: tr('返回'),
-          style: IconButton.styleFrom(fixedSize: const Size.square(48)),
-        ),
-        if (PlayerHomeButton.available(context)) const PlayerHomeButton(),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                session.detail.drama.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  shadows: shadow,
-                ),
-              ),
-              Text(
-                session.episode.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: .78),
-                  fontSize: 12,
-                  shadows: shadow,
-                ),
-              ),
-            ],
-          ),
-        ),
-        FollowIcon(
-          store: widget.store,
-          drama: session.detail.drama,
-          color: Colors.white,
-          activeColor: Theme.of(context).colorScheme.primaryFixedDim,
-        ),
-        if (!desktopPlatform) PlayerLockButton(locked: false, onPressed: _lock),
-      ],
-    );
-  }
-
-  Widget _seekBubble(double value) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-    decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .5),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text.rich(
-      TextSpan(
-        text: formatClock(Duration(milliseconds: value.round())),
-        children: [
-          TextSpan(
-            text: ' / ${formatClock(_session.player.state.duration)}',
-            style: TextStyle(color: Colors.white.withValues(alpha: .6)),
-          ),
-        ],
-      ),
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 22,
-        fontWeight: FontWeight.w700,
-        fontFeatures: [FontFeature.tabularFigures()],
-      ),
-    ),
-  );
-
-  Widget _progress(BuildContext context) => RepaintBoundary(
-    child: PlaybackProgressBuilder(
-      player: _session.player,
-      active: _chromeShown,
-      builder: _progressBar,
-    ),
-  );
-
-  Widget _progressBar(BuildContext context) {
-    final session = _session;
-    if (session.live) {
-      return const Align(
-        alignment: Alignment.centerLeft,
-        child: LiveBadge(),
-      );
-    }
-    final state = session.player.state;
-    final duration = state.duration;
-    final seekable = session.ready && duration > Duration.zero;
-    final max = duration.inMilliseconds > 0
-        ? duration.inMilliseconds.toDouble()
-        : 1.0;
-    final position = (_seekValue ?? state.position.inMilliseconds.toDouble())
-        .clamp(0.0, max);
-    final dragging = _dragging;
-    final colors = Theme.of(context).colorScheme;
-    final skip = skipTrackFractions(session.skipRange, duration);
-    return SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: dragging ? 6 : 3,
-        padding: EdgeInsets.zero,
-        activeTrackColor: colors.primary,
-        thumbColor: colors.primary,
-        inactiveTrackColor: Colors.white.withValues(alpha: .25),
-        secondaryActiveTrackColor: Colors.white.withValues(alpha: .4),
-        thumbShape: RoundSliderThumbShape(
-          enabledThumbRadius: dragging ? 10 : 6,
-        ),
-        overlayShape: SliderComponentShape.noOverlay,
-        trackShape: SkipProgressTrackShape(
-          introFraction: skip.intro,
-          outroFraction: skip.outro,
-          markerColor: colors.primaryFixedDim.withValues(alpha: .72),
-        ),
-      ),
-      child: ContainedSlider(
-        slider: Slider(
-          value: position,
-          max: max,
-          secondaryTrackValue: state.buffer.inMilliseconds.toDouble().clamp(
-            0.0,
-            max,
-          ),
-          semanticFormatterCallback: (value) =>
-              formatClock(Duration(milliseconds: value.round())),
-          onChangeStart: seekable
-              ? (value) {
-                  _seekTimer?.cancel();
-                  _seekTarget = null;
-                  setState(() {
-                    _dragging = true;
-                    _seekValue = value;
-                  });
-                }
-              : null,
-          onChanged: seekable
-              ? (value) => setState(() => _seekValue = value)
-              : null,
-          onChangeEnd: (value) {
-            _dragging = false;
-            _wake();
-            if (seekable) {
-              _seekTarget = value;
-              _seekTimer?.cancel();
-              _seekTimer = Timer(const Duration(seconds: 2), () {
-                if (mounted) setState(_endSeek);
-              });
-              unawaited(session.seekTo(Duration(milliseconds: value.round())));
-              setState(() {});
-            } else {
-              setState(_endSeek);
-            }
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _episodeStrip() {
-    // 直播只有一个章节，没有可选的集；角标已经写了「直播」，别再排一条「电视直播」。
-    if (_session.live) return const SizedBox.shrink();
-    final drama = _session.detail.drama;
-    final count = _session.detail.episodes.length;
-    final status = _status(drama);
-    return Material(
-      color: Colors.white.withValues(alpha: .14),
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _openEpisodes,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
-          child: Row(
-            spacing: 8,
-            children: [
-              const Icon(
-                Icons.view_list_rounded,
-                size: 18,
-                color: Colors.white,
-              ),
-              Text(
-                tr('选集'),
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  _session.live
-                      ? tr('· {0}电视直播', [status])
-                      : tr('· {0}共 {1} 集', [status, count]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: .72),
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-              const Icon(
-                Icons.keyboard_arrow_up_rounded,
-                size: 20,
-                color: Colors.white,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _boostBadge() => Container(
-    height: 32,
-    padding: const EdgeInsets.symmetric(horizontal: 14),
-    decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .5),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        const Icon(Icons.fast_forward_rounded, size: 16, color: Colors.white),
-        Text(
-          tr('{0}播放中', [_session.store.playbackPreferences.boostLabel]),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _PagePhysics extends BouncingScrollPhysics {
@@ -1217,253 +715,4 @@ class _Shade extends StatelessWidget {
       ),
     ),
   );
-}
-
-class EpisodeSheet extends StatefulWidget {
-  const EpisodeSheet({
-    super.key,
-    required this.session,
-    required this.onSeasons,
-    required this.canDownload,
-    required this.onDownload,
-  });
-  final PlaybackSession session;
-  final VoidCallback onSeasons;
-  final bool canDownload;
-  final ValueChanged<List<int>> onDownload;
-
-  @override
-  State<EpisodeSheet> createState() => _EpisodeSheetState();
-}
-
-class _EpisodeSheetState extends State<EpisodeSheet> {
-  final _selected = <int>{};
-  bool _selecting = false;
-
-  PlaybackSession get _session => widget.session;
-
-  void _select(bool selecting) => setState(() {
-    _selecting = selecting;
-    _selected.clear();
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final episodes = _session.detail.episodes;
-    final all = _selected.length == episodes.length;
-    return PopScope(
-      canPop: !_selecting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _select(false);
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SheetHeader(
-            children: _selecting
-                ? [
-                    Expanded(
-                      child: Text(
-                        tr('已选 {0} 集', [_selected.length]),
-                        style: sheetTitle,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _select(false),
-                      child: Text(tr('取消')),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() {
-                        all
-                            ? _selected.clear()
-                            : _selected.addAll(
-                                List.generate(episodes.length, (i) => i),
-                              );
-                      }),
-                      child: Text(all ? tr('取消全选') : tr('全选')),
-                    ),
-                    FilledButton(
-                      onPressed: _selected.isEmpty
-                          ? null
-                          : () {
-                              final indexes = _selected.toList()..sort();
-                              Navigator.pop(context);
-                              widget.onDownload(indexes);
-                            },
-                      child: Text(tr('下载')),
-                    ),
-                  ]
-                : [
-                    Expanded(child: Text(tr('选集'), style: sheetTitle)),
-                    if (widget.canDownload)
-                      IconButton(
-                        onPressed: () => _select(true),
-                        icon: const Icon(Icons.download_rounded),
-                        tooltip: tr('下载选集'),
-                      ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
-                      tooltip: tr('关闭'),
-                    ),
-                  ],
-          ),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: _session,
-              builder: (context, _) => EpisodeGrid(
-                header: !_selecting && _session.detail.seasons.isNotEmpty
-                    ? _seasonBar(context)
-                    : null,
-                episodes: episodes,
-                current: _session.index,
-                selecting: _selecting,
-                selected: _selected,
-                touch: true,
-                onSelectionChanged: () => setState(() {}),
-                onPick: (index) {
-                  Navigator.pop(context);
-                  if (index != _session.index) {
-                    unawaited(_session.play(index));
-                  }
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _seasonBar(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final seasons = _session.detail.seasons;
-    final current = seasons
-        .where((season) => season.drama.id == _session.detail.drama.id)
-        .firstOrNull;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Material(
-        color: colors.surfaceContainerHighest.withValues(alpha: .55),
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            Navigator.pop(context);
-            widget.onSeasons();
-          },
-          child: SizedBox(
-            height: 44,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Icon(Icons.layers_rounded, size: 18, color: colors.primary),
-                  Text(
-                    current?.label ?? tr('系列多季'),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      tr('共 {0} 季', [seasons.length]),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class SeasonSheet extends StatelessWidget {
-  const SeasonSheet({super.key, required this.session, required this.onSeason});
-  final PlaybackSession session;
-  final ValueChanged<DramaSeason> onSeason;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final seasons = session.detail.seasons;
-    final playing = session.detail.drama.id;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SheetHeader(
-          children: [
-            Expanded(child: Text(tr('选择季'), style: sheetTitle)),
-            IconButton(
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close_rounded),
-              tooltip: tr('关闭'),
-            ),
-          ],
-        ),
-        Flexible(
-          child: SafeArea(
-            top: false,
-            child: GridView.builder(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              itemCount: seasons.length,
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 120,
-                mainAxisExtent: 48,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-              ),
-              itemBuilder: (context, index) {
-                final season = seasons[index];
-                final current = season.drama.id == playing;
-                return Material(
-                  color: current
-                      ? colors.primaryContainer
-                      : colors.surfaceContainerHighest.withValues(alpha: .55),
-                  borderRadius: BorderRadius.circular(14),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: current
-                        ? null
-                        : () {
-                            onSeason(season);
-                            Navigator.pop(context);
-                          },
-                    child: Center(
-                      child: Text(
-                        season.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: current
-                              ? colors.onPrimaryContainer
-                              : colors.onSurface,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }

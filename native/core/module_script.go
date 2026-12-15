@@ -276,7 +276,8 @@ func (p *jsProvider) ResolveMedia(ctx context.Context, task Task) (ProviderMedia
 	return media.providerMedia(), nil
 }
 
-func (p *jsProvider) call(ctx context.Context, function string, result any, arguments ...any) error {
+func (p *jsProvider) call(ctx context.Context, function string, result any, arguments ...any) (retErr error) {
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(withProxySource(ctx, p.module.manifest.ID), moduleCallTimeout)
 	defer cancel()
 	encoded, err := json.Marshal(arguments)
@@ -284,6 +285,16 @@ func (p *jsProvider) call(ctx context.Context, function string, result any, argu
 		return err
 	}
 	instance, err := p.acquire(ctx)
+	acquired := time.Now()
+	defer func() {
+		if downloader, ok := p.host.(*Downloader); ok {
+			status := "ok"
+			if retErr != nil {
+				status = "error"
+			}
+			recordPlaybackPerf(downloader, p.module.manifest.ID, fmt.Sprintf("phase=module function=%s acquire_ms=%d invoke_ms=%d status=%s", function, acquired.Sub(started).Milliseconds(), time.Since(acquired).Milliseconds(), status))
+		}
+	}()
 	if err != nil {
 		return err
 	}

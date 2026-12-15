@@ -123,7 +123,7 @@ func TestModuleComicProviderDispatch(t *testing.T) {
 		t.Fatal("comic module unexpectedly exposes NovelProvider")
 	}
 
-	pages, err := engine.readingComicPages(ctx, nativeInput{
+	pages, err := engine.readingComicPages(ctx, readingContentRequest{
 		Source:  "comictest",
 		Drama:   LibraryDrama{ID: "comictest:c1", SourceID: "c1"},
 		Chapter: Chapter{ID: "1", PageURL: "https://example.com/comic/1"},
@@ -132,13 +132,13 @@ func TestModuleComicProviderDispatch(t *testing.T) {
 	if err != nil || len(pages.Pages) != 1 || pages.Pages[0].Referer != "https://example.com/comic/1" {
 		t.Fatalf("comicPages = %+v, %v", pages, err)
 	}
-	if _, err := engine.readingNovelText(ctx, nativeInput{Source: "comictest", Drama: LibraryDrama{ID: "comictest:c1"}}); err == nil {
+	if _, err := engine.readingNovelText(ctx, readingContentRequest{Source: "comictest", Drama: LibraryDrama{ID: "comictest:c1"}}); err == nil {
 		t.Fatal("comic source unexpectedly served novelText")
 	}
 	if !readingSourceInfo(t, engine, "comictest").Comic {
 		t.Fatal("sourceList missing comic capability")
 	}
-	if _, err := engine.readingComicImage(ctx, nativeInput{Source: "comictest", URL: "https://evil.invalid/1.jpg"}); err == nil {
+	if _, err := engine.readingComicImage(ctx, comicImageRequest{Source: "comictest", URL: "https://evil.invalid/1.jpg"}); err == nil {
 		t.Fatal("comicImage allowed non-whitelisted address")
 	}
 }
@@ -150,7 +150,7 @@ func TestModuleComicImageProxy(t *testing.T) {
 		fetchBody: append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 32)...),
 	}
 	engine := newReadingEngineWithHost(t, directory, host)
-	result, err := engine.readingComicImage(context.Background(), nativeInput{
+	result, err := engine.readingComicImage(context.Background(), comicImageRequest{
 		Source:  "comictest",
 		URL:     "https://example.com/1.jpg",
 		Referer: "https://example.com/comic/1",
@@ -175,7 +175,7 @@ func TestModuleComicImageProxy(t *testing.T) {
 func TestModuleNovelProviderDispatch(t *testing.T) {
 	directory := writeTestModule(t, readingNovelManifest, readingNovelScript)
 	engine := newReadingEngine(t, directory)
-	chapter, err := engine.readingNovelText(context.Background(), nativeInput{
+	chapter, err := engine.readingNovelText(context.Background(), readingContentRequest{
 		Source:  "noveltest",
 		Drama:   LibraryDrama{ID: "noveltest:n1", SourceID: "n1"},
 		Chapter: Chapter{ID: "1", Title: "第一章"},
@@ -187,7 +187,7 @@ func TestModuleNovelProviderDispatch(t *testing.T) {
 	if len(chapter.Paragraphs) != 2 || chapter.Paragraphs[1] != "第二段" || chapter.NextID == "" {
 		t.Fatalf("novelText = %+v", chapter)
 	}
-	if _, err := engine.readingComicPages(context.Background(), nativeInput{Source: "noveltest", Drama: LibraryDrama{ID: "noveltest:n1"}}); err == nil {
+	if _, err := engine.readingComicPages(context.Background(), readingContentRequest{Source: "noveltest", Drama: LibraryDrama{ID: "noveltest:n1"}}); err == nil {
 		t.Fatal("novel source unexpectedly served comicPages")
 	}
 	if !readingSourceInfo(t, engine, "noveltest").Novel {
@@ -205,7 +205,7 @@ func TestModuleLibraryProviderDispatch(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[1].Style != "avatar" {
 		t.Fatalf("libraryKinds = %+v, %v", kinds, err)
 	}
-	page, err := engine.readingLibraryItems(ctx, nativeInput{Source: "librarytest", Kind: "favorites", Page: 1})
+	page, err := engine.readingLibraryItems(ctx, libraryItemsRequest{Source: "librarytest", Kind: "favorites", Page: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestModuleLibraryProviderDispatch(t *testing.T) {
 	if len(items) != 1 || items[0].Title != "作品-favorites-1" {
 		t.Fatalf("libraryItems = %+v", page)
 	}
-	written, err := engine.readingLibraryWrite(ctx, nativeInput{
+	written, err := engine.readingLibraryWrite(ctx, libraryWriteRequest{
 		Source: "librarytest",
 		Kind:   "favorites",
 		Add:    true,

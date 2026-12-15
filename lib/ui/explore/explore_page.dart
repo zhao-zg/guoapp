@@ -889,5 +889,3 @@ class _CategoryPageState extends State<_CategoryPage> {
   @override
   Widget build(BuildContext context) => widget.builder(context, this);
 }
-
-

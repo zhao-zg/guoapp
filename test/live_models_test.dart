@@ -2,12 +2,8 @@ import 'package:buliao_app/live_neighbors.dart';
 import 'package:buliao_app/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-LiveChannel _channel(String id, {String source = 'zhibo'}) => LiveChannel(
-  id: id,
-  dramaId: '$source:$id',
-  source: source,
-  name: '频道 $id',
-);
+LiveChannel _channel(String id, {String source = 'zhibo'}) =>
+    LiveChannel(id: id, dramaId: '$source:$id', source: source, name: '频道 $id');
 
 void main() {
   group('LiveChannel', () {
@@ -61,7 +57,10 @@ void main() {
     test('contains 半开区间', () {
       expect(program.contains(start), isTrue);
       expect(program.contains(end), isFalse);
-      expect(program.contains(start.subtract(const Duration(seconds: 1))), isFalse);
+      expect(
+        program.contains(start.subtract(const Duration(seconds: 1))),
+        isFalse,
+      );
       expect(program.contains(end.add(const Duration(seconds: 1))), isFalse);
     });
 
@@ -76,9 +75,18 @@ void main() {
     });
 
     test('fromJson 丢弃时间倒挂与空标题', () {
-      expect(LiveProgram.fromJson(const {'start': 3000, 'end': 2000, 'title': 'x'}), isNull);
-      expect(LiveProgram.fromJson(const {'start': 1000, 'end': 2000, 'title': '  '}), isNull);
-      expect(LiveProgram.fromJson(const {'start': 0, 'end': 2000, 'title': 'x'}), isNull);
+      expect(
+        LiveProgram.fromJson(const {'start': 3000, 'end': 2000, 'title': 'x'}),
+        isNull,
+      );
+      expect(
+        LiveProgram.fromJson(const {'start': 1000, 'end': 2000, 'title': '  '}),
+        isNull,
+      );
+      expect(
+        LiveProgram.fromJson(const {'start': 0, 'end': 2000, 'title': 'x'}),
+        isNull,
+      );
       final ok = LiveProgram.fromJson(const {
         'start': 1000,
         'end': 2000,
@@ -88,10 +96,7 @@ void main() {
       expect(ok, isNotNull);
       expect(ok!.title, '新闻');
       expect(ok.description, '简介');
-      expect(
-        ok.start.millisecondsSinceEpoch,
-        1000,
-      );
+      expect(ok.start.millisecondsSinceEpoch, 1000);
     });
   });
 

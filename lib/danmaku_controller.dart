@@ -141,12 +141,14 @@ class DanmakuController extends ChangeNotifier {
     try {
       _channel.invokeMethod<void>('update', {
         'items': items
-            .map((item) => {
-                  'id': item.id,
-                  'text': item.text,
-                  'timeMs': item.timeMs,
-                  'count': item.count,
-                })
+            .map(
+              (item) => {
+                'id': item.id,
+                'text': item.text,
+                'timeMs': item.timeMs,
+                'count': item.count,
+              },
+            )
             .toList(),
         'style': {
           'scale': _styleScale,
@@ -173,9 +175,7 @@ class DanmakuController extends ChangeNotifier {
     _positionSendCounter++;
     if (_positionSendCounter % 4 != 0) return;
     try {
-      _channel.invokeMethod<void>('position', {
-        'positionMs': positionMs,
-      });
+      _channel.invokeMethod<void>('position', {'positionMs': positionMs});
     } catch (_) {}
   }
 

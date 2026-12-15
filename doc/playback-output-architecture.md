@@ -273,3 +273,10 @@ object DeviceOutputCapabilities {
 - 通道：`create` / `updateOutput` / `capabilities` + `outputState`、`outputFallback` 事件。
 - 按决策门延后：B 方案 `PassthroughAudioRenderer`，需先完成 S2/S3 实机验证；当前 Exo 路径保持 PCM。
 - 待实机验证：非杜比视界面板下强制开启的降级表现、mpv 直通在 HDMI 功放上的输出与音画同步。
+
+## 11. 实施记录（2.0.17+157）
+
+- 播放会话拆分为控制、播放、同步、跳过、健康与门面文件，`PlaybackTimeline` 统一节流进度与状态订阅，Android ExoPlayer 进度消费者保持单实例。
+- 新增播放性能观测：Dart 会话汇总与 Go 解析、预加载、模块调用、流代理阶段事件写入诊断日志；统计脚本与字段说明见 `docs/playback-performance.md`。
+- 存储写入队列补上生命周期 flush 与写入统计；桥接契约与 Go action 注册表拆分完成。
+- 设备验证项 S1–S4 仍未完成，B 方案 `PassthroughAudioRenderer` 继续按决策门延后；本次改动标为开发快照。

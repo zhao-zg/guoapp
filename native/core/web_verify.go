@@ -310,7 +310,7 @@ func (engine *nativeEngine) webVerifyStatus() map[string]any {
 	return map[string]any{"items": webVerify.status()}
 }
 
-func (engine *nativeEngine) webVerifyRegister(input nativeInput) (map[string]any, error) {
+func (engine *nativeEngine) webVerifyRegister(input webVerifyRegisterRequest) (map[string]any, error) {
 	host := strings.TrimSpace(input.Host)
 	if host == "" {
 		host = webVerifyHost(input.URL)

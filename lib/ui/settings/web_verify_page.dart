@@ -127,16 +127,17 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
       appBar: AppBar(
         title: Text(tr('{0} · 人机验证', [name])),
         actions: [
-          if (_loading) const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               ),
             ),
-          ),
         ],
       ),
       body: Column(
