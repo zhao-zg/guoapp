@@ -6,6 +6,18 @@ import 'catalog_sort.dart';
 import 'desktop_player_bindings.dart';
 
 const playbackSpeeds = [.5, .75, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0];
+const minPlaybackSpeed = 0.5;
+const maxPlaybackSpeed = 3.0;
+const playbackStepsPerUnit = 20;
+
+double snapPlaybackSpeed(double speed) =>
+    (speed * playbackStepsPerUnit).round() / playbackStepsPerUnit;
+
+List<double> playbackSpeedOptions(double current) =>
+    playbackSpeeds.contains(current)
+    ? playbackSpeeds
+    : ([...playbackSpeeds, current]..sort());
+
 const boostSpeeds = [1.5, 2.0, 2.5, 3.0, 4.0];
 const playbackBufferLevels = [1, 2, 3, 4, 5];
 const defaultPlaybackBufferLevel = 3;
@@ -119,7 +131,6 @@ const danmakuSpeedMin = .5;
 const danmakuSpeedMax = 2.0;
 
 const danmakuWordLength = 40;
-const danmakuWordLimit = 60;
 
 class PlaybackPreferences {
   const PlaybackPreferences({
@@ -140,6 +151,7 @@ class PlaybackPreferences {
     this.danmakuSpeed = 1,
     this.danmakuMerge = DanmakuMerge.ten,
     this.danmakuWords = const [],
+    this.danmakuBlockEnabled = true,
     this.preload = true,
     this.androidEngine = AndroidPlayerEngine.exoplayer,
     this.televisionDecoder = TelevisionDecoder.optimized,
@@ -186,6 +198,7 @@ class PlaybackPreferences {
   String get boostLabel =>
       tr('{0} 倍速', [boostSpeed % 1 == 0 ? boostSpeed.toInt() : boostSpeed]);
   final List<String> danmakuWords;
+  final bool danmakuBlockEnabled;
   final bool preload;
   final AndroidPlayerEngine androidEngine;
   final TelevisionDecoder televisionDecoder;
@@ -231,6 +244,7 @@ class PlaybackPreferences {
     DanmakuMerge? danmakuMerge,
     double? boostSpeed,
     List<String>? danmakuWords,
+    bool? danmakuBlockEnabled,
     bool? preload,
     AndroidPlayerEngine? androidEngine,
     TelevisionDecoder? televisionDecoder,
@@ -273,6 +287,7 @@ class PlaybackPreferences {
     danmakuMerge: danmakuMerge ?? this.danmakuMerge,
     boostSpeed: boostSpeed ?? this.boostSpeed,
     danmakuWords: danmakuWords ?? this.danmakuWords,
+    danmakuBlockEnabled: danmakuBlockEnabled ?? this.danmakuBlockEnabled,
     preload: preload ?? this.preload,
     androidEngine: androidEngine ?? this.androidEngine,
     televisionDecoder: televisionDecoder ?? this.televisionDecoder,
@@ -317,6 +332,7 @@ class PlaybackPreferences {
     'danmakuMerge': danmakuMerge.name,
     'boostSpeed': boostSpeed,
     'danmakuWords': danmakuWords,
+    'danmakuBlockEnabled': danmakuBlockEnabled,
     'preload': preload,
     if (androidEngine != AndroidPlayerEngine.exoplayer)
       'androidEngine': androidEngine.name,
@@ -358,7 +374,12 @@ class PlaybackPreferences {
     final preload = value['preload'] as bool? ?? true;
     final danmakuScale = (value['danmakuScale'] as num? ?? 1).toDouble();
     final danmakuColor = value['danmakuColor'] as int? ?? 0xFFFFFFFF;
-    if (!playbackSpeeds.contains(speed) || quality < 0 || quality > 4320) {
+    if (!speed.isFinite ||
+        speed < minPlaybackSpeed ||
+        speed > maxPlaybackSpeed ||
+        speed != snapPlaybackSpeed(speed) ||
+        quality < 0 ||
+        quality > 4320) {
       throw FormatException(tr('播放偏好无效'));
     }
     return PlaybackPreferences(
@@ -399,6 +420,7 @@ class PlaybackPreferences {
           DanmakuMerge.values.asNameMap()[value['danmakuMerge']] ??
           DanmakuMerge.ten,
       danmakuWords: normalizeDanmakuWords(value['danmakuWords']),
+      danmakuBlockEnabled: value['danmakuBlockEnabled'] as bool? ?? true,
       preload: preload,
       androidEngine:
           AndroidPlayerEngine.values.asNameMap()[value['androidEngine']] ??
@@ -448,7 +470,6 @@ List<String> normalizeDanmakuWords(Object? value) {
     final key = normalizedSearchText(word);
     if (key.isEmpty || !keys.add(key)) continue;
     words.add(word);
-    if (words.length >= danmakuWordLimit) break;
   }
   return List.unmodifiable(words);
 }

@@ -94,7 +94,7 @@ extension _LandscapePanels on _LandscapePlayerPageState {
         padding: const EdgeInsets.all(6),
         child: switch (panel) {
           _Panel.speed => _options<double>(
-            values: playbackSpeeds.reversed.toList(),
+            values: playbackSpeedOptions(session.speed).reversed.toList(),
             selected: session.speed,
             label: (value) => '${value}x',
             onSelected: (value) => _change(() => session.setSpeed(value)),

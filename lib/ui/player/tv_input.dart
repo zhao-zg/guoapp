@@ -60,7 +60,7 @@ extension _TelevisionInput on _TelevisionPlayerPageState {
   }
 
   List<Object> _values(_Menu menu) => switch (menu) {
-    _Menu.speed => playbackSpeeds.reversed.toList(),
+    _Menu.speed => playbackSpeedOptions(_session.speed).reversed.toList(),
     _Menu.quality => [..._session.qualities, 0],
     _Menu.fit => VideoFit.values,
     _Menu.audio => [-1, ..._session.audioTracks.map((t) => t['index'] as int)],

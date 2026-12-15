@@ -410,6 +410,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     final seed =
         systemColor ?? Color((store?.themeColor ?? ThemeColor.orange).seed);
     final pureBlack = store?.pureBlack ?? false;
+    final paletteChanged = _themeKey?.$1 != seed;
     if ((seed, television, pureBlack) != _themeKey) {
       _themeKey = (seed, television, pureBlack);
       _themes = (
@@ -501,7 +502,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
           ),
         ),
       ),
-      themeAnimationDuration: Motion.long,
+      themeAnimationDuration: paletteChanged ? Duration.zero : Motion.long,
       themeAnimationCurve: Motion.standard,
       home: switch (store) {
         null => _BootScreen(

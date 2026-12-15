@@ -9,7 +9,6 @@ import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../live/live_entry_button.dart';
 import '../settings/settings_rows.dart';
-import '../shell/app_shell.dart';
 import '../theme/motion.dart';
 import '../widgets/drama_grid.dart';
 import '../widgets/drama_tile.dart';
@@ -651,10 +650,7 @@ class _HistoryPageState extends State<HistoryPage> {
       tag: SourceSite.byId(drama.source).name,
       selected: selection?.contains(drama.id),
       onTap: selection == null
-          ? () => openPage<void>(
-              context,
-              (_) => DetailPage(store: widget.store, drama: drama),
-            )
+          ? () => openDramaDetail(context, widget.store, drama)
           : () => _toggle(drama.id),
       onMore: selection == null
           ? () => setState(() => _selection = {drama.id})

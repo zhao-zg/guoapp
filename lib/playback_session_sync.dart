@@ -29,6 +29,7 @@ extension _SessionSyncMethods on PlaybackSession {
     final preferences = store.playbackPreferences;
     danmaku.setMergeWindow(preferences.danmakuMerge);
     danmaku.setBlockedWords(preferences.danmakuWords);
+    danmaku.setBlockEnabled(preferences.danmakuBlockEnabled);
     final exoPlatform = player.platform;
     final useSurfaceView =
         exoPlatform is AndroidExoPlayer && exoPlatform.useSurfaceView;

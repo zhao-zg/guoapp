@@ -65,6 +65,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     onSwitchChannel: _switchChannel,
   );
   bool _selecting = false;
+  bool _panelCollapsed = false;
 
   PlaybackSession get _playback => widget.handle.session;
   Drama get _drama => _playback.detail.drama;
@@ -385,8 +386,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         ),
       ),
     );
-    // 直播只有一个章节，右侧选集面板只会显示一条「直播」。
-    final panel = _roomy && !_playback.live && (!_wideEffective || _selecting);
+    final panel =
+        _roomy &&
+        !_playback.live &&
+        (_selecting || !_wideEffective && !_panelCollapsed);
     return PopScope(
       canPop:
           !_playback.locked && !_fullscreen && !_selecting && !_wideEffective,
@@ -415,7 +418,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                                 Expanded(child: surface),
                                 if (panel) ...[
                                   const SizedBox(width: 16),
-                                  SizedBox(width: _panelWidth, child: _panel()),
+                                  SizedBox(
+                                    width: _desktopWindow
+                                        ? (MediaQuery.sizeOf(context).width *
+                                                  .26)
+                                              .clamp(300.0, 440.0)
+                                        : _panelWidth,
+                                    child: _panel(),
+                                  ),
                                 ],
                               ],
                             ),
@@ -479,6 +489,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 label: Text(tr('下载')),
               ),
             ] else ...[
+              if (_desktopWindow && _roomy)
+                OutlinedButton.icon(
+                  key: const ValueKey('toggle-episode-panel'),
+                  onPressed: () {
+                    setState(() => _panelCollapsed = !_panelCollapsed);
+                    _focus.requestFocus();
+                  },
+                  icon: Icon(
+                    _panelCollapsed
+                        ? Icons.view_sidebar_outlined
+                        : Icons.view_sidebar_rounded,
+                    size: 18,
+                  ),
+                  label: Text(_panelCollapsed ? tr('展开选集') : tr('收起选集')),
+                ),
               FollowPill(
                 store: widget.store,
                 drama: _drama,
@@ -490,6 +515,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 button: true,
                 excludeSemantics: true,
                 child: IconButton(
+                  tooltip: tr('下载选集'),
                   onPressed: _canDownload && _roomy ? _startSelection : null,
                   icon: const Icon(Icons.download_rounded),
                   style: IconButton.styleFrom(fixedSize: const Size.square(44)),
@@ -508,12 +534,62 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       borderRadius: BorderRadius.circular(20),
       child: ColoredBox(
         color: colors.surfaceContainerLow,
-        child: _episodeList(),
+        child: !_desktopWindow
+            ? _episodeList()
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 3,
+                            children: [
+                              Text(
+                                _selecting ? tr('下载选集') : tr('选集'),
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Text(
+                                tr('共 {0} 集', [_episodes.length]),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!_selecting) ...[
+                          IconButton(
+                            tooltip: tr('上一集'),
+                            onPressed: _playback.locked || _playback.index == 0
+                                ? null
+                                : () => _episode(-1),
+                            icon: const Icon(Icons.skip_previous_rounded),
+                          ),
+                          IconButton(
+                            tooltip: tr('下一集'),
+                            onPressed:
+                                _playback.locked ||
+                                    _playback.index + 1 >= _episodes.length
+                                ? null
+                                : () => _episode(1),
+                            icon: const Icon(Icons.skip_next_rounded),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  Expanded(child: _episodeList()),
+                ],
+              ),
       ),
     );
   }
 
   Widget _episodeList() => EpisodeGrid(
+    minCellWidth: _desktopWindow ? 56 : null,
     episodes: _episodes,
     current: _playback.index,
     selecting: _selecting,

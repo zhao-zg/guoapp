@@ -12,7 +12,6 @@ import '../detail/detail_page.dart';
 import '../live/live_entry_button.dart';
 import '../library/library_entry_button.dart';
 import '../settings/settings_rows.dart';
-import '../shell/app_shell.dart';
 import '../widgets/drama_grid.dart';
 import '../widgets/drama_tile.dart';
 import '../widgets/focus_ring.dart';
@@ -156,10 +155,7 @@ class _FollowPageState extends State<FollowPage> {
         () => widget.store.markUpdatesReadBatch(entry.followedIds),
       );
     }
-    openPage<void>(
-      context,
-      (_) => DetailPage(store: widget.store, drama: entry.displayDrama),
-    );
+    openDramaDetail(context, widget.store, entry.displayDrama);
   }
 
   Future<void> _unfollow(List<FollowEntry> selected) async {

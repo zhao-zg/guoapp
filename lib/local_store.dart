@@ -239,6 +239,7 @@ class LocalStore extends ChangeNotifier {
     canBrowse,
     historyTab,
     sideBarExpanded,
+    desktopSidebar,
     pageAnimation,
     source,
     SourceSite.values,
