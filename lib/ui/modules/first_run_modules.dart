@@ -7,6 +7,7 @@ import '../../local_store.dart';
 import '../../module_category.dart';
 import '../../source_modules.dart';
 import '../app_scope.dart';
+import '../widgets/category_filter.dart';
 import '../widgets/focus_ring.dart';
 import 'module_install.dart';
 
@@ -84,10 +85,11 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
   var _total = 0;
   var _current = '';
   String? _error;
+  ModuleCategory? _categoryFilter;
 
   /// 可以取消勾选的站源；内置站源固定勾选。
-  List<ModuleIndexEntry> get _selectable => [
-    for (final entry in widget.entries)
+  List<ModuleIndexEntry> _selectableIn(Iterable<ModuleIndexEntry> entries) => [
+    for (final entry in entries)
       if (!isLockedFirstRunEntry(entry)) entry,
   ];
 
@@ -98,24 +100,126 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
         entry,
   ];
 
-  bool get _allSelected =>
-      _selectable.isNotEmpty &&
-      _selectable.every((entry) => _selected.contains(entry.id));
-
   void _toggle(ModuleIndexEntry entry) => setState(() {
     if (isLockedFirstRunEntry(entry)) return;
     if (!_selected.remove(entry.id)) _selected.add(entry.id);
   });
 
-  void _toggleAll() => setState(() {
-    if (_allSelected) {
-      for (final entry in _selectable) {
-        _selected.remove(entry.id);
-      }
-    } else {
-      _selected.addAll([for (final entry in _selectable) entry.id]);
-    }
-  });
+  void _toggleAll(List<ModuleIndexEntry> selectable, bool allSelected) =>
+      setState(() {
+        if (allSelected) {
+          for (final entry in selectable) {
+            _selected.remove(entry.id);
+          }
+        } else {
+          _selected.addAll([for (final entry in selectable) entry.id]);
+        }
+      });
+
+  Widget _picker(ThemeData theme, ColorScheme colors, double listHeight) {
+    final error = _error;
+    final groups = groupModulesByCategory(
+      widget.entries,
+      moduleCategoryOfEntry,
+    );
+    final sections = groups.length > 1;
+    final counts = {
+      for (final (category, group) in groups) category: group.length,
+    };
+    final selected = counts.containsKey(_categoryFilter)
+        ? _categoryFilter
+        : null;
+    final visible = selected == null
+        ? groups
+        : [
+            for (final (category, group) in groups)
+              if (category == selected) (category, group),
+          ];
+    final selectable = _selectableIn([
+      for (final (_, group) in visible) ...group,
+    ]);
+    final allSelected =
+        selectable.isNotEmpty &&
+        selectable.every((entry) => _selected.contains(entry.id));
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr(
+            '首次打开可以从在线仓库下载站源，这里只列出非限制级站源；标为「已内置」的站源随安装包提供，不能取消。之后可在 我的 › 模块 里继续安装。',
+          ),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 8),
+          Text(error, style: TextStyle(color: colors.error)),
+        ],
+        if (sections)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: CategoryFilterBar<ModuleCategory>(
+              backgroundColor: colors.surfaceContainer,
+              selected: selected,
+              options: [
+                CategoryFilterItem(null, tr('全部'), widget.entries.length),
+                for (final (category, group) in groups)
+                  CategoryFilterItem(
+                    category,
+                    moduleCategoryLabel(category),
+                    group.length,
+                  ),
+              ],
+              onSelected: (category) =>
+                  setState(() => _categoryFilter = category),
+            ),
+          ),
+        if (selectable.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FocusRing(
+              radius: 20,
+              child: TextButton.icon(
+                onPressed: () => _toggleAll(selectable, allSelected),
+                icon: Icon(
+                  allSelected
+                      ? Icons.check_box_outline_blank_rounded
+                      : Icons.select_all_rounded,
+                ),
+                label: Text(allSelected ? tr('取消全选') : tr('全选')),
+              ),
+            ),
+          ),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: listHeight),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (category, group) in visible) ...[
+                    if (sections)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                        child: CategorySectionHeader(
+                          title: moduleCategoryLabel(category),
+                          count: group.length,
+                        ),
+                      ),
+                    for (final entry in group) _row(entry, theme, colors),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Future<void> _install() async {
     final chosen = _pending;
@@ -158,82 +262,6 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
       });
     }
   }
-
-  Widget _picker(ThemeData theme, ColorScheme colors, double listHeight) {
-    final error = _error;
-    final groups = groupModulesByCategory(
-      widget.entries,
-      moduleCategoryOfEntry,
-    );
-    final sections = groups.length > 1;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          tr(
-            '首次打开可以从在线仓库下载站源，这里只列出非限制级站源；标为「已内置」的站源随安装包提供，不能取消。之后可在 我的 › 模块 里继续安装。',
-          ),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: colors.onSurfaceVariant,
-            height: 1.5,
-          ),
-        ),
-        if (error != null) ...[
-          const SizedBox(height: 8),
-          Text(error, style: TextStyle(color: colors.error)),
-        ],
-        if (_selectable.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FocusRing(
-              radius: 20,
-              child: TextButton.icon(
-                onPressed: _toggleAll,
-                icon: Icon(
-                  _allSelected
-                      ? Icons.check_box_outline_blank_rounded
-                      : Icons.select_all_rounded,
-                ),
-                label: Text(_allSelected ? tr('取消全选') : tr('全选')),
-              ),
-            ),
-          ),
-        Flexible(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: listHeight),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (category, group) in groups) ...[
-                    if (sections) _section(category, theme, colors),
-                    for (final entry in group) _row(entry, theme, colors),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _section(
-    ModuleCategory category,
-    ThemeData theme,
-    ColorScheme colors,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-    child: Text(
-      moduleCategoryLabel(category),
-      style: theme.textTheme.titleSmall?.copyWith(
-        color: colors.onSurfaceVariant,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
 
   Widget _row(ModuleIndexEntry entry, ThemeData theme, ColorScheme colors) {
     final locked = isLockedFirstRunEntry(entry);

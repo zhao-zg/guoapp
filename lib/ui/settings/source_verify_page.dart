@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../models.dart';
+import '../../module_category.dart';
 import '../../web_verify.dart';
 import '../app_scope.dart';
+import '../widgets/choice_panel.dart';
 import '../widgets/form_text_field.dart';
+import '../widgets/focus_ring.dart';
 import 'web_verify_page.dart';
 
 class SourceVerifyPage extends StatefulWidget {
@@ -26,6 +29,26 @@ class _SourceVerifyPageState extends State<SourceVerifyPage> {
   AppRepository get _repository => AppScope.of(context).repository;
 
   List<SourceSite> get _sources => SourceSite.values;
+
+  Future<void> _pickSource() async {
+    final groups = groupModulesByCategory(_sources, moduleCategoryOfSite);
+    final picked = await showChoicePanel<String>(
+      context: context,
+      title: tr('站源'),
+      options: [
+        for (final (category, group) in groups)
+          for (final site in group)
+            ChoiceOption(
+              site.id,
+              site.name,
+              group: moduleCategoryLabel(category),
+            ),
+      ],
+      selected: _source.isEmpty ? null : _source,
+      grid: ChoiceGrid.sources,
+    );
+    if (picked != null && mounted) setState(() => _source = picked);
+  }
 
   @override
   void didChangeDependencies() {
@@ -104,7 +127,9 @@ class _SourceVerifyPageState extends State<SourceVerifyPage> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
                     _error,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               Card(
@@ -118,15 +143,29 @@ class _SourceVerifyPageState extends State<SourceVerifyPage> {
                         tr('站源返回 Cloudflare 验证页时会自动记在这里；也可以手动选站源、填域名再验证。'),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      DropdownButtonFormField<String>(
-                        initialValue: _source.isEmpty ? null : _source,
-                        decoration: InputDecoration(labelText: tr('站源')),
-                        items: [
-                          for (final site in _sources)
-                            DropdownMenuItem(value: site.id, child: Text(site.name)),
-                        ],
-                        onChanged: (value) =>
-                            setState(() => _source = value ?? ''),
+                      FocusRing(
+                        radius: 8,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: _pickSource,
+                          child: InputDecorator(
+                            decoration: InputDecoration(labelText: tr('站源')),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _source.isEmpty
+                                        ? tr('选择站源')
+                                        : SourceSite.byId(_source).name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const Icon(Icons.arrow_drop_down),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                       FormTextField(
                         controller: _host,
@@ -167,8 +206,7 @@ class _SourceVerifyPageState extends State<SourceVerifyPage> {
                       subtitle: Text(
                         [
                           item.host,
-                          if (item.verified) tr('已验证')
-                          else tr('需要验证'),
+                          if (item.verified) tr('已验证') else tr('需要验证'),
                         ].join(' · '),
                       ),
                       trailing: Row(

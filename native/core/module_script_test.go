@@ -166,6 +166,27 @@ module.exports = {
 	}
 }
 
+func TestModuleHostWildcardAllowsConfiguredServer(t *testing.T) {
+	directory := writeTestModule(t, `{"id":"wildcardhost","name":"通配宿主测试","runtime":"js","api":1,"adult":false,"hosts":["*"]}`, `
+module.exports = {
+  categories() {
+    return [{ id: "ok", name: host.fetch({ url: "https://jellyfin.nas.example.invalid:2053/System/Info" }).body }];
+  },
+};`)
+	module, err := readModule(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &moduleTestHost{state: map[string][]byte{}}
+	categories, err := module.provider(host).Categories(context.Background(), false)
+	if err != nil || len(categories) != 1 || categories[0].Name != "pong " {
+		t.Fatalf("categories = %v, %v", categories, err)
+	}
+	if len(host.requests) != 1 || host.requests[0].URL != "https://jellyfin.nas.example.invalid:2053/System/Info" {
+		t.Fatalf("requests = %+v", host.requests)
+	}
+}
+
 func TestModuleCallStopsWithContext(t *testing.T) {
 	directory := writeTestModule(t, `{"id":"looptest","name":"循环测试","runtime":"js","api":1,"adult":false}`, `
 module.exports = {

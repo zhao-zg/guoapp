@@ -23,6 +23,7 @@ import 'module_install.dart';
 import 'module_repository_page.dart';
 import '../settings/source_account_view.dart';
 import '../widgets/bar_button.dart';
+import '../widgets/category_filter.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
 import '../widgets/group_card.dart';
@@ -431,48 +432,32 @@ class _ModulesPageState extends State<ModulesPage>
   ModuleCategory? _selectedCategory(Map<ModuleCategory, int> counts) =>
       counts.containsKey(_categoryFilter) ? _categoryFilter : null;
 
-  List<Widget> _categoryFilters(Map<ModuleCategory, int> counts) {
-    final categories = [
-      for (final category in ModuleCategory.values)
-        if (counts[category] case final count?) (category, count),
-    ];
-    if (categories.length < 2) return const [];
-    final selected = _selectedCategory(counts);
-    return [
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          spacing: 8,
-          children: [
-            _categoryChip(tr('全部'), selected == null, () {
-              setState(() => _categoryFilter = null);
-            }),
-            for (final (category, count) in categories)
-              _categoryChip(
-                '${moduleCategoryLabel(category)} $count',
-                selected == category,
-                () => setState(
-                  () => _categoryFilter = _categoryFilter == category
-                      ? null
-                      : category,
-                ),
+  Widget _categoryBar(Map<ModuleCategory, int> counts) {
+    if (counts.length < 2) return const SizedBox.shrink();
+    return Padding(
+      padding: AppScope.of(context).television
+          ? const EdgeInsets.fromLTRB(24, 4, televisionInset, 8)
+          : const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: CategoryFilterBar<ModuleCategory>(
+        selected: _selectedCategory(counts),
+        options: [
+          CategoryFilterItem(
+            null,
+            tr('全部'),
+            counts.values.fold<int>(0, (sum, count) => sum + count),
+          ),
+          for (final category in ModuleCategory.values)
+            if (counts[category] case final count?)
+              CategoryFilterItem(
+                category,
+                moduleCategoryLabel(category),
+                count,
               ),
-          ],
-        ),
+        ],
+        onSelected: (category) => setState(() => _categoryFilter = category),
       ),
-    ];
+    );
   }
-
-  Widget _categoryChip(String label, bool selected, VoidCallback onSelected) =>
-      FocusRing(
-        radius: 8,
-        child: ChoiceChip(
-          label: Text(label),
-          showCheckmark: false,
-          selected: selected,
-          onSelected: (_) => onSelected(),
-        ),
-      );
 
   Future<void> _reorder(List<SourceModule> modules, int from, int to) async {
     final ids = [for (final module in modules) module.id];
@@ -560,30 +545,32 @@ class _ModulesPageState extends State<ModulesPage>
         !_store.locked &&
         !AppScope.of(context).television;
     final header = [
-      ..._categoryFilters(counts),
       if (_error case final error?) _Note(error),
       if (selected != null && draggable && (visible?.length ?? 0) > 1)
         _Note(tr('分类筛选下不支持拖动排序')),
     ];
-    if (draggable &&
-        selected == null &&
-        visible != null &&
-        visible.length > 1) {
-      return _reorderable(visible, header, card);
-    }
-    return _list([
-      ...header,
-      if (visible == null && _error == null)
-        const _Loading()
-      else if (visible != null && visible.isEmpty)
-        _Note(
-          selected == null
-              ? tr('还没有安装模块。站源以模块的形式提供，可以从在线仓库、内置或手动安装。')
-              : tr('该分类下没有模块'),
-        )
-      else if (visible != null)
-        for (final module in visible) card(module),
-    ]);
+    final body =
+        draggable && selected == null && visible != null && visible.length > 1
+        ? _reorderable(visible, header, card)
+        : _list([
+            ...header,
+            if (visible == null && _error == null)
+              const _Loading()
+            else if (visible != null && visible.isEmpty)
+              _Note(
+                selected == null
+                    ? tr('还没有安装模块。站源以模块的形式提供，可以从在线仓库、内置或手动安装。')
+                    : tr('该分类下没有模块'),
+              )
+            else if (visible != null)
+              for (final module in visible) card(module),
+          ]);
+    return Column(
+      children: [
+        _categoryBar(counts),
+        Expanded(child: body),
+      ],
+    );
   }
 
   Widget _catalogTab({required bool bundled}) {
@@ -615,58 +602,79 @@ class _ModulesPageState extends State<ModulesPage>
           ];
     final groups = groupModulesByCategory(visible, moduleCategoryOfEntry);
     final repository = bundled ? null : _index?.repository;
-    return _list([
-      if (warning.isNotEmpty) _Note(warning),
-      if (repository != null)
-        SettingsCard(
-          children: [
-            SettingsTile(
-              icon: Icons.cloud_outlined,
-              title: tr('在线仓库'),
-              subtitle: repository.official ? tr('官方仓库') : repository.url,
-              value: repository.count > 0 ? '${repository.count}' : null,
-              onTap: _openRepository,
-            ),
-          ],
+    return Column(
+      children: [
+        _categoryBar(counts),
+        Expanded(
+          child: _list([
+            if (warning.isNotEmpty) _Note(warning),
+            if (repository != null)
+              SettingsCard(
+                children: [
+                  SettingsTile(
+                    icon: Icons.cloud_outlined,
+                    title: tr('在线仓库'),
+                    subtitle: repository.official ? tr('官方仓库') : repository.url,
+                    value: repository.count > 0 ? '${repository.count}' : null,
+                    onTap: _openRepository,
+                  ),
+                ],
+              ),
+            if (!bundled && entries.isNotEmpty)
+              SettingsCard(
+                children: [
+                  SettingsTile(
+                    icon: Icons.download_rounded,
+                    title: tr('安装全部站源'),
+                    subtitle: tr('在线仓库里还有 {0} 个未安装', [entries.length]),
+                    enabled: enabled,
+                    onTap: enabled ? () => _installAll(entries) : null,
+                  ),
+                ],
+              ),
+            if (_indexError ?? _error case final error?)
+              _Note(error)
+            else if (_index == null || _modules == null)
+              const _Loading()
+            else if (listed.isEmpty && warning.isEmpty)
+              _Note(bundled ? tr('这个安装包没有内置模块。') : tr('仓库里还没有模块。'))
+            else if (entries.isEmpty && listed.isNotEmpty)
+              _Note(bundled ? tr('内置模块都已安装。') : tr('仓库里的模块都已安装。'))
+            else if (visible.isEmpty)
+              _Note(tr('该分类下没有模块'))
+            else
+              for (final (category, group) in groups) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: CategorySectionHeader(
+                    title: moduleCategoryLabel(category),
+                    count: group.length,
+                    trailing: enabled
+                        ? FocusRing(
+                            radius: 20,
+                            child: TextButton.icon(
+                              onPressed: () => _installAll(group),
+                              icon: const Icon(
+                                Icons.download_rounded,
+                                size: 18,
+                              ),
+                              label: Text(tr('安装这一组')),
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+                for (final entry in group)
+                  _IndexCard(
+                    entry: entry,
+                    records: missing[entry.id],
+                    onInstall: enabled ? () => _installIndexed(entry) : null,
+                  ),
+              ],
+          ]),
         ),
-      if (!bundled && entries.isNotEmpty)
-        SettingsCard(
-          children: [
-            SettingsTile(
-              icon: Icons.download_rounded,
-              title: tr('安装全部站源'),
-              subtitle: tr('在线仓库里还有 {0} 个未安装', [entries.length]),
-              enabled: enabled,
-              onTap: enabled ? () => _installAll(entries) : null,
-            ),
-          ],
-        ),
-      ..._categoryFilters(counts),
-      if (_indexError ?? _error case final error?)
-        _Note(error)
-      else if (_index == null || _modules == null)
-        const _Loading()
-      else if (listed.isEmpty && warning.isEmpty)
-        _Note(bundled ? tr('这个安装包没有内置模块。') : tr('仓库里还没有模块。'))
-      else if (entries.isEmpty && listed.isNotEmpty)
-        _Note(bundled ? tr('内置模块都已安装。') : tr('仓库里的模块都已安装。'))
-      else if (visible.isEmpty)
-        _Note(tr('该分类下没有模块'))
-      else
-        for (final (category, group) in groups) ...[
-          _CatalogGroupHeader(
-            title: moduleCategoryLabel(category),
-            count: group.length,
-            onInstall: enabled ? () => _installAll(group) : null,
-          ),
-          for (final entry in group)
-            _IndexCard(
-              entry: entry,
-              records: missing[entry.id],
-              onInstall: enabled ? () => _installIndexed(entry) : null,
-            ),
-        ],
-    ]);
+      ],
+    );
   }
 
   Widget _manualTab() {
@@ -1228,52 +1236,6 @@ class _IndexCard extends StatelessWidget {
           icon: const Icon(Icons.download_rounded),
           label: Text(tr('安装')),
         ),
-      ),
-    );
-  }
-}
-
-class _CatalogGroupHeader extends StatelessWidget {
-  const _CatalogGroupHeader({
-    required this.title,
-    required this.count,
-    this.onInstall,
-  });
-  final String title;
-  final int count;
-  final VoidCallback? onInstall;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                '$title · $count',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-          if (onInstall != null)
-            FocusRing(
-              radius: 20,
-              child: TextButton.icon(
-                onPressed: onInstall,
-                icon: const Icon(Icons.download_rounded, size: 18),
-                label: Text(tr('安装这一组')),
-              ),
-            ),
-        ],
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../../page_animation.dart';
 import '../app_scope.dart';
 import '../shell/page_transition.dart';
 import '../theme/motion.dart';
+import 'category_filter.dart';
 import 'focus_ring.dart';
 import 'translated_text.dart';
 
@@ -189,7 +190,8 @@ class _ChoicePanelState<T> extends State<_ChoicePanel<T>> {
       final group = option.group;
       if (group != null && !groups.contains(group)) groups.add(group);
     }
-    final active = groups.isEmpty ? null : _group;
+    final grouped = groups.length > 1;
+    final active = grouped && groups.contains(_group) ? _group : null;
     final visible = active == null
         ? options
         : [
@@ -248,9 +250,9 @@ class _ChoicePanelState<T> extends State<_ChoicePanel<T>> {
               padding: EdgeInsets.only(
                 right: form == FormFactor.phone ? 12 : 0,
               ),
-              child: groups.isEmpty
-                  ? _grid(options, spacing)
-                  : _grouped(options, groups, active, spacing),
+              child: grouped
+                  ? _grouped(options, groups, active, spacing)
+                  : _grid(options, spacing),
             ),
           ),
           if (widget.action case final action?)
@@ -314,76 +316,70 @@ class _ChoicePanelState<T> extends State<_ChoicePanel<T>> {
     double spacing,
   ) {
     final form = widget.form;
-    final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
+    final panelColor = switch (form) {
+      FormFactor.phone || FormFactor.television => colors.surfaceContainerLow,
+      FormFactor.pad || FormFactor.window => colors.surfaceContainerHigh,
+    };
     int count(String group) =>
         options.where((option) => option.group == group).length;
-    return ListView(
-      shrinkWrap: true,
-      padding: EdgeInsets.all(form == FormFactor.television ? 12 : 6),
+    final inset = form == FormFactor.television ? 12.0 : 6.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: 8,
-            children: [
-              _chip(tr('全部'), _group == null, () {
-                setState(() => _group = null);
-              }),
+        Padding(
+          padding: EdgeInsets.fromLTRB(inset, 4, inset, 4),
+          child: CategoryFilterBar<String>(
+            backgroundColor: panelColor,
+            selected: active,
+            options: [
+              CategoryFilterItem(null, tr('全部'), options.length),
               for (final group in groups)
-                _chip('$group ${count(group)}', _group == group, () {
-                  setState(() => _group = _group == group ? null : group);
-                }),
+                CategoryFilterItem(group, group, count(group)),
+            ],
+            onSelected: (group) => setState(() => _group = group),
+          ),
+        ),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            primary: false,
+            padding: EdgeInsets.all(inset),
+            children: [
+              if (active != null)
+                _grid(
+                  [
+                    for (final option in options)
+                      if (option.group == active) option,
+                  ],
+                  spacing,
+                  nested: true,
+                )
+              else
+                for (final group in groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
+                    child: CategorySectionHeader(
+                      title: group,
+                      count: count(group),
+                    ),
+                  ),
+                  _grid(
+                    [
+                      for (final option in options)
+                        if (option.group == group) option,
+                    ],
+                    spacing,
+                    nested: true,
+                  ),
+                ],
             ],
           ),
         ),
-        if (active != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: _grid(
-              [
-                for (final option in options)
-                  if (option.group == active) option,
-              ],
-              spacing,
-              nested: true,
-            ),
-          )
-        else
-          for (final group in groups) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
-              child: Text(
-                '$group · ${count(group)}',
-                style: text.labelLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            _grid(
-              [
-                for (final option in options)
-                  if (option.group == group) option,
-              ],
-              spacing,
-              nested: true,
-            ),
-          ],
       ],
     );
   }
-
-  Widget _chip(String label, bool selected, VoidCallback onSelected) =>
-      FocusRing(
-        radius: 8,
-        child: ChoiceChip(
-          label: Text(label),
-          showCheckmark: false,
-          selected: selected,
-          onSelected: (_) => onSelected(),
-        ),
-      );
 }
 
 class _ChoiceCell<T> extends StatelessWidget {

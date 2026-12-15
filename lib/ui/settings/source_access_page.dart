@@ -6,6 +6,7 @@ import '../../module_category.dart';
 import '../../models.dart';
 import '../../web_verify.dart';
 import '../app_scope.dart';
+import '../widgets/category_filter.dart';
 import '../widgets/form_text_field.dart';
 import 'web_verify_page.dart';
 
@@ -21,6 +22,7 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
   final _toggles = <String, Map<String, bool>>{};
   final _saving = <String>{};
   String _error = '';
+  ModuleCategory? _categoryFilter;
 
   AppRepository get _repository => AppScope.of(context).repository;
 
@@ -146,132 +148,178 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
     final sites = _sites;
     final groups = groupModulesByCategory(sites, moduleCategoryOfSite);
     final sections = groups.length > 1;
+    final counts = {
+      for (final (category, group) in groups) category: group.length,
+    };
+    final selected = counts.containsKey(_categoryFilter)
+        ? _categoryFilter
+        : null;
+    final visible = selected == null
+        ? groups
+        : [
+            for (final (category, group) in groups)
+              if (category == selected) (category, group),
+          ];
     return Scaffold(
       appBar: AppBar(title: Text(tr('站源登录与参数'))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      body: Column(
         children: [
-          if (_error.isNotEmpty)
+          if (sections)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: CategoryFilterBar<ModuleCategory>(
+                selected: selected,
+                options: [
+                  CategoryFilterItem(null, tr('全部'), sites.length),
+                  for (final (category, group) in groups)
+                    CategoryFilterItem(
+                      category,
+                      moduleCategoryLabel(category),
+                      group.length,
+                    ),
+                ],
+                onSelected: (category) =>
+                    setState(() => _categoryFilter = category),
               ),
             ),
-          if (sites.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(tr('没有需要登录或配置的站源。')),
-            )
-          else
-            for (final (category, group) in groups) ...[
-              if (sections)
-                _header(moduleCategoryLabel(category), group.length),
-              for (final site in group)
-                Card(
-                  child: ExpansionTile(
-                    leading: Icon(
-                      site.needsLogin ? Icons.key_outlined : Icons.tune_rounded,
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                if (_error.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      _error,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
-                    title: Text(site.name),
-                    subtitle: Text(
-                      [
-                        if (site.needsLogin) tr('需要登录'),
-                        if (site.loginSaveMode == 'auto') tr('自动保存登录'),
-                        if (site.browserFetch) tr('需要浏览器取数'),
-                        if (_settings(site).isNotEmpty)
-                          tr('{0} 项参数', [_settings(site).length]),
-                      ].join(' · '),
-                    ),
-                    children: [
+                  ),
+                if (sites.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(tr('没有需要登录或配置的站源。')),
+                  )
+                else
+                  for (final (category, group) in visible) ...[
+                    if (sections)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                        child: CategorySectionHeader(
+                          title: moduleCategoryLabel(category),
+                          count: group.length,
+                        ),
+                      ),
+                    for (final site in group)
+                      Card(
+                        child: ExpansionTile(
+                          leading: Icon(
+                            site.needsLogin
+                                ? Icons.key_outlined
+                                : Icons.tune_rounded,
+                          ),
+                          title: Text(site.name),
+                          subtitle: Text(
+                            [
+                              if (site.needsLogin) tr('需要登录'),
+                              if (site.loginSaveMode == 'auto') tr('自动保存登录'),
+                              if (site.browserFetch) tr('需要浏览器取数'),
+                              if (_settings(site).isNotEmpty)
+                                tr('{0} 项参数', [_settings(site).length]),
+                            ].join(' · '),
+                          ),
                           children: [
-                            if (site.needsLogin)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(tr('在应用内登录该站源')),
-                                subtitle: Text(
-                                  webVerifySupported
-                                      ? site.loginUrl
-                                      : tr('当前平台不支持应用内登录'),
-                                ),
-                                trailing: FilledButton(
-                                  onPressed: webVerifySupported
-                                      ? () => _openLogin(site)
-                                      : null,
-                                  child: Text(tr('登录')),
-                                ),
-                              ),
-                            for (final setting in _settings(site))
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: setting.toggle
-                                    ? SwitchListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        title: Text(setting.title),
-                                        subtitle: setting.description.isEmpty
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (site.needsLogin)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(tr('在应用内登录该站源')),
+                                      subtitle: Text(
+                                        webVerifySupported
+                                            ? site.loginUrl
+                                            : tr('当前平台不支持应用内登录'),
+                                      ),
+                                      trailing: FilledButton(
+                                        onPressed: webVerifySupported
+                                            ? () => _openLogin(site)
+                                            : null,
+                                        child: Text(tr('登录')),
+                                      ),
+                                    ),
+                                  for (final setting in _settings(site))
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: setting.toggle
+                                          ? SwitchListTile(
+                                              contentPadding: EdgeInsets.zero,
+                                              title: Text(setting.title),
+                                              subtitle:
+                                                  setting.description.isEmpty
+                                                  ? null
+                                                  : Text(setting.description),
+                                              value: _toggleValue(
+                                                site,
+                                                setting,
+                                              ),
+                                              onChanged: (value) => _setToggle(
+                                                site,
+                                                setting,
+                                                value,
+                                              ),
+                                            )
+                                          : FormTextField(
+                                              controller: _controller(
+                                                site,
+                                                setting,
+                                              ),
+                                              obscure: setting.secret,
+                                              url: setting.type == 'url',
+                                              multiline: setting.multiline,
+                                              decoration: InputDecoration(
+                                                labelText: setting.title,
+                                                hintText:
+                                                    setting.placeholder.isEmpty
+                                                    ? '${setting.defaultValue ?? ''}'
+                                                    : setting.placeholder,
+                                                helperText:
+                                                    setting.description.isEmpty
+                                                    ? null
+                                                    : setting.description,
+                                                helperMaxLines: 2,
+                                              ),
+                                            ),
+                                    ),
+                                  if (_settings(site).isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 12),
+                                      child: FilledButton(
+                                        onPressed: _saving.contains(site.id)
                                             ? null
-                                            : Text(setting.description),
-                                        value: _toggleValue(site, setting),
-                                        onChanged: (value) =>
-                                            _setToggle(site, setting, value),
-                                      )
-                                    : FormTextField(
-                                        controller: _controller(site, setting),
-                                        obscure: setting.secret,
-                                        url: setting.type == 'url',
-                                        multiline: setting.multiline,
-                                        decoration: InputDecoration(
-                                          labelText: setting.title,
-                                          hintText: setting.placeholder.isEmpty
-                                              ? '${setting.defaultValue ?? ''}'
-                                              : setting.placeholder,
-                                          helperText:
-                                              setting.description.isEmpty
-                                              ? null
-                                              : setting.description,
-                                          helperMaxLines: 2,
+                                            : () => _save(site),
+                                        child: Text(
+                                          _saving.contains(site.id)
+                                              ? tr('保存中…')
+                                              : tr('保存参数'),
                                         ),
                                       ),
+                                    ),
+                                ],
                               ),
-                            if (_settings(site).isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: FilledButton(
-                                  onPressed: _saving.contains(site.id)
-                                      ? null
-                                      : () => _save(site),
-                                  child: Text(
-                                    _saving.contains(site.id)
-                                        ? tr('保存中…')
-                                        : tr('保存参数'),
-                                  ),
-                                ),
-                              ),
+                            ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-            ],
+                  ],
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
-
-  Widget _header(String title, int count) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-    child: Text(
-      '$title · $count',
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
 }

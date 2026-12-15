@@ -241,6 +241,9 @@ func staticHostsAllow(patterns []string, host string) bool {
 	}
 	for _, pattern := range patterns {
 		pattern = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(pattern), "."))
+		if pattern == "*" {
+			return true
+		}
 		if suffix, wildcard := strings.CutPrefix(pattern, "*"); wildcard && strings.HasPrefix(suffix, ".") && strings.HasSuffix(host, suffix) && len(host) > len(suffix) {
 			return true
 		}
@@ -258,6 +261,9 @@ func staticHostsCoverPattern(staticHosts []string, sourcePattern string) bool {
 		}
 		for _, hostPattern := range staticHosts {
 			hostPattern = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(hostPattern), "."))
+			if hostPattern == "*" {
+				return true
+			}
 			hostSuffix, hostWildcard := strings.CutPrefix(hostPattern, "*")
 			if hostWildcard && strings.HasPrefix(hostSuffix, ".") && (suffix == hostSuffix || strings.HasSuffix(suffix, hostSuffix)) {
 				return true
