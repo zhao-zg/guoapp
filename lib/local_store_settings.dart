@@ -104,6 +104,7 @@ extension LocalStoreSettings on LocalStore {
   };
   bool get blurAllCovers => _backupFlag('blurAllCovers');
   bool get checkUpdates => _backupFlag('checkUpdates');
+  bool get prereleaseUpdates => _backupFlag('prereleaseUpdates');
   bool get autoExport => _backupFlag('exportAfterDownload');
   bool get deleteAfterAutoExport => _backupFlag('deleteAfterAutoExport');
   bool get deleteAfterManualExport => _backupFlag('deleteAfterManualExport');
@@ -441,6 +442,8 @@ extension LocalStoreSettings on LocalStore {
       : Future.value();
   Future<void> setBlurAllCovers(bool value) => _setting('blurAllCovers', value);
   Future<void> setCheckUpdates(bool value) => _setting('checkUpdates', value);
+  Future<void> setPrereleaseUpdates(bool value) =>
+      _setting('prereleaseUpdates', value);
   Future<void> setAutoExport(bool value) =>
       _setting('exportAfterDownload', value);
   Future<void> setDeleteAfterAutoExport(bool value) =>

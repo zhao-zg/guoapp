@@ -62,6 +62,7 @@ const _backupFlagDefaults = {
   'blurCoversButton': true,
   'blurAllCovers': true,
   'checkUpdates': true,
+  'prereleaseUpdates': false,
   'exportAfterDownload': false,
   'deleteAfterAutoExport': false,
   'deleteAfterManualExport': false,

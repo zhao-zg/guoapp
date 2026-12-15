@@ -2,10 +2,13 @@ package core
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -245,5 +248,220 @@ func TestNativeProjectSlugRejectsNonGitHub(t *testing.T) {
 	nativeProjectURL = "https://example.com/zhao-zg/guoapp"
 	if slug := nativeProjectSlug(); slug != "" {
 		t.Fatalf("slug = %q, want empty", slug)
+	}
+}
+
+func TestNativeVersionOrdersPrerelease(t *testing.T) {
+	stable, ok := parseNativeAppVersion("2.0.18+158")
+	if !ok {
+		t.Fatal("stable version rejected")
+	}
+	nightly, ok := parseNativeAppVersion("2.0.18+158-pre.20261216.abcdef0")
+	if !ok {
+		t.Fatal("prerelease version rejected")
+	}
+	olderNightly, ok := parseNativeAppVersion("2.0.18+158-pre.20261215.abcdef0")
+	if !ok {
+		t.Fatal("older prerelease version rejected")
+	}
+	newerBuildNightly, ok := parseNativeAppVersion("2.0.18+159-pre.20261215.abcdef0")
+	if !ok {
+		t.Fatal("newer build prerelease version rejected")
+	}
+	if compareNativeAppVersion(stable, nightly) <= 0 {
+		t.Fatal("stable release should rank above prerelease of the same build")
+	}
+	if compareNativeAppVersion(nightly, olderNightly) <= 0 {
+		t.Fatal("newer prerelease suffix should rank higher")
+	}
+	if compareNativeAppVersion(newerBuildNightly, nightly) <= 0 {
+		t.Fatal("higher build should rank higher")
+	}
+	for _, invalid := range []string{"", "2.0.18", "2.0.18+158-pre", "2.0.18+158-pre.20261216", "2.0.18+158-pre.2026121.abcdef0"} {
+		if _, ok := parseNativeAppVersion(invalid); ok {
+			t.Fatalf("version %q unexpectedly accepted", invalid)
+		}
+	}
+}
+
+func prereleaseAssets(version string) []string {
+	suffixes := []string{
+		"arm64-v8a.apk",
+		"armeabi-v7a.apk",
+		"x86_64.apk",
+		"windows-x64-setup.exe",
+		"windows-x64.zip",
+		"macos-universal.dmg",
+		"ios-unsigned.ipa",
+		"linux-x86_64.AppImage",
+	}
+	assets := make([]string, 0, len(suffixes)+1)
+	assets = append(assets, "altstore.json")
+	for _, suffix := range suffixes {
+		assets = append(assets, "buliao-"+version+"-"+suffix)
+	}
+	return assets
+}
+
+func TestCheckUpdatePrereleaseOption(t *testing.T) {
+	originalProject, originalWeb, originalAPI, originalServer := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer
+	t.Cleanup(func() {
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer = originalProject, originalWeb, originalAPI, originalServer
+	})
+	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+	nativeUpdateServer = ""
+	project := nativeProjectURL
+	const stableVersion = "2.0.17+157"
+	const preVersion = "2.0.18+158-pre.20261216.abcdef0"
+	assets := prereleaseAssets(preVersion)
+
+	var stableTag = "app-v2.0.17-157"
+	prereleaseMissing := false
+	mux := http.NewServeMux()
+	mux.HandleFunc("/zhao-zg/guoapp/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/zhao-zg/guoapp/releases/tag/"+stableTag)
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/zhao-zg/guoapp/releases/expanded_assets/app-pre-release", func(w http.ResponseWriter, r *http.Request) {
+		if prereleaseMissing {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var page strings.Builder
+		for _, asset := range assets {
+			encoded := strings.ReplaceAll(asset, "+", "%2B")
+			fmt.Fprintf(&page, `<a href="/zhao-zg/guoapp/releases/download/app-pre-release/%s">%s</a>`, encoded, asset)
+		}
+		_, _ = w.Write([]byte(page.String()))
+	})
+	mux.HandleFunc("/repos/zhao-zg/guoapp/releases/tags/app-pre-release", func(w http.ResponseWriter, r *http.Request) {
+		if prereleaseMissing {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		type assetJSON struct {
+			Name string `json:"name"`
+		}
+		payload := struct {
+			TagName string      `json:"tag_name"`
+			Assets  []assetJSON `json:"assets"`
+		}{TagName: "app-pre-release"}
+		for _, asset := range assets {
+			payload.Assets = append(payload.Assets, assetJSON{Name: asset})
+		}
+		_ = json.NewEncoder(w).Encode(payload)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	nativeGitHubWebBase = server.URL
+	nativeGitHubAPIBase = server.URL
+
+	engine := &nativeEngine{downloader: &Downloader{client: server.Client()}}
+	ctx := context.Background()
+
+	latest, err := engine.checkUpdate(ctx, stableVersion, false)
+	if err != nil {
+		t.Fatalf("stable check without prerelease failed: %v", err)
+	}
+	if latest.Available {
+		t.Fatalf("stable check without prerelease returned %+v", latest)
+	}
+
+	latest, err = engine.checkUpdate(ctx, stableVersion, true)
+	if err != nil {
+		t.Fatalf("prerelease check failed: %v", err)
+	}
+	if latest.Version != preVersion {
+		t.Fatalf("prerelease version = %q, want %q", latest.Version, preVersion)
+	}
+	wantURL := project + "/releases/tag/app-pre-release"
+	if latest.URL != wantURL {
+		t.Fatalf("prerelease url = %q, want %q", latest.URL, wantURL)
+	}
+	wantDownload := nativeReleaseDownloadURL(preVersion, wantURL, runtime.GOOS, runtime.GOARCH, isPortableWindows())
+	if latest.DownloadURL != wantDownload {
+		t.Fatalf("prerelease download = %q, want %q", latest.DownloadURL, wantDownload)
+	}
+	if !strings.HasPrefix(latest.DownloadURL, project+"/releases/download/app-pre-release/") || !strings.Contains(latest.DownloadURL, "2.0.18%2B158-pre.20261216.abcdef0") {
+		t.Fatalf("unexpected prerelease download URL %q", latest.DownloadURL)
+	}
+
+	latest, err = engine.checkUpdate(ctx, preVersion, true)
+	if err != nil {
+		t.Fatalf("same prerelease check failed: %v", err)
+	}
+	if latest.Available {
+		t.Fatalf("same prerelease should not be offered: %+v", latest)
+	}
+
+	latest, err = engine.checkUpdate(ctx, "2.0.18+158-pre.20261215.abcdef0", true)
+	if err != nil {
+		t.Fatalf("older prerelease check failed: %v", err)
+	}
+	if latest.Version != preVersion {
+		t.Fatalf("newer prerelease not offered: %+v", latest)
+	}
+
+	stableTag = "app-v2.0.18-158"
+	latest, err = engine.checkUpdate(ctx, preVersion, false)
+	if err != nil {
+		t.Fatalf("stable upgrade from prerelease failed: %v", err)
+	}
+	if latest.Version != "2.0.18+158" || latest.URL != project+"/releases/tag/app-v2.0.18-158" {
+		t.Fatalf("stable release should replace same-build prerelease: %+v", latest)
+	}
+	stableTag = "app-v2.0.17-157"
+
+	prereleaseMissing = true
+	latest, err = engine.checkUpdate(ctx, stableVersion, true)
+	if err != nil {
+		t.Fatalf("missing prerelease should be ignored: %v", err)
+	}
+	if latest.Available {
+		t.Fatalf("missing prerelease returned %+v", latest)
+	}
+}
+
+func TestCheckUpdatePrereleaseFallsBackToAPI(t *testing.T) {
+	originalProject, originalWeb, originalAPI, originalServer := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer
+	t.Cleanup(func() {
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer = originalProject, originalWeb, originalAPI, originalServer
+	})
+	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+	nativeUpdateServer = ""
+	const preVersion = "2.0.18+158-pre.20261216.abcdef0"
+	mux := http.NewServeMux()
+	mux.HandleFunc("/zhao-zg/guoapp/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/zhao-zg/guoapp/releases/tag/app-v2.0.17-157")
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/zhao-zg/guoapp/releases/expanded_assets/app-pre-release", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	mux.HandleFunc("/repos/zhao-zg/guoapp/releases/tags/app-pre-release", func(w http.ResponseWriter, r *http.Request) {
+		type assetJSON struct {
+			Name string `json:"name"`
+		}
+		payload := struct {
+			TagName string      `json:"tag_name"`
+			Assets  []assetJSON `json:"assets"`
+		}{TagName: "app-pre-release"}
+		for _, asset := range prereleaseAssets(preVersion) {
+			payload.Assets = append(payload.Assets, assetJSON{Name: asset})
+		}
+		_ = json.NewEncoder(w).Encode(payload)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	nativeGitHubWebBase = server.URL
+	nativeGitHubAPIBase = server.URL
+
+	engine := &nativeEngine{downloader: &Downloader{client: server.Client()}}
+	latest, err := engine.checkUpdate(context.Background(), "2.0.17+157", true)
+	if err != nil {
+		t.Fatalf("prerelease API fallback failed: %v", err)
+	}
+	if latest.Version != preVersion {
+		t.Fatalf("prerelease version = %q, want %q", latest.Version, preVersion)
 	}
 }

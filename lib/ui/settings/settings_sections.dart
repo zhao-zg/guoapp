@@ -885,12 +885,19 @@ class SettingsSection extends StatelessWidget {
             title: appName,
             value: version.isEmpty ? tr('版本未知') : tr('版本 {0}', [version]),
           ),
-          const _UpdateCheckTile(),
+          _UpdateCheckTile(store: store),
           SwitchTile(
             title: tr('启动时检查更新'),
             value: store.checkUpdates,
             onChanged: (value) =>
                 saveSetting(context, () => store.setCheckUpdates(value)),
+          ),
+          SwitchTile(
+            title: tr('接收开发版更新'),
+            subtitle: tr('检查每夜测试版，可能不稳定'),
+            value: store.prereleaseUpdates,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setPrereleaseUpdates(value)),
           ),
           SwitchTile(
             title: tr('匿名使用统计'),
@@ -942,7 +949,8 @@ class SettingsSection extends StatelessWidget {
 }
 
 class _UpdateCheckTile extends StatefulWidget {
-  const _UpdateCheckTile();
+  const _UpdateCheckTile({required this.store});
+  final LocalStore store;
 
   @override
   State<_UpdateCheckTile> createState() => _UpdateCheckTileState();
@@ -954,7 +962,10 @@ class _UpdateCheckTileState extends State<_UpdateCheckTile> {
   Future<void> _check() async {
     setState(() => _busy = true);
     try {
-      await checkUpdateManually(context);
+      await checkUpdateManually(
+        context,
+        includePrerelease: widget.store.prereleaseUpdates,
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

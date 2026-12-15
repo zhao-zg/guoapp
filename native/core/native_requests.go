@@ -250,7 +250,8 @@ type castRequest struct {
 }
 
 type versionRequest struct {
-	Version string `json:"version"`
+	Version    string `json:"version"`
+	Prerelease bool   `json:"prerelease"`
 }
 
 type urlRequest struct {

@@ -320,7 +320,7 @@ func init() {
 		return engine.nativeCast(ctx, request)
 	})
 	registerAction("checkUpdate", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request versionRequest) (any, error) {
-		return engine.checkUpdate(ctx, request.Version)
+		return engine.checkUpdate(ctx, request.Version, request.Prerelease)
 	})
 	registerAction("resolveUpdateDownload", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request urlRequest) (map[string]string, error) {
 		resolved, err := engine.resolveUpdateDownload(ctx, request.URL)

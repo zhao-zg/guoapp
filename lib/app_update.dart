@@ -1,6 +1,7 @@
 import 'package:package_info_plus/package_info_plus.dart';
 
 const appBuildChannel = String.fromEnvironment('BUILD_CHANNEL');
+const appVersionSuffix = String.fromEnvironment('PACKAGE_VERSION_SUFFIX');
 
 class AppUpdate {
   const AppUpdate({
@@ -27,7 +28,8 @@ String formatDisplayVersion(
   return '$trimmedVersion ($trimmedChannel)';
 }
 
-Future<String> currentAppVersion() async {
+Future<String> currentAppVersion({bool includeSuffix = true}) async {
   final info = await PackageInfo.fromPlatform();
-  return '${info.version}+${baseBuildNumber(info.buildNumber)}';
+  final version = '${info.version}+${baseBuildNumber(info.buildNumber)}';
+  return includeSuffix ? '$version${appVersionSuffix.trim()}' : version;
 }

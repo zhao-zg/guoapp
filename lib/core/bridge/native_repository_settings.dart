@@ -116,10 +116,14 @@ mixin _SettingsRepository on _NativeRepositoryBase {
   }
 
   @override
-  Future<AppUpdate?> checkUpdate(String version) async {
+  Future<AppUpdate?> checkUpdate(
+    String version, {
+    bool includePrerelease = false,
+  }) async {
     final result = await _call({
       'action': BridgeAction.checkUpdate,
       'version': version,
+      'prerelease': includePrerelease,
     });
     return result['available'] == true
         ? AppUpdate(

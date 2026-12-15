@@ -33,8 +33,14 @@ var releaseMirrorPrefixes = []string{
 
 const releaseMirrorProbeTimeout = 6 * time.Second
 
-var nativeAppVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+\+(\d+)$`)
+var nativeAppVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+\+(\d+)(?:-pre\.(\d{8})\.([0-9a-f]{7,40}))?$`)
 var nativeInstallIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var nativePrereleaseAssetPattern = regexp.MustCompile(`^buliao-(\d+\.\d+\.\d+\+\d+(?:-pre\.\d{8}\.[0-9a-f]{7,40}))-(.+)$`)
+var nativeHrefPattern = regexp.MustCompile(`href="([^"]+)"`)
+
+const nativePrereleaseTag = "app-pre-release"
+
+var errNativePrereleaseNotFound = errors.New("项目尚未发布开发版")
 
 type nativeUpdate struct {
 	Available   bool   `json:"available"`
@@ -63,13 +69,49 @@ func nativeReleasePrefix() string {
 
 func nativeAppBuildSlug() string { return "buliao" }
 
-func nativeAppBuildNumber(version string) (int, bool) {
+type nativeAppVersion struct {
+	build int
+	pre   string
+}
+
+func parseNativeAppVersion(version string) (nativeAppVersion, bool) {
 	match := nativeAppVersionPattern.FindStringSubmatch(version)
 	if match == nil {
-		return 0, false
+		return nativeAppVersion{}, false
 	}
 	number, err := strconv.Atoi(match[1])
-	return number, err == nil
+	if err != nil {
+		return nativeAppVersion{}, false
+	}
+	pre := ""
+	if match[2] != "" {
+		pre = match[2] + "." + match[3]
+	}
+	return nativeAppVersion{build: number, pre: pre}, true
+}
+
+func compareNativeAppVersion(a, b nativeAppVersion) int {
+	if a.build != b.build {
+		if a.build < b.build {
+			return -1
+		}
+		return 1
+	}
+	if a.pre == b.pre {
+		return 0
+	}
+	if a.pre == "" {
+		return 1
+	}
+	if b.pre == "" {
+		return -1
+	}
+	return strings.Compare(a.pre, b.pre)
+}
+
+func nativeAppBuildNumber(version string) (int, bool) {
+	parsed, valid := parseNativeAppVersion(version)
+	return parsed.build, valid
 }
 
 func (engine *nativeEngine) installID() (string, error) {
@@ -131,33 +173,49 @@ func (engine *nativeEngine) postUsage(ctx context.Context, server string, payloa
 	return nil
 }
 
-func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (nativeUpdate, error) {
-	current, valid := nativeAppBuildNumber(version)
+func (engine *nativeEngine) checkUpdate(ctx context.Context, version string, includePrerelease bool) (nativeUpdate, error) {
+	current, valid := parseNativeAppVersion(version)
 	if !valid {
 		return nativeUpdate{}, errors.New("应用版本号无效")
 	}
-	servers := nativeUpdateServers()
-	var latest nativeUpdate
-	var err error
-	if len(servers) == 0 {
-		// 没有自建更新服务器时直接读 GitHub 发布信息，自己 fork 的项目也能检查更新。
-		latest, err = engine.fetchGitHubLatest(ctx)
-	} else {
-		for _, server := range servers {
-			if latest, err = engine.fetchLatest(ctx, server); err == nil || ctx.Err() != nil {
-				break
+	var candidates []nativeUpdate
+	var failures []error
+	stable, err := engine.fetchLatestStable(ctx)
+	if err != nil {
+		failures = append(failures, fmt.Errorf("更新服务器请求失败：%w", err))
+	} else if candidate, ok := parseNativeAppVersion(stable.Version); !ok {
+		failures = append(failures, errors.New("更新服务器没有返回有效的版本号"))
+	} else if compareNativeAppVersion(candidate, current) > 0 {
+		candidates = append(candidates, stable)
+	}
+	if includePrerelease && ctx.Err() == nil {
+		prerelease, err := engine.fetchGitHubPrerelease(ctx)
+		if err != nil {
+			if !errors.Is(err, errNativePrereleaseNotFound) {
+				failures = append(failures, fmt.Errorf("开发版更新请求失败：%w", err))
 			}
+		} else if candidate, ok := parseNativeAppVersion(prerelease.Version); !ok {
+			failures = append(failures, errors.New("开发版没有返回有效的版本号"))
+		} else if compareNativeAppVersion(candidate, current) > 0 {
+			candidates = append(candidates, prerelease)
 		}
 	}
-	if err != nil {
-		return nativeUpdate{}, fmt.Errorf("更新服务器请求失败：%w", err)
+	if ctx.Err() != nil {
+		return nativeUpdate{}, ctx.Err()
 	}
-	number, valid := nativeAppBuildNumber(latest.Version)
-	if !valid {
-		return nativeUpdate{}, errors.New("更新服务器没有返回有效的版本号")
-	}
-	if number <= current {
+	if len(candidates) == 0 {
+		if len(failures) > 0 {
+			return nativeUpdate{}, failures[0]
+		}
 		return nativeUpdate{}, nil
+	}
+	latest := candidates[0]
+	for _, candidate := range candidates[1:] {
+		candidateVersion, _ := parseNativeAppVersion(candidate.Version)
+		latestVersion, _ := parseNativeAppVersion(latest.Version)
+		if compareNativeAppVersion(candidateVersion, latestVersion) > 0 {
+			latest = candidate
+		}
 	}
 	prefix := nativeReleasePrefix()
 	if prefix == "" {
@@ -181,6 +239,22 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (na
 	}, nil
 }
 
+func (engine *nativeEngine) fetchLatestStable(ctx context.Context) (nativeUpdate, error) {
+	servers := nativeUpdateServers()
+	if len(servers) == 0 {
+		// 没有自建更新服务器时直接读 GitHub 发布信息，自己 fork 的项目也能检查更新。
+		return engine.fetchGitHubLatest(ctx)
+	}
+	var latest nativeUpdate
+	var err error
+	for _, server := range servers {
+		if latest, err = engine.fetchLatest(ctx, server); err == nil || ctx.Err() != nil {
+			break
+		}
+	}
+	return latest, err
+}
+
 func isPortableWindows() bool {
 	if runtime.GOOS != "windows" {
 		return false
@@ -193,35 +267,42 @@ func isPortableWindows() bool {
 	return err == nil && info.IsDir()
 }
 
-func nativeReleaseAssetName(version, goos, goarch string, portable bool) string {
-	slug := nativeAppBuildSlug()
+func nativeReleaseAssetSuffix(goos, goarch string, portable bool) string {
 	switch goos {
 	case "android":
 		switch goarch {
 		case "arm64":
-			return fmt.Sprintf("%s-%s-arm64-v8a.apk", slug, version)
+			return "arm64-v8a.apk"
 		case "arm":
-			return fmt.Sprintf("%s-%s-armeabi-v7a.apk", slug, version)
+			return "armeabi-v7a.apk"
 		case "amd64":
-			return fmt.Sprintf("%s-%s-x86_64.apk", slug, version)
+			return "x86_64.apk"
 		}
 	case "windows":
 		if goarch == "amd64" {
 			if portable {
-				return fmt.Sprintf("%s-%s-windows-x64.zip", slug, version)
+				return "windows-x64.zip"
 			}
-			return fmt.Sprintf("%s-%s-windows-x64-setup.exe", slug, version)
+			return "windows-x64-setup.exe"
 		}
 	case "darwin":
-		return fmt.Sprintf("%s-%s-macos-universal.dmg", slug, version)
+		return "macos-universal.dmg"
 	case "ios":
-		return fmt.Sprintf("%s-%s-ios-unsigned.ipa", slug, version)
+		return "ios-unsigned.ipa"
 	case "linux":
 		if goarch == "amd64" {
-			return fmt.Sprintf("%s-%s-linux-x86_64.AppImage", slug, version)
+			return "linux-x86_64.AppImage"
 		}
 	}
 	return ""
+}
+
+func nativeReleaseAssetName(version, goos, goarch string, portable bool) string {
+	suffix := nativeReleaseAssetSuffix(goos, goarch, portable)
+	if suffix == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s-%s-%s", nativeAppBuildSlug(), version, suffix)
 }
 
 func nativeReleaseTag(version, releaseURL string) string {
@@ -231,6 +312,9 @@ func nativeReleaseTag(version, releaseURL string) string {
 		if tag != "" && !strings.Contains(tag, "/") {
 			return tag
 		}
+	}
+	if strings.Contains(version, "-pre.") {
+		return nativePrereleaseTag
 	}
 	return "app-v" + strings.ReplaceAll(version, "+", "-")
 }
@@ -376,6 +460,145 @@ func (engine *nativeEngine) fetchGitHubLatest(ctx context.Context) (nativeUpdate
 		failures = append(failures, err.Error())
 	}
 	return nativeUpdate{}, errors.New(strings.Join(failures, "；"))
+}
+
+// fetchGitHubPrerelease 读取滚动开发版发布 app-pre-release 的安装包列表。
+func (engine *nativeEngine) fetchGitHubPrerelease(ctx context.Context) (nativeUpdate, error) {
+	slug := nativeProjectSlug()
+	if slug == "" {
+		return nativeUpdate{}, errors.New("这个安装包没有配置 GitHub 项目地址，无法检查开发版")
+	}
+	failures := make([]string, 0, 2)
+	notFound := true
+	if latest, err := engine.fetchPrereleaseFromAssetsPage(ctx, slug); err == nil {
+		return latest, nil
+	} else {
+		notFound = notFound && errors.Is(err, errNativePrereleaseNotFound)
+		failures = append(failures, err.Error())
+	}
+	if latest, err := engine.fetchPrereleaseFromAPI(ctx, slug); err == nil {
+		return latest, nil
+	} else {
+		notFound = notFound && errors.Is(err, errNativePrereleaseNotFound)
+		failures = append(failures, err.Error())
+	}
+	if notFound {
+		return nativeUpdate{}, errNativePrereleaseNotFound
+	}
+	return nativeUpdate{}, errors.New(strings.Join(failures, "；"))
+}
+
+func (engine *nativeEngine) fetchPrereleaseFromAssetsPage(ctx context.Context, slug string) (nativeUpdate, error) {
+	base := strings.TrimRight(nativeGitHubWebBase, "/")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/"+slug+"/releases/expanded_assets/"+nativePrereleaseTag, nil)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	request.Header.Set("User-Agent", "buliao-update")
+	response, err := engine.updateHTTPClient(nil).Do(request)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return nativeUpdate{}, fmt.Errorf("%w（HTTP %d）", errNativePrereleaseNotFound, response.StatusCode)
+	}
+	if response.StatusCode != http.StatusOK {
+		return nativeUpdate{}, fmt.Errorf("开发版发布页请求失败（HTTP %d）", response.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	marker := "/releases/download/" + nativePrereleaseTag + "/"
+	assets := []string{}
+	for _, match := range nativeHrefPattern.FindAllStringSubmatch(string(raw), -1) {
+		parsed, err := url.Parse(strings.TrimSpace(match[1]))
+		if err != nil {
+			continue
+		}
+		index := strings.Index(parsed.Path, marker)
+		if index < 0 {
+			continue
+		}
+		name, err := url.PathUnescape(parsed.Path[index+len(marker):])
+		if err != nil {
+			continue
+		}
+		assets = append(assets, name)
+	}
+	return nativePrereleaseUpdateFromAssets(assets)
+}
+
+func (engine *nativeEngine) fetchPrereleaseFromAPI(ctx context.Context, slug string) (nativeUpdate, error) {
+	base := strings.TrimRight(nativeGitHubAPIBase, "/")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+slug+"/releases/tags/"+nativePrereleaseTag, nil)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	request.Header.Set("Accept", "application/vnd.github+json")
+	request.Header.Set("User-Agent", "buliao-update")
+	response, err := engine.updateHTTPClient(nil).Do(request)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return nativeUpdate{}, fmt.Errorf("%w（HTTP %d）", errNativePrereleaseNotFound, response.StatusCode)
+	}
+	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusTooManyRequests {
+		return nativeUpdate{}, fmt.Errorf("GitHub 接口请求过于频繁（HTTP %d）", response.StatusCode)
+	}
+	if response.StatusCode != http.StatusOK {
+		return nativeUpdate{}, fmt.Errorf("GitHub 接口请求失败（HTTP %d）", response.StatusCode)
+	}
+	var release struct {
+		TagName string `json:"tag_name"`
+		Assets  []struct {
+			Name string `json:"name"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&release); err != nil {
+		return nativeUpdate{}, err
+	}
+	if release.TagName != nativePrereleaseTag {
+		return nativeUpdate{}, fmt.Errorf("开发版发布标签无法识别：%s", release.TagName)
+	}
+	names := make([]string, 0, len(release.Assets))
+	for _, asset := range release.Assets {
+		names = append(names, asset.Name)
+	}
+	return nativePrereleaseUpdateFromAssets(names)
+}
+
+func nativePrereleaseUpdateFromAssets(assets []string) (nativeUpdate, error) {
+	preferred := nativeReleaseAssetSuffix(runtime.GOOS, runtime.GOARCH, isPortableWindows())
+	version := ""
+	for _, asset := range assets {
+		match := nativePrereleaseAssetPattern.FindStringSubmatch(asset)
+		if match == nil {
+			continue
+		}
+		if preferred != "" && strings.HasSuffix(asset, "-"+preferred) {
+			version = match[1]
+			break
+		}
+		if version == "" {
+			version = match[1]
+		}
+	}
+	if version == "" {
+		return nativeUpdate{}, errors.New("开发版发布里没有可识别的安装包")
+	}
+	if _, valid := parseNativeAppVersion(version); !valid {
+		return nativeUpdate{}, errors.New("开发版没有返回有效的版本号")
+	}
+	project := strings.TrimRight(strings.TrimSpace(nativeProjectURL), "/")
+	return nativeUpdate{
+		Available: true,
+		Version:   version,
+		URL:       project + "/releases/tag/" + nativePrereleaseTag,
+	}, nil
 }
 
 // fetchLatestFromRedirect 请求 /releases/latest 但不跟随跳转，直接从 Location 里取标签。

@@ -18,6 +18,7 @@ var _checked = false;
 const _manualCooldown = Duration(seconds: 30);
 DateTime? _lastManualCheck;
 AppUpdate? _lastManualUpdate;
+bool _lastManualPrerelease = false;
 StreamSubscription<UpdateInstallOutcome>? _installStatusSubscription;
 
 enum _UpdateChoice { mute, skip, dismiss, openPage, install }
@@ -29,9 +30,9 @@ void startBackgroundStartupTasks(BuildContext context, LocalStore store) {
   unawaited(repository.updateBundledModules().catchError((_) => false));
   if (store.shareUsage) {
     unawaited(
-      currentAppVersion()
-          .then((current) => repository.reportUsage(current))
-          .catchError((_) {}),
+      currentAppVersion(
+        includeSuffix: false,
+      ).then((current) => repository.reportUsage(current)).catchError((_) {}),
     );
   }
 }
@@ -60,7 +61,10 @@ Future<void> _checkAppUpdateAtStartup(
   try {
     current = await currentAppVersion();
     if (!store.checkUpdates) return;
-    final latest = await repository.checkUpdate(current);
+    final latest = await repository.checkUpdate(
+      current,
+      includePrerelease: store.prereleaseUpdates,
+    );
     if (latest == null) return;
     update = latest;
   } catch (_) {
@@ -82,7 +86,10 @@ Future<void> _checkAppUpdateAtStartup(
   }
 }
 
-Future<void> checkUpdateManually(BuildContext context) async {
+Future<void> checkUpdateManually(
+  BuildContext context, {
+  bool includePrerelease = false,
+}) async {
   final repository = AppScope.of(context).repository;
   final messenger = ScaffoldMessenger.of(context);
   final String current;
@@ -90,12 +97,18 @@ Future<void> checkUpdateManually(BuildContext context) async {
   try {
     current = await currentAppVersion();
     final last = _lastManualCheck;
-    if (last != null && DateTime.now().difference(last) < _manualCooldown) {
+    if (last != null &&
+        DateTime.now().difference(last) < _manualCooldown &&
+        _lastManualPrerelease == includePrerelease) {
       update = _lastManualUpdate;
     } else {
-      update = await repository.checkUpdate(current);
+      update = await repository.checkUpdate(
+        current,
+        includePrerelease: includePrerelease,
+      );
       _lastManualCheck = DateTime.now();
       _lastManualUpdate = update;
+      _lastManualPrerelease = includePrerelease;
     }
   } catch (failure) {
     messenger.showSnackBar(
