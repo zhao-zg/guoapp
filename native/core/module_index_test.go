@@ -112,6 +112,70 @@ func TestModuleIndexInstallFallsBackAndVerifies(t *testing.T) {
 	}
 }
 
+func TestModuleIndexMultiModuleProject(t *testing.T) {
+	example := filepath.Join("..", "module_example", "jsexample")
+	code, err := os.ReadFile(filepath.Join(example, moduleEntry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(example, moduleManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []map[string]any{}
+	files := map[string][]byte{}
+	for _, id := range []string{"alpha", "beta"} {
+		manifest := []byte(strings.Replace(string(raw), `"id": "jsexample"`, `"id": "`+id+`"`, 1))
+		files[id] = manifest
+		sums := map[string]string{}
+		for name, data := range map[string][]byte{moduleManifest: manifest, moduleEntry: code} {
+			sum := sha256.Sum256(data)
+			sums[name] = hex.EncodeToString(sum[:])
+		}
+		entries = append(entries, map[string]any{
+			"id": id, "name": id, "version": "1.0.0", "api": moduleAPIVersion, "adult": false,
+			"repo": "owner/project", "tag": "v2.0.0", "path": "modules/" + id, "sha256": sums,
+		})
+	}
+	escaped := map[string]any{"id": "escape", "name": "escape", "version": "1.0.0", "api": moduleAPIVersion,
+		"repo": "owner/project", "tag": "v2.0.0", "path": "../modules/alpha", "sha256": map[string]string{}}
+	index, err := json.Marshal(map[string]any{"format": moduleIndexFormat, "modules": append(entries, escaped)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/index.json" {
+			_, _ = writer.Write(index)
+			return
+		}
+		parts := strings.Split(request.URL.Path, "/")
+		if len(parts) != 8 || parts[2] != "owner" || parts[3] != "project" || parts[4] != "v2.0.0" || parts[5] != "modules" {
+			http.NotFound(writer, request)
+			return
+		}
+		if parts[7] == moduleEntry {
+			_, _ = writer.Write(code)
+			return
+		}
+		_, _ = writer.Write(files[parts[6]])
+	}))
+	t.Cleanup(server.Close)
+	addresses, patterns := moduleIndexAddresses, moduleFileAddresses
+	moduleIndexAddresses = []string{server.URL + "/index.json"}
+	moduleFileAddresses = []string{server.URL + "/files/%s/%s/%s"}
+	t.Cleanup(func() { moduleIndexAddresses, moduleFileAddresses = addresses, patterns })
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: t.TempDir()}, client: server.Client()}, cacheDirectory: t.TempDir()}
+	parsed, _, err := engine.moduleIndex(context.Background())
+	if err != nil || len(parsed) != 2 || parsed[0].Path != "modules/alpha" || parsed[1].Path != "modules/beta" {
+		t.Fatalf("index = %+v, %v", parsed, err)
+	}
+	for _, id := range []string{"alpha", "beta"} {
+		if info, err := engine.prepareModule(context.Background(), "", "", id, false); err != nil || info.ID != id {
+			t.Fatalf("prepare %s = %+v, %v", id, info, err)
+		}
+	}
+}
+
 func TestModuleIndexMirrorsMatchFilePatterns(t *testing.T) {
 	if len(moduleIndexAddresses) != len(moduleFileAddresses) {
 		t.Fatalf("index mirrors (%d) != file mirrors (%d)", len(moduleIndexAddresses), len(moduleFileAddresses))

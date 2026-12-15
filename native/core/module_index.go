@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ var (
 	moduleIndexRepo = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`)
 	moduleIndexTag  = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 	moduleIndexHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	moduleIndexPart = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
 
 type moduleIndexEntry struct {
@@ -56,14 +58,27 @@ type moduleIndexEntry struct {
 	Adult       bool              `json:"adult"`
 	Repo        string            `json:"repo"`
 	Tag         string            `json:"tag"`
+	Path        string            `json:"path,omitempty"`
 	SHA256      map[string]string `json:"sha256"`
 	Bundled     bool              `json:"bundled,omitempty"`
 }
 
 func (entry moduleIndexEntry) usable() bool {
 	return entry.API >= moduleMinAPIVersion && entry.API <= moduleAPIVersion && moduleIDPattern.MatchString(entry.ID) && strings.TrimSpace(entry.Name) != "" &&
-		moduleIndexRepo.MatchString(entry.Repo) && moduleIndexTag.MatchString(entry.Tag) &&
+		moduleIndexRepo.MatchString(entry.Repo) && moduleIndexTag.MatchString(entry.Tag) && validModuleIndexPath(entry.Path) &&
 		moduleIndexHash.MatchString(entry.SHA256[moduleManifest]) && moduleIndexHash.MatchString(entry.SHA256[moduleEntry])
+}
+
+func validModuleIndexPath(value string) bool {
+	if value == "" {
+		return true
+	}
+	for _, part := range strings.Split(value, "/") {
+		if part == "." || part == ".." || !moduleIndexPart.MatchString(part) {
+			return false
+		}
+	}
+	return true
 }
 
 func prefersIndexEntry(candidate, existing moduleIndexEntry) bool {
@@ -230,10 +245,11 @@ func (engine *nativeEngine) indexedModulePackage(ctx context.Context, id string,
 }
 
 func (engine *nativeEngine) fetchIndexedFile(ctx context.Context, entry moduleIndexEntry, mirror int, name string, limit int) ([]byte, error) {
+	file := path.Join(entry.Path, name)
 	var failures []string
 	for offset := range moduleFileAddresses {
 		pattern := moduleFileAddresses[(mirror+offset)%len(moduleFileAddresses)]
-		data, err := engine.fetchModuleResource(ctx, fmt.Sprintf(pattern, entry.Repo, entry.Tag, name), limit)
+		data, err := engine.fetchModuleResource(ctx, fmt.Sprintf(pattern, entry.Repo, entry.Tag, file), limit)
 		if err == nil {
 			sum := sha256.Sum256(data)
 			if hex.EncodeToString(sum[:]) == entry.SHA256[name] {
