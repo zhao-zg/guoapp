@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../models.dart';
-import '../../source_switch.dart';
+import '../../core/app_language.dart';
+import '../../core/models.dart';
+import '../../features/sources/source_switch.dart';
 import 'focus_ring.dart';
 
 /// 换源列表：逐条列出其它站源里的候选，点哪一条就换到哪一条。

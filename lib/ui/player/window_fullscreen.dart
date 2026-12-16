@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../../app_device.dart';
+import '../../features/system/app_device.dart';
 
 class _FullscreenTransition with WindowListener {
   _FullscreenTransition(this.entering);

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/danmaku_controller.dart';
-import 'package:buliao_app/danmaku_models.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/playback_preferences.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/features/player/danmaku_controller.dart';
+import 'package:buliao_app/core/danmaku_models.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/player/playback_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

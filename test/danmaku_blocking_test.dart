@@ -1,9 +1,9 @@
-import 'package:buliao_app/danmaku_controller.dart';
-import 'package:buliao_app/danmaku_models.dart';
-import 'package:buliao_app/local_store.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/playback_preferences.dart';
-import 'package:buliao_app/playback_session.dart';
+import 'package:buliao_app/features/player/danmaku_controller.dart';
+import 'package:buliao_app/core/danmaku_models.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/player/playback_preferences.dart';
+import 'package:buliao_app/features/player/playback_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_player.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../page_animation.dart';
+import '../../core/app_language.dart';
+import '../../core/page_animation.dart';
 import '../app_scope.dart';
 import '../shell/page_transition.dart';
 import '../theme/motion.dart';

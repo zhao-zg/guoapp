@@ -1,4 +1,4 @@
-part of '../../playback_session.dart';
+part of 'playback_session.dart';
 
 extension _SessionVideoOutputMethods on PlaybackSession {
   Future<void> _logVideoOutput(VideoParams parameters) async {

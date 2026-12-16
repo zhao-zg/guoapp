@@ -4,10 +4,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_build.dart';
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../local_store.dart';
+import '../../features/system/app_build.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../features/storage/local_store.dart';
 import '../app_scope.dart';
 import '../users/password_dialog.dart';
 import '../widgets/focus_ring.dart';

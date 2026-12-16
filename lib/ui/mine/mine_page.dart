@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../download_converter.dart';
-import '../../merge_queue.dart';
-import '../../download_overview.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/downloads/download_converter.dart';
+import '../../features/downloads/merge_queue.dart';
+import '../../features/downloads/download_overview.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../theme/app_theme.dart';
 import '../detail/detail_page.dart';

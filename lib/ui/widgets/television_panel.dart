@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
+import '../../core/app_language.dart';
 import 'television_style.dart';
 
 class TelevisionPanelItem<T> {

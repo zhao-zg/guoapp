@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../local_store.dart';
+import '../../core/app_language.dart';
+import '../../features/storage/local_store.dart';
 import '../app_scope.dart';
 import '../settings/backup_actions.dart';
 import '../settings/settings_rows.dart';

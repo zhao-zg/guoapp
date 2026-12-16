@@ -1,23 +1,19 @@
 package com.buliao
 
+import android.net.ConnectivityManager
+import android.net.Uri
+import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterSurfaceView
 import android.Manifest
-import android.app.ActivityManager
-import android.app.PendingIntent
 import android.app.PictureInPictureParams
-import android.app.RemoteAction
 import android.os.Build
+import android.os.SystemClock
 import android.os.Bundle
-import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
-import android.os.SystemClock
 import android.content.BroadcastReceiver
 import android.content.ComponentName
-import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -26,54 +22,32 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Rect
-import android.graphics.drawable.Icon
 import android.media.AudioManager
-import android.media.MediaScannerConnection
-import android.net.ConnectivityManager
-import android.net.Uri
-import android.os.Environment
 import android.provider.DocumentsContract
-import android.provider.MediaStore
-import android.util.Rational
 import android.view.MotionEvent
 import android.view.OrientationEventListener
-import android.view.SurfaceHolder
 import android.view.WindowManager
 import android.provider.Settings
-import androidx.annotation.ChecksSdkIntAtLeast
-import androidx.annotation.RequiresApi
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterShellArgs
 import com.buliao.player.DeviceClassification
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-private const val SURFACE_RESIZE_REDRAW_WAIT_MS = 100L
 private const val ORIENTATION_SETTLE_MS = 800L
 private const val CREATE_DOCUMENT_REQUEST = 7301
 private const val STORAGE_PERMISSION_REQUEST = 7302
 private const val TV_PLAYBACK_REQUEST = 7303
 private const val INSTALL_PERMISSION_REQUEST = 7304
-private const val PROGRESS_INTERVAL_MS = 200L
 private const val PICTURE_IN_PICTURE_ACTION = "com.buliao.PICTURE_IN_PICTURE_ACTION"
 
 private const val LARGE_CANVAS_DP = 1000f
 private const val TARGET_CANVAS_DP = 720f
 
-private data class PlayerPictureInPicture(
-    val width: Int,
-    val height: Int,
-    val playing: Boolean,
-    val hasPrevious: Boolean,
-    val hasNext: Boolean,
-    val autoEnter: Boolean
-)
-
 class MainActivity : FlutterActivity() {
-    private var pictureInPicture: PlayerPictureInPicture? = null
+    internal var pictureInPicture: PlayerPictureInPicture? = null
     private var pictureInPictureReceiver: BroadcastReceiver? = null
     private var documentResult: MethodChannel.Result? = null
     private var permissionResult: MethodChannel.Result? = null
@@ -82,14 +56,11 @@ class MainActivity : FlutterActivity() {
     private var dockTilt: DockTilt? = null
     private var mediaControls: MediaControls? = null
     private var exoPlayer: ExoPlayerBridge? = null
-    private var headroomReadAt = 0L
-    private var thermalHeadroom: Double? = null
     private var deviceChannel: MethodChannel? = null
-    private var updateChannel: MethodChannel? = null
+    internal var updateChannel: MethodChannel? = null
     private var danmakuChannel: MethodChannel? = null
-    private var pendingInstall: File? = null
-    private var installResult: MethodChannel.Result? = null
-    private val installExecutor = Executors.newSingleThreadExecutor()
+    private var updateInstaller: UpdateInstaller? = null
+    private val telemetry = DeviceTelemetry()
     private var televisionMode = false
     private var orientationListener: OrientationEventListener? = null
     private var orientationMode = "auto"
@@ -153,6 +124,17 @@ class MainActivity : FlutterActivity() {
     private fun isTelevisionDevice(): Boolean = televisionDevice
 
     private fun computeTelevisionDevice(): Boolean = DeviceClassification.isTelevision(this)
+
+    private fun startUpdateDownload(url: String, version: String, result: MethodChannel.Result) {
+        updateInstaller?.start(url, version, result)
+    }
+
+    private fun pictureInPictureSupported(): Boolean = isPictureInPictureSupported()
+
+    private fun pictureInPictureStatus(): Map<String, Any> = pluginPictureInPictureStatus()
+
+    private fun pictureInPictureParams(sourceRect: Rect? = null) =
+        buildPluginPictureInPictureParams(pictureInPicture, sourceRect)
 
     private fun renderingPreferences() =
         getSharedPreferences("duanju_rendering", Context.MODE_PRIVATE)
@@ -239,74 +221,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun battery(): Map<String, Any>? {
-        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
-        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-        if (level < 0 || scale <= 0) return null
-        val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        return mapOf(
-            "level" to level * 100 / scale,
-            "charging" to (status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL)
-        )
-    }
-
-    private fun playbackPower(): Map<String, Any?> {
-        val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val activity = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val now = SystemClock.elapsedRealtime()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            (headroomReadAt == 0L || now - headroomReadAt >= 10000L)) {
-            headroomReadAt = now
-            thermalHeadroom = runCatching {
-                power?.getThermalHeadroom(0)?.toDouble()?.takeIf { it.isFinite() }
-            }.getOrNull()
-        }
-        val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            power?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
-        } else 0
-        return mapOf(
-            "batterySaver" to (power?.isPowerSaveMode ?: false),
-            "onBattery" to ((battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1) <= 0),
-            "thermalStatus" to thermalStatus,
-            "headroom" to thermalHeadroom,
-            "lowMemory" to (activity?.isLowRamDevice ?: true),
-            "gles" to (activity?.deviceConfigurationInfo?.reqGlEsVersion ?: 0)
-        )
-    }
-
-    private fun preferHighRefreshRate() {
-        if (televisionMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay
-        } ?: return
-        val current = currentDisplay.mode ?: return
-        val best = currentDisplay.supportedModes
-            .filter {
-                it.physicalWidth == current.physicalWidth &&
-                    it.physicalHeight == current.physicalHeight
-            }
-            .maxByOrNull { it.refreshRate }
-            ?: return
-        if (best.modeId != window.attributes.preferredDisplayModeId) {
-            val params = window.attributes
-            params.preferredDisplayModeId = best.modeId
-            window.attributes = params
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         televisionMode = if (savedInstanceState?.containsKey("duanju.televisionMode") == true) {
             savedInstanceState.getBoolean("duanju.televisionMode")
         } else isTelevisionDevice()
         super.onCreate(savedInstanceState)
         if (televisionMode) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        else preferHighRefreshRate()
+        else telemetry.preferHighRefreshRate(this, televisionMode)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
@@ -343,33 +264,6 @@ class MainActivity : FlutterActivity() {
     override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
         super.onFlutterSurfaceViewCreated(flutterSurfaceView)
         flutterSurfaceView.holder.addCallback(SurfaceResizeRedrawWait())
-    }
-
-    private class SurfaceResizeRedrawWait : SurfaceHolder.Callback2 {
-        private val handler = Handler(Looper.getMainLooper())
-        private var size: Pair<Int, Int>? = null
-        private var resized = false
-
-        override fun surfaceCreated(holder: SurfaceHolder) {}
-
-        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            val next = width to height
-            resized = size != null && size != next
-            size = next
-        }
-
-        override fun surfaceDestroyed(holder: SurfaceHolder) {
-            size = null
-            resized = false
-        }
-
-        override fun surfaceRedrawNeeded(holder: SurfaceHolder) {}
-
-        override fun surfaceRedrawNeededAsync(holder: SurfaceHolder, drawingFinished: Runnable) {
-            if (!resized) return drawingFinished.run()
-            resized = false
-            handler.postDelayed(drawingFinished, SURFACE_RESIZE_REDRAW_WAIT_MS)
-        }
     }
 
     override fun onPause() {
@@ -461,6 +355,7 @@ class MainActivity : FlutterActivity() {
             }
         updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "duanju/update")
             .also { channel ->
+                updateInstaller = UpdateInstaller(this)
                 channel.setMethodCallHandler { call, result ->
                     when (call.method) {
                         "install" -> {
@@ -513,8 +408,8 @@ class MainActivity : FlutterActivity() {
                             setPlayerOrientation(call.argument<String>("mode") ?: "auto")
                             result.success(null)
                         }
-                        "battery" -> result.success(runCatching { battery() }.getOrNull())
-                        "playbackPower" -> result.success(runCatching { playbackPower() }.getOrNull())
+                        "battery" -> result.success(runCatching { telemetry.battery(this) }.getOrNull())
+                        "playbackPower" -> result.success(runCatching { telemetry.playbackPower(this) }.getOrNull())
                         "compatibleRendering" -> result.success(compatibleRendering())
                         "setCompatibleRendering" -> {
                             val enabled = call.argument<Boolean>("enabled")
@@ -784,46 +679,6 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun exportVideo(source: File, folder: String, name: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            @Suppress("DEPRECATION")
-            val movies = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
-            val directory = File(movies, folder)
-            if (!directory.isDirectory && !directory.mkdirs()) throw IOException("无法创建 Movies/$folder")
-            val target = File(directory, name)
-            source.copyTo(target, overwrite = true)
-            MediaScannerConnection.scanFile(this, arrayOf(target.path), arrayOf("video/mp4"), null)
-            return
-        }
-        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val relativePath = "${Environment.DIRECTORY_MOVIES}/$folder/"
-        val existing = contentResolver.query(
-            collection,
-            arrayOf(MediaStore.Video.Media._ID),
-            "${MediaStore.Video.Media.RELATIVE_PATH}=? AND ${MediaStore.Video.Media.DISPLAY_NAME}=?",
-            arrayOf(relativePath, name),
-            null
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) ContentUris.withAppendedId(collection, cursor.getLong(0)) else null
-        }
-        val uri = existing ?: contentResolver.insert(collection, ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, name)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, relativePath)
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }) ?: throw IOException("无法在 Movies 中创建文件")
-        try {
-            val output = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("无法写入 Movies")
-            output.use { stream -> source.inputStream().use { it.copyTo(stream) } }
-            contentResolver.update(uri, ContentValues().apply {
-                put(MediaStore.Video.Media.IS_PENDING, 0)
-            }, null, null)
-        } catch (e: Exception) {
-            if (existing == null) runCatching { contentResolver.delete(uri, null, null) }
-            throw e
-        }
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -834,80 +689,6 @@ class MainActivity : FlutterActivity() {
         val result = permissionResult ?: return
         permissionResult = null
         result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
-    }
-
-    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O)
-    private fun pictureInPictureSupported(): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-    }
-
-    private fun pictureInPictureStatus(): Map<String, Any> {
-        return mapOf(
-            "supported" to pictureInPictureSupported(),
-            "active" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)
-        )
-    }
-
-    private fun enterPlayerPictureInPicture(
-        width: Int,
-        height: Int,
-        left: Int?,
-        top: Int?,
-        right: Int?,
-        bottom: Int?
-    ): Map<String, Any> {
-        if (!pictureInPictureSupported()) return pictureInPictureStatus()
-        pictureInPicture = pictureInPicture?.copy(width = width, height = height)
-            ?: PlayerPictureInPicture(width, height, true, false, false, false)
-        return runCatching {
-            val sourceRect = if (left != null && top != null && right != null && bottom != null &&
-                right > left && bottom > top) Rect(left, top, right, bottom) else null
-            val entered = enterPictureInPictureMode(pictureInPictureParams(sourceRect))
-            pictureInPictureStatus() + ("requested" to entered)
-        }.getOrElse { pictureInPictureStatus() }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.O)
-    private fun pictureInPictureParams(sourceRect: Rect? = null): PictureInPictureParams {
-        val state = pictureInPicture
-        val builder = PictureInPictureParams.Builder()
-        if (state != null) {
-            builder.setAspectRatio(Rational(state.width.coerceIn(1, 10000), state.height.coerceIn(1, 10000)))
-            builder.setActions(listOf(
-                pictureInPictureAction(1, "previous", R.drawable.ic_pip_previous, "上一集", state.hasPrevious),
-                if (state.playing) {
-                    pictureInPictureAction(2, "toggle", R.drawable.ic_pip_pause, "暂停", true)
-                } else {
-                    pictureInPictureAction(2, "toggle", R.drawable.ic_pip_play, "播放", true)
-                },
-                pictureInPictureAction(3, "next", R.drawable.ic_pip_next, "下一集", state.hasNext)
-            ))
-        } else {
-            builder.setActions(emptyList())
-        }
-        if (sourceRect != null) builder.setSourceRectHint(sourceRect)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(state?.autoEnter == true)
-        }
-        return builder.build()
-    }
-
-    @RequiresApi(Build.VERSION_CODES.O)
-    private fun pictureInPictureAction(
-        request: Int,
-        action: String,
-        icon: Int,
-        title: String,
-        enabled: Boolean
-    ): RemoteAction {
-        val intent = Intent(PICTURE_IN_PICTURE_ACTION).setPackage(packageName).putExtra("action", action)
-        val pending = PendingIntent.getBroadcast(
-            this, request, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        return RemoteAction(Icon.createWithResource(this, icon), title, title, pending).apply {
-            isEnabled = enabled
-        }
     }
 
     override fun onUserLeaveHint() {
@@ -930,65 +711,11 @@ class MainActivity : FlutterActivity() {
         )
     }
 
-    private fun startUpdateDownload(url: String, version: String, result: MethodChannel.Result) {
-        if (installResult != null) {
-            result.error("download_busy", "正在下载上一个安装包", null)
-            return
-        }
-        installResult = result
-        val channel = updateChannel
-        val safeVersion = version.trim().ifEmpty { "latest" }
-            .replace(Regex("[^0-9A-Za-z._+-]"), "_")
-        val target = File(ApkInstaller.directory(this), "buliao-$safeVersion.apk")
-        var lastProgressAt = 0L
-        installExecutor.execute {
-            try {
-                ApkInstaller.clear(this, target)
-                ApkInstaller.download(url, target) { received, total ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (received < total && now - lastProgressAt < PROGRESS_INTERVAL_MS) {
-                        return@download
-                    }
-                    lastProgressAt = now
-                    runOnUiThread {
-                        channel?.invokeMethod(
-                            "progress",
-                            mapOf("received" to received, "total" to total),
-                        )
-                    }
-                }
-                runOnUiThread { deliverInstall(target) }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    installResult = null
-                    result.error("download_failed", e.message ?: "下载安装包失败", null)
-                }
-            }
-        }
-    }
-
-    private fun deliverInstall(apk: File) {
-        val pending = installResult
-        installResult = null
-        try {
-            if (!ApkInstaller.canInstall(this)) {
-                pendingInstall = apk
-                pending?.success(mapOf("status" to "permission"))
-                ApkInstaller.requestPermission(this, INSTALL_PERMISSION_REQUEST)
-                return
-            }
-            ApkInstaller.install(this, apk)
-            pending?.success(mapOf("status" to "installing"))
-        } catch (e: Exception) {
-            pending?.error("install_failed", e.message ?: "无法启动安装器", null)
-        }
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == INSTALL_PERMISSION_REQUEST) {
-            val apk = pendingInstall
-            pendingInstall = null
+            val apk = updateInstaller?.pendingInstall
+            updateInstaller?.pendingInstall = null
             if (apk != null && apk.isFile && ApkInstaller.canInstall(this)) {
                 try {
                     ApkInstaller.install(this, apk)
@@ -1049,8 +776,8 @@ class MainActivity : FlutterActivity() {
         danmakuChannel = null
         DanmakuOverlayViewHolder.view = null
         televisionPlayback = null
-        pendingInstall = null
-        installResult = null
+        updateInstaller?.dispose()
+        updateInstaller = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

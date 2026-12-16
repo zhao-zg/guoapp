@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 
 enum LiveSectionKind { favorites, recent, category }
 

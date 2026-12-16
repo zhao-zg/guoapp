@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
+import '../../core/app_language.dart';
 
 class WebVerifyFooter extends StatelessWidget {
   const WebVerifyFooter({

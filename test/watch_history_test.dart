@@ -1,4 +1,4 @@
-import 'package:buliao_app/watch_history.dart';
+import 'package:buliao_app/features/storage/watch_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

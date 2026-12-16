@@ -9,22 +9,22 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'app_device.dart';
-import 'boss_key.dart';
-import 'core_bridge.dart';
-import 'diary_service.dart';
-import 'local_files.dart';
-import 'local_store.dart';
-import 'mini_edge_snap.dart';
-import 'picture_in_picture.dart';
-import 'playback_session.dart';
-import 'portable_data.dart';
+import 'features/system/app_device.dart';
+import 'features/player/boss_key.dart';
+import 'features/bridge/core_bridge.dart';
+import 'core/diary_service.dart';
+import 'storage/local_files.dart';
+import 'features/storage/local_store.dart';
+import 'features/window/mini_edge_snap.dart';
+import 'features/player/picture_in_picture.dart';
+import 'features/player/playback_session.dart';
+import 'features/system/portable_data.dart';
 import 'ui/app.dart';
-import 'ui/player/playback_handle.dart';
+import 'features/player/playback_handle.dart';
 import 'ui/theme/app_theme.dart';
-import 'window_frame.dart';
-import 'window_on_top.dart';
-import 'windows_data_migration.dart';
+import 'features/window/window_frame.dart';
+import 'features/window/window_on_top.dart';
+import 'features/system/windows_data_migration.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

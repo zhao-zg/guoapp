@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../models.dart';
-import '../../reader_progress.dart';
-import '../../reading_models.dart';
-import '../../reading_offline_novel.dart';
-import '../../reader_verify.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../core/models.dart';
+import '../../features/reader/reader_progress.dart';
+import '../../core/reading_models.dart';
+import '../../features/reader/reading_offline_novel.dart';
+import '../shared/reader_verify.dart';
 
 class NovelReaderPage extends StatefulWidget {
   const NovelReaderPage({

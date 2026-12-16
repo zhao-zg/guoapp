@@ -11,13 +11,13 @@
 | `lib/ui/` | 既有界面目录；新共享组件优先放入 `lib/ui/shared/`，新增逻辑不要写到根目录 |
 | `native/core/` | Go 运行时；入口在 `app_runtime.go`，action 注册表在 `action_registry.go`，请求结构在 `native_requests.go`，业务按领域分文件 |
 
-旧的平铺文件保留为兼容出口，随所属功能迁移；公共类不因迁移而改名。
+旧根目录文件已迁入目标目录，仅 `lib/main.dart` 保留在根目录；公共类不因迁移而改名。
 
 ## 依赖方向
 
 - `lib/core` 只依赖 `lib/core`。
-- `lib/storage` 只依赖 `lib/core`、`lib/storage` 以及暂未迁移的 `lib/models.dart`、`lib/app_language.dart`。
-- `lib/features` 可依赖 `lib/core`、`lib/storage`、`lib/features`、共享 UI 以及尚未迁移的共享模型/翻译文件。
+- `lib/storage` 只依赖 `lib/core`、`lib/storage`。
+- `lib/features` 可依赖 `lib/core`、`lib/storage`、`lib/features`、共享 UI。
 - 核心和存储不得依赖界面或功能层。
 
 这些规则和文件行数预算由 `scripts/check_architecture.py` 检查；存量文件预算记录在

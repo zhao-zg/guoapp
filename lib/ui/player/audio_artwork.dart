@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../models.dart';
+import '../../core/models.dart';
 import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 

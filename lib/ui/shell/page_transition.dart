@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../page_animation.dart';
+import '../../core/page_animation.dart';
 
 // Adapted from LimbusCalc's lib/shell/page_transition.dart (GPL-3.0).
 

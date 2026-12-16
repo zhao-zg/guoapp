@@ -1,6 +1,6 @@
-import 'package:buliao_app/app_language.dart';
-import 'package:buliao_app/app_language_en.dart';
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/core/app_language.dart';
+import 'package:buliao_app/core/app_language_en.dart';
+import 'package:buliao_app/core/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

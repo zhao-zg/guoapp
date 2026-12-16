@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
+import '../../core/app_language.dart';
 import 'focus_ring.dart';
 import 'motion/motion_widgets.dart';
 

@@ -1,4 +1,4 @@
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/core/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Drama _drama(String cover) =>

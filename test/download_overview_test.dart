@@ -1,5 +1,5 @@
-import 'package:buliao_app/download_overview.dart';
-import 'package:buliao_app/local_store.dart';
+import 'package:buliao_app/features/downloads/download_overview.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

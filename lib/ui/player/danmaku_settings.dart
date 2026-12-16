@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../catalog_sort.dart';
-import '../../playback_preferences.dart';
-import '../../playback_session.dart';
+import '../../core/app_language.dart';
+import '../../features/catalog/catalog_sort.dart';
+import '../../features/player/playback_preferences.dart';
+import '../../features/player/playback_session.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
 import '../widgets/slider_tile.dart';

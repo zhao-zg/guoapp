@@ -1,4 +1,4 @@
-import 'package:buliao_app/app_update.dart';
+import 'package:buliao_app/features/update/app_update.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

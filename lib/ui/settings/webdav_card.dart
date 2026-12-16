@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app_build.dart';
-import '../../app_language.dart';
-import '../../local_store.dart';
-import '../../webdav_sync.dart';
-import '../../webdav_sync_data.dart';
+import '../../features/system/app_build.dart';
+import '../../core/app_language.dart';
+import '../../features/storage/local_store.dart';
+import '../../features/sync/webdav_sync.dart';
+import '../../features/sync/webdav_sync_data.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';

@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr/qr.dart';
 
-import '../../app_language.dart';
-import '../../lan_module_server.dart';
+import '../../core/app_language.dart';
+import '../../features/sync/lan_module_server.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 

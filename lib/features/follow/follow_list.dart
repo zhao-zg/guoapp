@@ -1,6 +1,6 @@
 import '../catalog/catalog_sort.dart';
 import 'follow_state.dart';
-import '../../models.dart';
+import '../../core/models.dart';
 
 class FollowEntry {
   const FollowEntry({

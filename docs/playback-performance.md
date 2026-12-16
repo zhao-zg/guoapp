@@ -20,6 +20,7 @@ Dart 会话汇总（`video.decoder`，`reason=dispose|pause|switch|completed`）
 - `phase=preload`：`ms`、`bytes`、`local`、`status`
 - `phase=module`：`function`、`acquire_ms`、`invoke_ms`、`fetch_count`、`fetch_ms`、`status`
 - `phase=stream`：`kind=segment`、`ms`、`bytes`
+- `phase=stream_summary`：`reason`、`segment_requests`、`cache_hits`、`cache_misses`、`readahead_req`、`readahead_bytes`、`preload_req`、`preload_bytes`、`upstream_req`、`upstream_ttfb_ms`、`upstream_ttfb_max_ms`
 
 ## 采集与对比
 
@@ -43,8 +44,9 @@ python scripts/playback_report.py <路径>/app.log <路径>/app.log.1
 
 - 播放器进度与状态流统一由 `PlaybackTimeline` 订阅，UI 进度默认 250ms 合并，播放会话内预加载按 1 秒采样，后台媒体控制最多每秒同步一次；Android ExoPlayer 进度消费者全局只保留一个。
 - 观看进度等非关键历史写入按文件合并并跳过相同快照，关键设置仍立即落盘；应用暂停、分离、退出、档案切换和 WebDAV 同步前等待 `flush()`。
-- Goja 模块预热暂不启用：计划中的启用条件是实机基线显示模块初始化 P50 ≥ 100ms 或占 TTFF ≥ 10%，当前没有实机数据，避免在无依据时改变资源占用与无痕边界。
-- 流代理缓冲/预读参数和弹幕每帧更新暂不调整；已补充 `phase=stream`、`phase=module` 事件，待按设备基线确认瓶颈后再调优，无收益时保留现状并记录。
+- Goja 模块预热在所有调用完成后按需补一个空闲实例，仅在站源仍激活且非无痕时生效，受 4 实例上限约束；调用失败或实例创建失败不会预热，空闲实例不满足可用条件时直接丢弃。
+- 流代理保持现有缓冲/预读参数，补充 `phase=stream_summary` 记录会话的分片命中与失配、预读/预加载请求与字节数、上游请求数和 TTFB，供实机基线判断是否调参。
+- Android 弹幕绘制合并每帧画布缩放、复用目标矩形并按可见窗口回收离屏位图；仍保留 24 条同屏上限与原有样式、速度行为，未改视觉算法；无收益时保留现状。
 - 输出架构仍按 `doc/playback-output-architecture.md` 的 S1–S4 实机验证门执行；B 方案 `PassthroughAudioRenderer` 在 S2/S3 通过前保持延后，默认 PCM 路径不变。
 
 ## 实机验证清单

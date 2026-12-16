@@ -4,11 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../content_translation.dart';
-import '../../drama_details.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/settings/content_translation.dart';
+import '../../features/catalog/drama_details.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/television_style.dart';
 import '../widgets/translated_text.dart';

@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/diary_service.dart';
-import 'package:buliao_app/download_converter.dart';
-import 'package:buliao_app/download_overview.dart';
-import 'package:buliao_app/download_preferences.dart';
-import 'package:buliao_app/media_pipeline.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/local_store.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/core/diary_service.dart';
+import 'package:buliao_app/features/downloads/download_converter.dart';
+import 'package:buliao_app/features/downloads/download_overview.dart';
+import 'package:buliao_app/storage/download_preferences.dart';
+import 'package:buliao_app/features/player/media_pipeline.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

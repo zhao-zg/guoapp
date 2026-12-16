@@ -80,6 +80,7 @@ func (stream *nativeStreamServer) nativeReadAhead(session *nativeStreamSession, 
 			<-session.readahead
 			continue
 		}
+		session.recordReadAheadRequest()
 		go func(assetID string, prefetch *nativeStreamPrefetch) {
 			defer func() { <-session.readahead }()
 			stream.nativeWarmSegment(session, assetID, prefetch)
@@ -155,6 +156,7 @@ func (stream *nativeStreamServer) nativeWarmSegment(session *nativeStreamSession
 	}
 	elapsed := time.Since(started)
 	session.recordSegmentFetch(elapsed)
+	session.recordReadAheadBytes(int64(len(body)))
 	asset.data = body
 	asset.total = int64(len(body))
 	stream.nativeCacheSegment(session, id, asset)
@@ -192,11 +194,13 @@ func (stream *nativeStreamServer) nativeFetchSegment(ctx context.Context, sessio
 		}
 		request.Header.Set("User-Agent", UserAgent)
 		request.Header.Set("Referer", session.referer)
+		requestStarted := time.Now()
 		response, err := stream.nativeRequest(request)
 		if err != nil {
 			lastErr = err
 			continue
 		}
+		session.recordUpstream(time.Since(requestStarted))
 		body, readErr := io.ReadAll(io.LimitReader(response.Body, nativeStreamSegmentLimit+1))
 		contentType := response.Header.Get("Content-Type")
 		etag, modified := response.Header.Get("ETag"), response.Header.Get("Last-Modified")

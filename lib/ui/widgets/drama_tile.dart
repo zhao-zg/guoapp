@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../drama_quality.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/catalog/drama_quality.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../theme/motion.dart';
 import '../theme/app_theme.dart';

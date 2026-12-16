@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../models.dart';
-import '../../playback_session.dart';
+import '../../core/app_language.dart';
+import '../../core/models.dart';
+import '../../features/player/playback_session.dart';
 import 'episode_grid.dart';
 import 'playback_sheets.dart';
 

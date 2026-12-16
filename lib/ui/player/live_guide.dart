@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
 import '../app_scope.dart';
-import '../../models.dart';
+import '../../core/models.dart';
 import '../widgets/television_style.dart';
 
 /// 直播节目单：今天 / 明天两档，当前节目高亮。

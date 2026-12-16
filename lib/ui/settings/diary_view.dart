@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../diary_service.dart';
+import '../../core/app_language.dart';
+import '../../core/diary_service.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/status_view.dart';
 

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../live_neighbors.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/live/live_neighbors.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
-import '../player/playback_handle.dart';
+import '../../features/player/playback_handle.dart';
+import '../../features/player/playback_session.dart';
 import '../player/playback_page.dart';
 
 /// 点频道直接起播：先拿 detail（章节里才有真正的播放地址），再开播放页。

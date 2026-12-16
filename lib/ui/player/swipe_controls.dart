@@ -4,9 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../app_device.dart';
-import '../../app_language.dart';
-import '../../playback_session.dart';
+import '../../features/system/app_device.dart';
+import '../../core/app_language.dart';
+import '../../features/player/playback_session.dart';
 import 'fade_presence.dart';
 import 'player_surface.dart';
 

@@ -94,16 +94,20 @@ func (stream *nativeStreamServer) nativePrefetch(ctx context.Context, token, ent
 				fetchLimit = min(remaining, nativePreloadMediaLimit)
 				request.Header.Set("Range", fmt.Sprintf("bytes=0-%d", fetchLimit-1))
 			}
+			session.recordPreloadRequest()
+			requestStarted := time.Now()
 			response, err := stream.downloader.doMediaRequest(request)
 			if err != nil {
 				return false
 			}
+			session.recordUpstream(time.Since(requestStarted))
 			body, readErr := io.ReadAll(io.LimitReader(response.Body, fetchLimit+1))
 			response.Body.Close()
 			if readErr != nil || len(body) == 0 || int64(len(body)) > fetchLimit ||
 				(response.StatusCode != http.StatusOK && response.StatusCode != http.StatusPartialContent) {
 				return false
 			}
+			session.recordPreloadBytes(int64(len(body)))
 			if response.Request != nil && response.Request.URL != nil {
 				asset.address = response.Request.URL.String()
 			}

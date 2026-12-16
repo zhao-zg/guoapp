@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/local_files.dart';
-import 'package:buliao_app/local_profiles.dart';
-import 'package:buliao_app/local_store.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/ranking_models.dart';
-import 'package:buliao_app/resource_settings.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/storage/local_files.dart';
+import 'package:buliao_app/storage/local_profiles.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/core/ranking_models.dart';
+import 'package:buliao_app/features/settings/resource_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart';

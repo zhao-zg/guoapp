@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../models.dart';
-import '../../module_category.dart';
-import '../../web_verify.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../core/models.dart';
+import '../../features/sources/module_category.dart';
+import '../../features/sources/web_verify.dart';
 import '../app_scope.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/form_text_field.dart';

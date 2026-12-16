@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../../local_store.dart';
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../media_controls.dart';
-import '../../models.dart';
-import '../../playback_session.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../features/player/media_controls.dart';
+import '../../core/models.dart';
+import '../../features/player/playback_session.dart';
 import 'playback_sheets.dart';
 import 'player_surface.dart' show formatClock;
 

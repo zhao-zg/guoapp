@@ -4,10 +4,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../media_controls.dart';
-import '../../playback_preferences.dart';
-import '../../playback_session.dart';
+import '../../core/app_language.dart';
+import '../../features/player/media_controls.dart';
+import '../../features/player/playback_preferences.dart';
+import '../../features/player/playback_session.dart';
 import '../app_scope.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';

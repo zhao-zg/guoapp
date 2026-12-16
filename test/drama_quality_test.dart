@@ -1,5 +1,5 @@
-import 'package:buliao_app/drama_quality.dart';
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/features/catalog/drama_quality.dart';
+import 'package:buliao_app/core/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Drama _drama({

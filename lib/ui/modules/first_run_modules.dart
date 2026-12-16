@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../diary_service.dart';
-import '../../local_store.dart';
-import '../../module_category.dart';
-import '../../source_modules.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../core/diary_service.dart';
+import '../../features/storage/local_store.dart';
+import '../../features/sources/module_category.dart';
+import '../../features/sources/source_modules.dart';
 import '../app_scope.dart';
 import '../widgets/category_filter.dart';
 import '../widgets/focus_ring.dart';

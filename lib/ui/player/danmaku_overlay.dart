@@ -7,11 +7,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
-import '../../danmaku_controller.dart';
-import '../../danmaku_emoji.dart';
-import '../../danmaku_models.dart';
-import '../../danmaku_style.dart';
-import '../../playback_preferences.dart';
+import '../../features/player/danmaku_controller.dart';
+import '../../features/player/danmaku_emoji.dart';
+import '../../core/danmaku_models.dart';
+import '../../features/player/danmaku_style.dart';
+import '../../features/player/playback_preferences.dart';
 import '../theme/app_theme.dart';
 
 part 'danmaku_overlay_model.dart';

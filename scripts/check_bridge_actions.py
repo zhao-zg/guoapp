@@ -16,7 +16,7 @@ def dart_actions():
         text = read(contracts)
         names = set(re.findall(r"static const String \w+ = '([A-Za-z0-9]+)';", text))
         return names
-    text = read(ROOT / "lib/core_bridge.dart")
+    text = read(ROOT / "lib/features/bridge/core_bridge.dart")
     names = set(re.findall(r"['\"]action['\"]\s*:\s*['\"]([A-Za-z0-9]+)['\"]", text))
     for block in re.findall(r"static const _\w+Actions = \{(.*?)\};", text, re.S):
         names.update(re.findall(r"'([A-Za-z0-9]+)'", block))

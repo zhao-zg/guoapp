@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../local_store.dart';
+import '../../core/app_language.dart';
+import '../../features/storage/local_store.dart';
 import '../shell/app_shell.dart' show openPage;
 import '../widgets/bar_button.dart';
 import 'live_page.dart';

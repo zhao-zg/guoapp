@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../models.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../widgets/cover_image.dart';
 

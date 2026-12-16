@@ -10,12 +10,12 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-import '../../android_exo_player.dart';
-import '../../playback_preferences.dart';
-import '../../playback_session.dart';
-import '../../playback_timeline.dart';
+import '../../features/player/android_exo_player.dart';
+import '../../features/player/playback_preferences.dart';
+import '../../features/player/playback_session.dart';
+import '../../features/player/playback_timeline.dart';
 import 'audio_artwork.dart';
-import 'playback_handle.dart';
+import '../../features/player/playback_handle.dart';
 import 'player_timeline_binding.dart';
 
 class PlayerVideo extends StatelessWidget {

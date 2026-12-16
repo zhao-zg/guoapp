@@ -14,6 +14,12 @@ import com.buliao.player.DEFAULT_PROGRESS_INTERVAL_MS
 import com.buliao.player.DeviceOutputCapabilities
 import com.buliao.player.ExoPlayerHost
 import com.buliao.player.PlaybackOutputProfile
+import com.buliao.player.diagnostics
+import com.buliao.player.getTracksInfo
+import com.buliao.player.networkSpeed
+import com.buliao.player.requiresRestart
+import com.buliao.player.setAudioTrack
+import com.buliao.player.setSubtitleTrack
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel

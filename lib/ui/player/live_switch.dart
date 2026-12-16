@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import '../../app_language.dart';
-import '../../models.dart';
-import 'playback_handle.dart';
-import '../../local_store.dart';
+import '../../core/app_language.dart';
+import '../../core/models.dart';
+import '../../features/player/playback_handle.dart';
+import '../../features/player/playback_session.dart';
+import '../../features/storage/local_store.dart';
 
 /// 直播换台：从 [PlaybackHandle.neighbors] 取相邻频道，交给会话重开。
 ///

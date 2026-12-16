@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../shell/app_shell.dart';
 import '../widgets/cover_backdrop.dart';

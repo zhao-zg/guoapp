@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../content_translation.dart';
-import '../../local_store.dart';
-import '../../page_animation.dart';
-import '../../theme_color.dart';
+import '../../core/app_language.dart';
+import '../../features/settings/content_translation.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/page_animation.dart';
+import '../../core/theme_color.dart';
 import '../app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/focus_ring.dart';

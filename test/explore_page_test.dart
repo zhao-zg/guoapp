@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/local_store.dart';
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:buliao_app/core/models.dart';
 import 'package:buliao_app/ui/app_scope.dart';
 import 'package:buliao_app/ui/explore/explore_page.dart';
 import 'package:buliao_app/ui/widgets/drama_grid.dart';

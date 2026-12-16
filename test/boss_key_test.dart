@@ -1,6 +1,6 @@
-import 'package:buliao_app/app_device.dart';
-import 'package:buliao_app/boss_key.dart';
-import 'package:buliao_app/core_bridge.dart';
+import 'package:buliao_app/features/system/app_device.dart';
+import 'package:buliao_app/features/player/boss_key.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

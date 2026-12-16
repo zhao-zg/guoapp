@@ -1,5 +1,5 @@
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/search_aggregate.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/sources/search_aggregate.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

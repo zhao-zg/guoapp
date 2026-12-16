@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../native_text_input.dart';
+import '../../features/player/native_text_input.dart';
 import '../app_scope.dart';
 import '../theme/app_theme.dart';
 import 'letter_keyboard.dart';

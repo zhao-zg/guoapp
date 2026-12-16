@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../models.dart';
-import '../../reader_progress.dart';
-import '../../reading_models.dart';
-import '../../reading_downloads.dart';
-import '../../reading_offline.dart';
-import '../../reader_verify.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../core/models.dart';
+import '../../features/reader/reader_progress.dart';
+import '../../core/reading_models.dart';
+import '../../features/reader/reading_downloads.dart';
+import '../../features/reader/reading_offline.dart';
+import '../shared/reader_verify.dart';
 
 class ComicReaderPage extends StatefulWidget {
   const ComicReaderPage({

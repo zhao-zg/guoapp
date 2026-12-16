@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../playback_preferences.dart';
+import '../../core/app_language.dart';
+import '../../features/player/playback_preferences.dart';
 
 class PlaybackSpeedSlider extends StatefulWidget {
   const PlaybackSpeedSlider({

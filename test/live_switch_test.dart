@@ -1,12 +1,12 @@
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/desktop_player_bindings.dart';
-import 'package:buliao_app/live_neighbors.dart';
-import 'package:buliao_app/local_store.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/playback_session.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/features/player/desktop_player_bindings.dart';
+import 'package:buliao_app/features/live/live_neighbors.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/player/playback_session.dart';
 import 'package:buliao_app/ui/player/live_switch.dart';
 import 'package:buliao_app/ui/player/player_input.dart';
-import 'package:buliao_app/ui/player/playback_handle.dart';
+import 'package:buliao_app/features/player/playback_handle.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_player.dart';

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
+import '../../core/app_language.dart';
 import '../app_scope.dart';
 import 'bar_button.dart';
 import 'page_header.dart';

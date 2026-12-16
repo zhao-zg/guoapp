@@ -4,8 +4,8 @@ import 'dart:math';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../core/models.dart';
 import '../widgets/cover_image.dart';
 import '../theme/app_theme.dart';
 

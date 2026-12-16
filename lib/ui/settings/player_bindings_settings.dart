@@ -2,9 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../desktop_player_bindings.dart';
-import '../../local_store.dart';
+import '../../core/app_language.dart';
+import '../../features/player/desktop_player_bindings.dart';
+import '../../features/storage/local_store.dart';
 import '../player/player_input.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/group_card.dart';

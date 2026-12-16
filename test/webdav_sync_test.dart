@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:buliao_app/local_store.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/webdav_client.dart';
-import 'package:buliao_app/webdav_sync.dart';
-import 'package:buliao_app/webdav_sync_data.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/sync/webdav_client.dart';
+import 'package:buliao_app/features/sync/webdav_sync.dart';
+import 'package:buliao_app/features/sync/webdav_sync_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

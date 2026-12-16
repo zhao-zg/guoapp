@@ -1,4 +1,4 @@
-import 'package:buliao_app/playback_timeline.dart';
+import 'package:buliao_app/features/player/playback_timeline.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_player.dart';

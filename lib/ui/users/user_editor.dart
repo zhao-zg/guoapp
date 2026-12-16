@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../local_profiles.dart';
-import '../../local_store.dart';
-import '../../models.dart';
-import '../../source_kinds.dart';
+import '../../core/app_language.dart';
+import '../../storage/local_profiles.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
+import '../../features/sources/source_kinds.dart';
 import '../app_scope.dart';
 import '../settings/settings_rows.dart';
 import '../widgets/focus_ring.dart';

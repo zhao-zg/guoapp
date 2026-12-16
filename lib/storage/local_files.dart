@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../app_language.dart';
+import '../core/app_language.dart';
 
 import 'package:path/path.dart' as path;
 

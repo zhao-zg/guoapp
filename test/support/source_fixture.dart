@@ -1,4 +1,4 @@
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/core/models.dart';
 
 const allSourcesEnabled = !bool.fromEnvironment('ONLY_HONGGUO');
 

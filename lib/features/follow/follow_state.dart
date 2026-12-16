@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import '../../app_language.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../core/models.dart';
 
 class FollowState {
   const FollowState({

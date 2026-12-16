@@ -55,29 +55,31 @@ type nativeStreamAsset struct {
 }
 
 type nativeStreamSession struct {
-	origin          string
-	credentials     *MediaCredentials
-	source          string
-	mu              sync.Mutex
-	assets          map[string]nativeStreamAsset
-	referer         string
-	key             []byte
-	ctx             context.Context
-	cancel          context.CancelFunc
-	lastUsed        time.Time
-	diagnosticID    string
-	cencKey         []byte
-	cencAuto        bool
-	cencMu          sync.Mutex
-	cenc            *cencLayout
-	cencPrefix      []byte
-	cencPrefixTotal int64
-	orders          map[string][]string
-	cached          int64
-	cachedAt        []string
-	fetching        map[string]*nativeStreamPrefetch
-	segmentFetch    time.Duration
-	readahead       chan struct{}
+	origin            string
+	credentials       *MediaCredentials
+	source            string
+	mu                sync.Mutex
+	assets            map[string]nativeStreamAsset
+	referer           string
+	key               []byte
+	ctx               context.Context
+	cancel            context.CancelFunc
+	lastUsed          time.Time
+	diagnosticID      string
+	cencKey           []byte
+	cencAuto          bool
+	cencMu            sync.Mutex
+	cenc              *cencLayout
+	cencPrefix        []byte
+	cencPrefixTotal   int64
+	orders            map[string][]string
+	cached            int64
+	cachedAt          []string
+	fetching          map[string]*nativeStreamPrefetch
+	segmentFetch      time.Duration
+	readahead         chan struct{}
+	metrics           nativeStreamMetrics
+	metricsSummarized bool
 }
 
 type nativeStreamServer struct {
@@ -278,12 +280,17 @@ func (stream *nativeStreamServer) nativeCancel(session *nativeStreamSession, rea
 }
 
 func (stream *nativeStreamServer) nativeRelease(token string) {
+	var session *nativeStreamSession
 	stream.mu.Lock()
-	if session := stream.sessions[token]; session != nil {
-		stream.nativeCancel(session, "release")
+	if current := stream.sessions[token]; current != nil {
+		session = current
+		stream.nativeCancel(current, "release")
 		delete(stream.sessions, token)
 	}
 	stream.mu.Unlock()
+	if session != nil {
+		stream.recordStreamSummary(session, "release")
+	}
 }
 
 func nativeAssetID(address, parsedPath, contentType string) string {
@@ -452,13 +459,22 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 	}
 	session.mu.Lock()
 	asset, found := session.assets[parts[1]]
+	cached := found && asset.kind == "segment" && request.Method == http.MethodGet &&
+		len(asset.data) > 0 && (asset.total <= 0 || int64(len(asset.data)) >= asset.total)
 	session.mu.Unlock()
 	if found && asset.kind == "segment" && request.Method == http.MethodGet {
+		session.recordSegmentRequest()
 		info := nativeStreamDiagnostic{session: session.diagnosticID, asset: asset.kind, source: session.source}
 		stream.nativeAwaitSegment(session, parts[1], request.Context(), info)
 		session.mu.Lock()
 		asset, found = session.assets[parts[1]]
+		complete := found && len(asset.data) > 0 && (asset.total <= 0 || int64(len(asset.data)) >= asset.total)
 		session.mu.Unlock()
+		if cached {
+			if complete {
+				session.recordSegmentHit(true)
+			}
+		}
 	}
 	info := nativeStreamDiagnostic{session: session.diagnosticID, asset: asset.kind, source: session.source}
 	if !found {
@@ -531,11 +547,13 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 			upstream.Header.Set(name, value)
 		}
 	}
+	upstreamStarted := time.Now()
 	response, err := stream.nativeSegmentRequest(upstream)
 	if err != nil {
 		http.Error(writer, "读取媒体失败，请重试", http.StatusBadGateway)
 		return
 	}
+	session.recordUpstream(time.Since(upstreamStarted))
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusPartialContent {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))

@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../app_build.dart';
-import '../app_language.dart';
-import '../local_store.dart';
+import '../features/system/app_build.dart';
+import '../core/app_language.dart';
+import '../features/storage/local_store.dart';
 import 'app_scope.dart';
 import 'widgets/focus_ring.dart';
 

@@ -1,4 +1,4 @@
-import 'package:buliao_app/picture_in_picture.dart';
+import 'package:buliao_app/features/player/picture_in_picture.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

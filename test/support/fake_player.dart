@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:buliao_app/android_exo_player.dart';
+import 'package:buliao_app/features/player/android_exo_player.dart';
 import 'package:media_kit/media_kit.dart';
 
 class FakeSeamlessPlatform extends PlatformPlayer

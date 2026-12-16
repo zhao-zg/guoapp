@@ -1,6 +1,6 @@
-import 'package:buliao_app/desktop_player_bindings.dart';
-import 'package:buliao_app/local_store.dart';
-import 'package:buliao_app/playback_preferences.dart';
+import 'package:buliao_app/features/player/desktop_player_bindings.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:buliao_app/features/player/playback_preferences.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -15,7 +15,7 @@ FEATURE_INVENTORY = ROOT / 'docs' / 'feature-inventory.md'
 
 DART_NEW_FILE_LIMIT = 600
 GO_NEW_FILE_LIMIT = 800
-DART_GENERATED = {'lib/app_language.dart', 'lib/app_language_en.dart'}
+DART_GENERATED = {'lib/core/app_language.dart', 'lib/core/app_language_en.dart'}
 
 TARGET_ROOTS = (
     'lib/core/',
@@ -26,15 +26,8 @@ NEW_LOCATION_ROOTS = TARGET_ROOTS + ('lib/ui/', 'lib/main.dart')
 
 DEPENDENCY_RULES = {
     'lib/core/': ('lib/core/',),
-    'lib/storage/': ('lib/core/', 'lib/storage/', 'lib/models.dart', 'lib/app_language.dart'),
-    'lib/features/': (
-        'lib/core/',
-        'lib/storage/',
-        'lib/features/',
-        'lib/models.dart',
-        'lib/app_language.dart',
-        'lib/ui/shared/',
-    ),
+    'lib/storage/': ('lib/core/', 'lib/storage/'),
+    'lib/features/': ('lib/core/', 'lib/storage/', 'lib/features/', 'lib/ui/shared/'),
 }
 
 IMPORT_RE = re.compile(r"""^\s*import\s+['"]([^'"]+)['"]""", re.MULTILINE)

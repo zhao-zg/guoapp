@@ -1,4 +1,4 @@
-import 'package:buliao_app/search_local.dart';
+import 'package:buliao_app/features/sources/search_local.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:buliao_app/lan_module_server.dart';
+import 'package:buliao_app/features/sync/lan_module_server.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<({int status, String body})> _send(

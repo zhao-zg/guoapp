@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/cover_loader.dart';
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/features/catalog/cover_loader.dart';
+import 'package:buliao_app/core/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:buliao_app/follow_list.dart';
-import 'package:buliao_app/follow_state.dart';
-import 'package:buliao_app/follow_updater.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/local_store.dart';
+import 'package:buliao_app/features/follow/follow_list.dart';
+import 'package:buliao_app/features/follow/follow_state.dart';
+import 'package:buliao_app/features/follow/follow_updater.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

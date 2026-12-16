@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../models.dart';
+import '../core/models.dart';
 
 enum CoverBlur { off, adult, all }
 

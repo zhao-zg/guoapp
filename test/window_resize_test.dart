@@ -1,16 +1,16 @@
-import 'package:buliao_app/app_device.dart';
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/features/system/app_device.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/core/models.dart';
 import 'package:buliao_app/ui/app.dart';
 import 'package:buliao_app/ui/app_scope.dart';
 import 'package:buliao_app/ui/terms_page.dart';
 import 'package:buliao_app/ui/widgets/cover_backdrop.dart';
 import 'package:buliao_app/ui/widgets/drama_tile.dart';
 import 'package:buliao_app/ui/widgets/label_fit.dart';
-import 'package:buliao_app/window_frame.dart';
+import 'package:buliao_app/features/window/window_frame.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:buliao_app/local_store.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../local_store.dart';
-import '../../models.dart';
-import '../../source_modules.dart';
-import '../../watch_history.dart';
+import '../../core/app_language.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
+import '../../features/sources/source_modules.dart';
+import '../../features/storage/watch_history.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../live/live_entry_button.dart';

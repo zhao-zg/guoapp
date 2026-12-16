@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/widgets.dart';
 
-import '../background_playback.dart';
-import '../core_bridge.dart';
-import '../webdav_sync.dart';
+import '../features/player/background_playback.dart';
+import '../features/bridge/core_bridge.dart';
+import '../features/sync/webdav_sync.dart';
 
 enum FormFactor { phone, pad, window, television }
 

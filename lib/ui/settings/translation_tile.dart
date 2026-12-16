@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../content_translation.dart';
-import '../../core_bridge.dart';
-import '../../local_store.dart';
+import '../../core/app_language.dart';
+import '../../features/settings/content_translation.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../features/storage/local_store.dart';
 import '../widgets/focus_ring.dart';
 import 'settings_rows.dart';
 

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../follow_list.dart';
-import '../../follow_updater.dart';
-import '../../local_store.dart';
-import '../../models.dart';
-import '../../source_modules.dart';
+import '../../core/app_language.dart';
+import '../../features/follow/follow_list.dart';
+import '../../features/follow/follow_updater.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
+import '../../features/sources/source_modules.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../live/live_entry_button.dart';

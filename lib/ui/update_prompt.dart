@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../app_language.dart';
-import '../app_update.dart';
-import '../app_update_install.dart';
-import '../core_bridge.dart';
-import '../local_store.dart';
+import '../core/app_language.dart';
+import '../features/update/app_update.dart';
+import '../features/update/app_update_install.dart';
+import '../features/bridge/core_bridge.dart';
+import '../features/storage/local_store.dart';
 import 'app_scope.dart';
 import 'modules/module_update_prompt.dart';
 import 'widgets/focus_ring.dart';

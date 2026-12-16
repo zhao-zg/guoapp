@@ -74,6 +74,7 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
 
     private var flights: List<Flight> = emptyList()
     private val spriteCache = mutableMapOf<String, Bitmap>()
+    private val destination = RectF()
 
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -90,16 +91,27 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
         newRate: Float,
     ) {
         if (disposed) return
+        val itemsChanged = items != newItems
         val styleChanged = style != newStyle
+        val geometryChanged = geometry != newGeometry
+        val nextRate = if (newRate.isFinite() && newRate > 0) newRate else 1f
+        val rateChanged = rate != nextRate
+        if (rateChanged) {
+            anchorPositionMs = currentPositionMs()
+            anchorTimeMs = System.nanoTime()
+            anchorRate = nextRate
+        }
         items = newItems
         style = newStyle
         geometry = newGeometry
-        rate = if (newRate.isFinite() && newRate > 0) newRate else 1f
+        rate = nextRate
         recalculateGeometry()
         if (styleChanged) {
             spriteCache.clear()
         }
-        planFlights()
+        if (itemsChanged || styleChanged || geometryChanged || rateChanged) {
+            planFlights()
+        }
         startAnimation()
         invalidate()
     }
@@ -293,17 +305,21 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
         }
     }
 
-    private fun evictOutOfWindow() {
-        if (spriteCache.size > 256) {
-            val now = currentPositionMs()
-            val toEvict = spriteCache.entries.filter {
-                val flight = flights.find { f -> f.item.id == it.key } ?: return@filter true
-                val progress = (now - flight.item.timeMs).toFloat() / lifetimeMs
-                progress < 0 || progress > 1.1f
+    private fun evictOutOfWindow(now: Long) {
+        if (spriteCache.isEmpty()) return
+        val active = HashSet<String>()
+        for (flight in flights) {
+            val progress = (now - flight.item.timeMs).toFloat() / lifetimeMs
+            if (progress >= 0 && progress <= 1.1f) {
+                active.add(flight.item.id)
             }
-            for ((id, bmp) in toEvict) {
-                bmp.recycle()
-                spriteCache.remove(id)
+        }
+        val iterator = spriteCache.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key !in active) {
+                entry.value.recycle()
+                iterator.remove()
             }
         }
     }
@@ -321,11 +337,13 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
         if (flights.isEmpty() || danmakuWidth <= 0) return
 
         val now = currentPositionMs()
-        evictOutOfWindow()
+        if (spriteCache.size > 256) evictOutOfWindow(now)
 
         val laneHeight = rowHeight
         val lifetime = lifetimeMs
 
+        canvas.save()
+        canvas.scale(dpr, dpr)
         for (flight in flights) {
             val progress = (now - flight.item.timeMs).toFloat() / lifetime
             if (progress < 0 || progress > 1f) continue
@@ -337,11 +355,9 @@ class DanmakuOverlayView(context: Context) : View(context), Choreographer.FrameC
             val totalDistance = danmakuWidth + flight.width
             val x = danmakuWidth - totalDistance * progress
             val y = videoTop + flight.lane * laneHeight + (laneHeight - spriteH) / 2f
-
-            canvas.save()
-            canvas.scale(dpr, dpr)
-            canvas.drawBitmap(sprite, null, RectF(x, y, x + spriteW, y + spriteH), null)
-            canvas.restore()
+            destination.set(x, y, x + spriteW, y + spriteH)
+            canvas.drawBitmap(sprite, null, destination, null)
         }
+        canvas.restore()
     }
 }

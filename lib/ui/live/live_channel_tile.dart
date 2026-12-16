@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../core/models.dart';
 import 'live_channel_logo.dart';
 
 /// 电视直播频道卡片：4:3 台标 + 台名 + 正在播 + 节目进度。

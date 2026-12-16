@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../boss_key.dart';
+import '../../core/app_language.dart';
+import '../../features/player/boss_key.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/group_card.dart';
 import 'settings_rows.dart';

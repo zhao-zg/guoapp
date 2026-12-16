@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../native_text_input.dart';
+import '../../features/player/native_text_input.dart';
 import '../app_scope.dart';
 
 class FormTextField extends StatelessWidget {

@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../modules/modules_page.dart';
 import '../settings/settings_page.dart';

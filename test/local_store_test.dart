@@ -1,15 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:buliao_app/drama_skip_range.dart';
-import 'package:buliao_app/follow_state.dart';
-import 'package:buliao_app/local_files.dart';
-import 'package:buliao_app/local_profiles.dart';
-import 'package:buliao_app/local_snapshot.dart';
-import 'package:buliao_app/local_store.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/playback_preferences.dart';
-import 'package:buliao_app/theme_color.dart';
+import 'package:buliao_app/features/player/drama_skip_range.dart';
+import 'package:buliao_app/features/follow/follow_state.dart';
+import 'package:buliao_app/storage/local_files.dart';
+import 'package:buliao_app/storage/local_profiles.dart';
+import 'package:buliao_app/storage/local_snapshot.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/player/playback_preferences.dart';
+import 'package:buliao_app/core/theme_color.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 

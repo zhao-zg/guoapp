@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../drama_skip_range.dart';
-import '../../playback_session.dart';
+import '../../core/app_language.dart';
+import '../../features/player/drama_skip_range.dart';
+import '../../features/player/playback_session.dart';
 import 'player_surface.dart';
 
 part 'skip_controls.dart';

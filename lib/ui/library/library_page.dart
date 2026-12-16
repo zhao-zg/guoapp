@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../local_store.dart';
-import '../../models.dart';
-import '../../reader_progress.dart';
-import '../../reading_models.dart';
-import '../../reading_offline.dart';
-import '../../reading_offline_novel.dart';
+import '../../core/app_language.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
+import '../../features/reader/reader_progress.dart';
+import '../../core/reading_models.dart';
+import '../../features/reader/reading_offline.dart';
+import '../../features/reader/reading_offline_novel.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../widgets/status_view.dart';

@@ -3,18 +3,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../content_translation.dart';
-import '../../drama_feed.dart';
-import '../../explore_feed.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/settings/content_translation.dart';
+import '../../features/catalog/drama_feed.dart';
+import '../../features/catalog/explore_feed.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../cover_blur.dart';
 import '../shell/app_shell.dart';
 import '../theme/motion.dart';
 import '../shell/page_transition.dart';
-import '../../page_animation.dart';
+import '../../core/page_animation.dart';
 import '../detail/detail_page.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/category_tabs.dart';

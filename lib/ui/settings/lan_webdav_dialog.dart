@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:qr/qr.dart';
 
-import '../../app_language.dart';
-import '../../lan_webdav_server.dart';
-import '../../webdav_sync_data.dart';
+import '../../core/app_language.dart';
+import '../../features/sync/lan_webdav_server.dart';
+import '../../features/sync/webdav_sync_data.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 

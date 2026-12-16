@@ -39,8 +39,18 @@ type jsProvider struct {
 	exclusive chan struct{}
 	slots     chan struct{}
 	idle      chan *jsInstance
+	warmMu    sync.Mutex
+	warmed    bool
 	cacheMu   sync.Mutex
 	cache     map[string]moduleCacheEntry
+}
+
+type moduleWarmHost interface {
+	moduleWarmAllowed(source string) bool
+}
+
+func (d *Downloader) moduleWarmAllowed(source string) bool {
+	return d != nil && d.incognitoMode() != "all" && !d.isIncognito(source)
 }
 
 type jsInstance struct {
@@ -302,6 +312,11 @@ func (p *jsProvider) call(ctx context.Context, function string, result any, argu
 	acquired := time.Now()
 	stats := &moduleCallStats{}
 	defer func() {
+		if retErr == nil {
+			p.warm()
+		}
+	}()
+	defer func() {
 		if downloader, ok := p.host.(*Downloader); ok {
 			status := "ok"
 			if retErr != nil {
@@ -370,7 +385,7 @@ func (p *jsProvider) acquire(ctx context.Context) (*jsInstance, error) {
 	case instance := <-p.idle:
 		return instance, nil
 	case p.slots <- struct{}{}:
-		instance, err := p.newInstance()
+		instance, err := p.newInstance(ctx)
 		if err != nil {
 			<-p.slots
 		}
@@ -380,37 +395,92 @@ func (p *jsProvider) acquire(ctx context.Context) (*jsInstance, error) {
 	}
 }
 
-func (p *jsProvider) newInstance() (*jsInstance, error) {
+func (p *jsProvider) newInstance(ctx context.Context) (*jsInstance, error) {
 	program, err := p.module.compiledProgram()
 	if err != nil {
 		return nil, err
 	}
 	vm := goja.New()
 	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
-	instance := &jsInstance{vm: vm, ctx: context.Background()}
+	instance := &jsInstance{vm: vm, ctx: ctx}
+	stop := context.AfterFunc(ctx, func() { vm.Interrupt(ctx.Err()) })
+	defer stop()
 	module, exports := vm.NewObject(), vm.NewObject()
 	if err := module.Set("exports", exports); err != nil {
 		return nil, err
 	}
 	wrapper, err := vm.RunProgram(program)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, moduleError(instance.ctx, err)
 	}
 	load, _ := goja.AssertFunction(wrapper)
 	if _, err := load(goja.Undefined(), module, exports, p.hostObject(instance)); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, moduleError(instance.ctx, err)
 	}
 	invoker, err := vm.RunProgram(moduleInvoker)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, err
 	}
 	bind, _ := goja.AssertFunction(invoker)
 	bound, err := bind(goja.Undefined(), module.Get("exports"))
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, moduleError(instance.ctx, err)
 	}
 	instance.invoke, _ = goja.AssertFunction(bound)
 	return instance, nil
+}
+
+func (p *jsProvider) warmable() bool {
+	if p == nil || p.module == nil || p.module.active.Load() != p {
+		return false
+	}
+	host, ok := p.host.(moduleWarmHost)
+	return ok && host.moduleWarmAllowed(p.module.manifest.ID)
+}
+
+func (p *jsProvider) warm() {
+	p.warmMu.Lock()
+	if p.warmed || !p.warmable() {
+		p.warmMu.Unlock()
+		return
+	}
+	p.warmed = true
+	p.warmMu.Unlock()
+	go func() {
+		select {
+		case p.slots <- struct{}{}:
+		default:
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), moduleCallTimeout)
+		defer cancel()
+		instance, err := p.newInstance(ctx)
+		if err != nil {
+			<-p.slots
+			return
+		}
+		if !p.warmable() {
+			<-p.slots
+			return
+		}
+		select {
+		case p.idle <- instance:
+		default:
+			<-p.slots
+		}
+	}()
 }
 
 func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {

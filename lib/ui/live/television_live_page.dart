@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 import '../player/live_guide.dart';
 import '../widgets/television_panel.dart';
 import '../widgets/television_style.dart';

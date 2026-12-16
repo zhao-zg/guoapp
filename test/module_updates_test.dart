@@ -1,5 +1,5 @@
-import 'package:buliao_app/module_updates.dart';
-import 'package:buliao_app/source_modules.dart';
+import 'package:buliao_app/features/sources/module_updates.dart';
+import 'package:buliao_app/features/sources/source_modules.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

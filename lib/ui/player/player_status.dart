@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../playback_session.dart';
+import '../../features/player/playback_session.dart';
 
 String formatNetworkSpeed(int bytesPerSecond) {
   if (bytesPerSecond >= 1024 * 1024) {

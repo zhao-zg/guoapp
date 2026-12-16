@@ -22,6 +22,15 @@ type moduleTestHost struct {
 	resolveRedirect func(context.Context, string) (string, error)
 }
 
+type moduleWarmTestHost struct {
+	moduleTestHost
+	allowed atomic.Bool
+}
+
+func (host *moduleWarmTestHost) moduleWarmAllowed(string) bool {
+	return host.allowed.Load()
+}
+
 func (host *moduleTestHost) Fetch(_ context.Context, request HTTPRequest) (HTTPResponse, error) {
 	host.requests = append(host.requests, request)
 	body := []byte("pong " + string(request.Body))
@@ -137,7 +146,7 @@ module.exports = {
 		t.Fatal(err)
 	}
 	host := &moduleTestHost{state: map[string][]byte{}}
-	p := module.provider(host)
+	p := module.provider(host).(*jsProvider)
 	ctx := context.Background()
 
 	categories, err := p.Categories(ctx, false)
@@ -214,6 +223,66 @@ module.exports = {
 	}
 	if _, _, err := p.CatalogPage(context.Background(), 1, ""); err == nil || !strings.Contains(err.Error(), "未导出") {
 		t.Fatalf("missing export error = %v", err)
+	}
+}
+
+func TestModuleProviderWarmCreatesSpareInstance(t *testing.T) {
+	directory := writeTestModule(t, `{"id":"warmtest","name":"预热测试","runtime":"js","api":1,"adult":false,"hosts":["api.example.invalid"]}`, `
+module.exports = {
+  categories(force) {
+    return [{ id: "warm", name: "预热" }];
+  },
+};`)
+	module, err := readModule(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &moduleWarmTestHost{}
+	host.allowed.Store(true)
+	p := module.provider(host).(*jsProvider)
+	if _, err := p.Categories(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for len(p.idle) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if len(p.idle) < 2 {
+		t.Fatalf("idle instances = %d, want 2", len(p.idle))
+	}
+	if len(p.slots) != 2 {
+		t.Fatalf("slots = %d, want 2", len(p.slots))
+	}
+}
+
+func TestModuleProviderWarmRespectsGate(t *testing.T) {
+	directory := writeTestModule(t, `{"id":"warmgate","name":"预热门禁","runtime":"js","api":1,"adult":false,"hosts":["api.example.invalid"]}`, `
+module.exports = {
+  categories(force) {
+    return [];
+  },
+};`)
+	module, err := readModule(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &moduleWarmTestHost{}
+	host.allowed.Store(false)
+	p := module.provider(host).(*jsProvider)
+	if _, err := p.Categories(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if len(p.idle) != 1 {
+		t.Fatalf("idle instances = %d, want 1", len(p.idle))
+	}
+	if len(p.slots) != 1 {
+		t.Fatalf("slots = %d, want 1", len(p.slots))
+	}
+	downloader := &Downloader{}
+	downloader.incognito.Store("all")
+	if downloader.moduleWarmAllowed("warmgate") {
+		t.Fatal("all-incognito should disable warm")
 	}
 }
 

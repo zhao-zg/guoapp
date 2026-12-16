@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../models.dart';
-import '../../web_verify.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../core/models.dart';
+import '../../features/sources/web_verify.dart';
 import '../app_scope.dart';
 import 'web_verify_chrome.dart';
 

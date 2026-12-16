@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../../models.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import 'cover_image.dart';
 import 'motion/motion_widgets.dart';

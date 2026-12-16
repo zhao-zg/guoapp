@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
+import '../../core/app_language.dart';
 import '../widgets/motion/motion_widgets.dart';
 
 class PlayerLockButton extends StatelessWidget {

@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../models.dart';
-import '../../slider_captcha_solver.dart';
-import '../../source_account.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../core/models.dart';
+import '../../features/sources/slider_captcha_solver.dart';
+import '../../features/sources/source_account.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 
-import '../../playback_timeline.dart';
+import '../../features/player/playback_timeline.dart';
 
 mixin PlaybackTimelineBinding<T extends StatefulWidget> on State<T> {
   PlaybackTimeline? _timeline;

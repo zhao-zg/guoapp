@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:buliao_app/core_bridge.dart';
-import 'package:buliao_app/download_merge.dart';
-import 'package:buliao_app/media_pipeline.dart';
-import 'package:buliao_app/models.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/features/downloads/download_merge.dart';
+import 'package:buliao_app/features/player/media_pipeline.dart';
+import 'package:buliao_app/core/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';

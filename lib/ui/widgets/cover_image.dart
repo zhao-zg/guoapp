@@ -4,10 +4,10 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../cover_loader.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../features/catalog/cover_loader.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../cover_blur.dart';
 import '../theme/motion.dart';

@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../background_playback.dart';
-import '../../local_store.dart';
-import '../../playback_session.dart';
+import '../../core/app_language.dart';
+import '../../features/player/background_playback.dart';
+import '../../features/storage/local_store.dart';
+import '../../features/player/playback_session.dart';
 import '../app_scope.dart';
 import '../widgets/cover_image.dart';
 import 'playback_page.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
+import '../../core/app_language.dart';
 import '../app_scope.dart';
 
 class PlayerHomeButton extends StatelessWidget {

@@ -38,23 +38,23 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 @OptIn(UnstableApi::class)
 internal class ExoPlayerHost(
-    private val id: Int,
-    private val context: Context,
+    internal val id: Int,
+    internal val context: Context,
     textures: TextureRegistry,
     private val handler: Handler,
-    private val software: Boolean,
-    private val lowMemory: Boolean,
+    internal val software: Boolean,
+    internal val lowMemory: Boolean,
     private val memoryConstrained: Boolean,
     private val bufferLevel: Int,
     val profile: PlaybackOutputProfile,
     useImageReader: Boolean,
-    private val outputState: (Int, Map<String, Any?>) -> Unit,
-    private val emit: (Int, MutableMap<String, Any?>) -> Unit,
+    internal val outputState: (Int, Map<String, Any?>) -> Unit,
+    internal val emit: (Int, MutableMap<String, Any?>) -> Unit,
 ) : Player.Listener {
 
     private val useSurfaceView = profile.surfaceView
 
-    private val surfaceHost: VideoSurfaceHost? =
+    internal val surfaceHost: VideoSurfaceHost? =
         if (useSurfaceView) {
             null
         } else if (useImageReader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -72,12 +72,12 @@ internal class ExoPlayerHost(
             )
         }
     val textureId: Long? = surfaceHost?.textureId
-    private val displayMetrics = context.resources.displayMetrics
+    internal val displayMetrics = context.resources.displayMetrics
 
-    private val bytesTransferred = AtomicLong(0L)
-    private var lastBytes = 0L
-    private var lastSpeedAt = SystemClock.elapsedRealtime()
-    private var lastSpeedBps = 0L
+    internal val bytesTransferred = AtomicLong(0L)
+    internal var lastBytes = 0L
+    internal var lastSpeedAt = SystemClock.elapsedRealtime()
+    internal var lastSpeedBps = 0L
 
     private val transferListener = object : TransferListener {
         override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
@@ -104,21 +104,21 @@ internal class ExoPlayerHost(
     private val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
         .setTransferListener(transferListener)
 
-    private val trackSelector = DefaultTrackSelector(context).apply {
+    internal val trackSelector = DefaultTrackSelector(context).apply {
         if (profile.tunnel) setParameters(buildUponParameters().setTunnelingEnabled(true))
     }
 
-    private val player: ExoPlayer
+    internal val player: ExoPlayer
     private var activeSurface: Surface? = null
     private var needsSurface = true
-    private var disposed = false
+    internal var disposed = false
     private var progressIntervalMs = DEFAULT_PROGRESS_INTERVAL_MS
     private var lastPositionMs = -1L
     private var lastBufferedMs = -1L
     private var lastDurationMs = -1L
-    private var lastVideoWidth = 0
-    private var lastVideoHeight = 0
-    private var lastVideoRotation = 0
+    internal var lastVideoWidth = 0
+    internal var lastVideoHeight = 0
+    internal var lastVideoRotation = 0
     private var currentTag: String? = null
     private var nextTag: String? = null
     private var nextStartMs = 0L
@@ -376,193 +376,6 @@ internal class ExoPlayerHost(
         player.clearVideoSurface(surface)
     }
 
-    fun networkSpeed(): Long {
-        val now = SystemClock.elapsedRealtime()
-        val total = bytesTransferred.get()
-        val elapsed = now - lastSpeedAt
-        if (elapsed >= 250L) {
-            val delta = (total - lastBytes).coerceAtLeast(0L)
-            lastSpeedBps = delta * 1000L / elapsed
-            lastBytes = total
-            lastSpeedAt = now
-        }
-        return lastSpeedBps
-    }
-
-    fun diagnostics(): Map<String, Any?> {
-        val video = player.videoFormat
-        val audio = player.audioFormat
-        val decoder = player.videoDecoderCounters
-        val colorInfo = video?.colorInfo
-        val capabilities = DeviceOutputCapabilities.snapshot(context)
-        return mapOf(
-            "backend" to "exoplayer",
-            "software" to software,
-            "lowMemory" to lowMemory,
-            "videoCodec" to (video?.sampleMimeType ?: "none"),
-            "audioCodec" to (audio?.sampleMimeType ?: "none"),
-            "fps" to (video?.frameRate?.takeIf { it > 0f }?.toDouble() ?: 0.0),
-            "width" to lastVideoWidth,
-            "height" to lastVideoHeight,
-            "droppedFrames" to (decoder?.droppedBufferCount ?: 0),
-            "renderedFrames" to (decoder?.renderedOutputBufferCount ?: 0),
-            "colorTransfer" to (colorInfo?.colorTransfer ?: 0),
-            "colorSpace" to (colorInfo?.colorSpace ?: 0),
-            "colorRange" to (colorInfo?.colorRange ?: 0),
-            "isHdr" to (colorInfo?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_ST2084 ||
-                        colorInfo?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_HLG),
-            "dolbyVisionType" to if (video?.isDolbyVision() == true) 1 else 0,
-            "dolbyVisionPolicy" to profile.dolbyVision.name,
-            "dolbyVisionApplied" to (video?.isDolbyVision() == true),
-            "audioPassthroughPolicy" to profile.audioPassthrough.name,
-            "audioMode" to if (audio?.isPassthroughAudio() == true) "passthrough" else "pcm",
-            "displayDolbyVision" to capabilities.displayDolbyVision,
-            "codecDolbyVision" to capabilities.codecDolbyVision,
-            "maxChannelCount" to capabilities.maxChannelCount,
-            "tunnelActive" to profile.tunnel,
-            "surfaceView" to profile.surfaceView,
-        )
-    }
-
-    fun requiresRestart(next: PlaybackOutputProfile): Boolean =
-        next.dolbyVision != profile.dolbyVision ||
-        next.audioPassthrough != profile.audioPassthrough ||
-        next.tunnel != profile.tunnel ||
-        next.surfaceView != profile.surfaceView ||
-        next.maxTextureHeight != profile.maxTextureHeight
-
-    private fun reportDolbyVisionFallback(reason: String) {
-        if (profile.dolbyVision != OutputPolicy.FORCE_ON) return
-        if (player.videoFormat?.isDolbyVision() != true) return
-        emit(
-            id,
-            hashMapOf(
-                "type" to "outputFallback",
-                "kind" to "dolbyVision",
-                "reason" to reason,
-            ),
-        )
-    }
-
-    fun emitOutputState(reason: String) {        if (disposed) return
-        val video = player.videoFormat
-        val audio = player.audioFormat
-        outputState(
-            id,
-            mapOf(
-                "reason" to reason,
-                "dolbyVisionPolicy" to profile.dolbyVision.name,
-                "dolbyVisionApplied" to (video?.isDolbyVision() == true),
-                "audioPassthroughPolicy" to profile.audioPassthrough.name,
-                "audioMode" to if (audio?.isPassthroughAudio() == true) "passthrough" else "pcm",
-                "audioCodec" to (audio?.sampleMimeType ?: ""),
-            ),
-        )
-    }
-
-    fun getTracksInfo(): Map<String, Any?> {
-        val tracks = player.currentTracks
-        return buildTrackInfo(tracks)
-    }
-
-    fun setAudioTrack(index: Int) {
-        if (disposed) return
-        val tracks = player.currentTracks
-        val audioGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO }
-        if (audioGroup == null || audioGroup.length == 0) return
-        if (index < 0 || index >= audioGroup.length) return
-        val format = audioGroup.getTrackFormat(index)
-        val language = format.language ?: ""
-        trackSelector.setParameters(
-            trackSelector.buildUponParameters()
-                .setPreferredAudioLanguage(language),
-        )
-        emit(id, hashMapOf("type" to "audioTrack", "index" to index, "language" to language))
-    }
-
-    fun setSubtitleTrack(index: Int) {
-        if (disposed) return
-        val tracks = player.currentTracks
-        val textGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT }
-        if (textGroup == null || textGroup.length == 0) return
-        if (index < 0) {
-            trackSelector.setParameters(
-                trackSelector.buildUponParameters()
-                    .setPreferredTextLanguage("__none__"),
-            )
-            emit(id, hashMapOf("type" to "subtitleTrack", "index" to -1, "language" to ""))
-            return
-        }
-        if (index >= textGroup.length) return
-        val format = textGroup.getTrackFormat(index)
-        val language = format.language ?: ""
-        trackSelector.setParameters(
-            trackSelector.buildUponParameters()
-                .setPreferredTextLanguage(language),
-        )
-        emit(id, hashMapOf("type" to "subtitleTrack", "index" to index, "language" to language))
-    }
-
-    private fun emitTrackInfo(tracks: Tracks) {
-        val info = buildTrackInfo(tracks)
-        emit(id, hashMapOf("type" to "trackInfo", "info" to info))
-    }
-
-    private fun buildTrackInfo(tracks: Tracks): Map<String, Any?> {
-        val audioTracks = mutableListOf<Map<String, Any?>>()
-        val subtitleTracks = mutableListOf<Map<String, Any?>>()
-        var audioSelectedIndex = -1
-        var subtitleSelectedIndex = -1
-
-        for (group in tracks.groups) {
-            when (group.type) {
-                C.TRACK_TYPE_AUDIO -> {
-                    val groupSelected = group.isSelected
-                    for (i in 0 until group.length) {
-                        val format = group.getTrackFormat(i)
-                        val idx = audioTracks.size
-                        val language = format.language ?: ""
-                        val label = format.label ?: language.ifEmpty { "Audio $idx" }
-                        val selected = groupSelected && audioSelectedIndex < 0
-                        if (selected) audioSelectedIndex = idx
-                        val trackMap = HashMap<String, Any?>()
-                        trackMap["index"] = idx
-                        trackMap["language"] = language
-                        trackMap["label"] = label
-                        trackMap["sampleMime"] = (format.sampleMimeType ?: "")
-                        trackMap["channels"] = format.channelCount
-                        trackMap["selected"] = selected
-                        audioTracks.add(trackMap)
-                    }
-                }
-                C.TRACK_TYPE_TEXT -> {
-                    val groupSelected = group.isSelected
-                    for (i in 0 until group.length) {
-                        val format = group.getTrackFormat(i)
-                        val idx = subtitleTracks.size
-                        val language = format.language ?: ""
-                        val label = format.label ?: language.ifEmpty { "Subtitle $idx" }
-                        val selected = groupSelected && subtitleSelectedIndex < 0
-                        if (selected) subtitleSelectedIndex = idx
-                        val trackMap = HashMap<String, Any?>()
-                        trackMap["index"] = idx
-                        trackMap["language"] = language
-                        trackMap["label"] = label
-                        trackMap["sampleMime"] = (format.sampleMimeType ?: "")
-                        trackMap["selected"] = selected
-                        subtitleTracks.add(trackMap)
-                    }
-                }
-            }
-        }
-        val result = HashMap<String, Any?>()
-        result["audioTracks"] = audioTracks
-        result["subtitleTracks"] = subtitleTracks
-        result["audioSelected"] = audioSelectedIndex
-        result["subtitleSelected"] = subtitleSelectedIndex
-        return result
-    }
-
     private fun applyHeaders(headers: Map<String, String>) {
         if (headers.isEmpty()) return
         val filtered = LinkedHashMap<String, String>()
@@ -702,62 +515,6 @@ internal class ExoPlayerHost(
                 "top" to top,
                 "right" to right,
                 "bottom" to bottom,
-            ),
-        )
-    }
-
-    private fun surfaceSize(width: Int, height: Int): Pair<Int, Int> {
-        val maxWidth = maxOf(1, displayMetrics.widthPixels)
-        val heightLimit = if (profile.maxTextureHeight > 0) {
-            minOf(displayMetrics.heightPixels, profile.maxTextureHeight)
-        } else {
-            displayMetrics.heightPixels
-        }
-        val maxHeight = maxOf(1, heightLimit)
-        val scale = minOf(
-            1f,
-            maxWidth.toFloat() / width.toFloat(),
-            maxHeight.toFloat() / height.toFloat(),
-        )
-        return Pair(
-            maxOf(1, (width * scale).roundToInt()),
-            maxOf(1, (height * scale).roundToInt()),
-        )
-    }
-
-    private fun emitVideoSize(size: VideoSize) {
-        if (disposed) return
-        val rawWidth = size.width
-        val rawHeight = size.height
-        if (rawWidth <= 0 || rawHeight <= 0) return
-        var width = rawWidth
-        val height = rawHeight
-        val par = size.pixelWidthHeightRatio
-        if (par > 0f && par != 1f) {
-            width = max(1, (width * par).roundToInt())
-        }
-        val handlesCropAndRotation = surfaceHost?.handlesCropAndRotation ?: true
-        val rotation = if (!handlesCropAndRotation) {
-            val raw = player.videoFormat?.rotationDegrees ?: 0
-            if (raw == 0 || raw == 90 || raw == 180 || raw == 270) raw else 0
-        } else {
-            0
-        }
-        val (surfaceWidth, surfaceHeight) = surfaceSize(rawWidth, rawHeight)
-        surfaceHost?.setSize(surfaceWidth, surfaceHeight)
-        if (width == lastVideoWidth && height == lastVideoHeight && rotation == lastVideoRotation) {
-            return
-        }
-        lastVideoWidth = width
-        lastVideoHeight = height
-        lastVideoRotation = rotation
-        emit(
-            id,
-            hashMapOf(
-                "type" to "videoSize",
-                "width" to width,
-                "height" to height,
-                "rotation" to rotation,
             ),
         )
     }

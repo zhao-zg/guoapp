@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../playback_session.dart';
-import '../../source_switch.dart';
+import '../../core/app_language.dart';
+import '../../features/player/playback_session.dart';
+import '../../features/sources/source_switch.dart';
 import '../widgets/source_picker.dart';
 import 'playback_sheets.dart';
 

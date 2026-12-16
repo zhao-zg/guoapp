@@ -1,7 +1,7 @@
-import 'package:buliao_app/app_language.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/module_category.dart';
-import 'package:buliao_app/source_modules.dart';
+import 'package:buliao_app/core/app_language.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/sources/module_category.dart';
+import 'package:buliao_app/features/sources/source_modules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ModuleCategory classify({String category = '', String kind = ''}) =>

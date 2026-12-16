@@ -4,11 +4,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../app_device.dart';
-import '../../app_language.dart';
-import '../../core_bridge.dart';
-import '../../merge_queue.dart';
-import '../../models.dart';
+import '../../features/system/app_device.dart';
+import '../../core/app_language.dart';
+import '../../features/bridge/core_bridge.dart';
+import '../../features/downloads/merge_queue.dart';
+import '../../core/models.dart';
 
 Future<bool> enqueueMerges(
   BuildContext context,

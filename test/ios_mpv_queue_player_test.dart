@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:buliao_app/ios_mpv_queue_player.dart';
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/playback_session.dart';
+import 'package:buliao_app/features/player/ios_mpv_queue_player.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/player/playback_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 

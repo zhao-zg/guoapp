@@ -1,5 +1,5 @@
-import 'package:buliao_app/models.dart';
-import 'package:buliao_app/source_kinds.dart';
+import 'package:buliao_app/core/models.dart';
+import 'package:buliao_app/features/sources/source_kinds.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 SourceSite _site(String id, {bool adult = false, bool bundled = false}) =>

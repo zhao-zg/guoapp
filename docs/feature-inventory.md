@@ -11,7 +11,7 @@
 - 聚合搜索：搜索页默认搜全部站源，按源筛选，结果卡片可点来源行直接选源。
 - 联想词：本机聚合各站源联想词，轮流取以免单个源占满。
 - 换源：详情页「换源」按钮 + 播放失败面板，列出每个站源的全部匹配条目。
-- 文件：`lib/search_aggregate.dart`、`lib/search_local.dart`、`lib/source_switch.dart`、
+- 文件：`lib/features/sources/search_aggregate.dart`、`lib/features/sources/search_local.dart`、`lib/features/sources/source_switch.dart`、
   `lib/ui/search/search_page.dart`、`lib/ui/widgets/source_picker.dart`、
   `lib/ui/player/source_switch_sheet.dart`、`lib/ui/detail/detail_page.dart`、
   `lib/ui/detail/television_detail.dart`
@@ -22,23 +22,23 @@
 
 - 原生播放页、直通隧道、输出格式与 HDR/杜比视界判定、软解选择器、SurfaceView 宿主。
 - 文件：`android/.../NativePlaybackActivity.kt`、`NativePlaybackCache.kt`、
-  `player/ExoPlayerHost.kt`、`player/DeviceOutputCapabilities.kt`、`player/OutputFormats.kt`、
+  `player/ExoPlayerHost.kt`、`player/ExoPlayerHostTracks.kt`、`player/ExoPlayerHostGeometry.kt`、`player/ExoPlayerHostState.kt`、`player/DeviceOutputCapabilities.kt`、`player/OutputFormats.kt`、
   `player/PlaybackOutputProfile.kt`、`player/PlayerConstants.kt`、`player/render/*.kt`、
-  `player/surface/VideoSurfaceHost.kt`、`lib/native_playback.dart`、
-  `lib/ui/player/television_player_page.dart`、`lib/ui/player/playback_handle.dart`
+  `player/surface/VideoSurfaceHost.kt`、`lib/features/player/native_playback.dart`、
+  `lib/ui/player/television_player_page.dart`、`lib/features/player/playback_handle.dart`
 - 说明文档：`doc/playback-output-architecture.md`
-- 画质：`lib/drama_quality.dart`、`test/drama_quality_test.dart`
+- 画质：`lib/features/catalog/drama_quality.dart`、`test/drama_quality_test.dart`
 
 ## 弹幕覆盖层
 
 - SurfaceView 路径用原生 PlatformView 覆盖层渲染弹幕；Texture 路径走 Flutter 渲染。
 - 文件：`android/.../DanmakuOverlayView.kt`、`DanmakuPlatformViewFactory.kt`、
-  `lib/ui/player/danmaku_overlay.dart`、`lib/danmaku_controller.dart`
+  `lib/ui/player/danmaku_overlay.dart`、`lib/features/player/danmaku_controller.dart`
 
 ## 应用内更新直装
 
 - 检查更新走网页端点与 releases.atom（不吃 API 配额），应用内下载并直接安装。
-- 文件：`lib/app_update_install.dart`、`lib/ui/update_prompt.dart`、
+- 文件：`lib/features/update/app_update_install.dart`、`lib/ui/update_prompt.dart`、
   `android/.../ApkInstaller.kt`、`android/.../res/xml/file_paths.xml`、
   `native/core/app_update.go`、`native/core/app_update_test.go`
 
@@ -48,7 +48,7 @@
 - 站源整包导入：本地 .zip、下载地址与局域网传输支持包含多个站源的安装包，读包后列出清单，
   确认后逐个安装并启用，无法识别的条目跳过；单站源安装包仍走原来的更新确认。
 - 文件：`lib/ui/modules/first_run_modules.dart`、`lib/ui/modules/module_install.dart`、
-  `lib/source_modules.dart`、`native/core/module_index.go`、`native/core/module_install.go`、
+  `lib/features/sources/source_modules.dart`、`native/core/module_index.go`、`native/core/module_install.go`、
   `native/core/module_cloud_update_test.go`、`test/first_run_modules_test.dart`
 
 ## 直播
@@ -81,28 +81,29 @@
 
 ## 本机存储、模型与桥
 
-- `lib/core_bridge.dart`、`lib/core/bridge/*`、`lib/core/contracts/*`、`lib/local_store.dart`、`lib/models.dart`、
+- `lib/features/bridge/core_bridge.dart`、`lib/core/bridge/*`、`lib/features/bridge/*`、`lib/core/contracts/*`、`lib/features/storage/local_store.dart`、`lib/core/models.dart`、
   `native/core/app_runtime.go`、`native/core/action_registry.go`、`native/core/action_authorization.go`、`native/core/native_requests.go`、
   `native/core/models.go`、`native/core/app_catalog_cache.go`、`native/core/app_cover_decode.go`、`native/core/app_cover_memory.go`、`native/core/app_playback_perf.go`、`test/fixtures/bridge/actions.json`、
-  `lib/playback_preferences.dart`、`lib/playback_preloader.dart`、`lib/playback_session.dart`、
-  `lib/playback_session_controls.dart`、`lib/playback_session_health.dart`、`lib/playback_session_playback.dart`、
-  `lib/playback_session_skip.dart`、`lib/playback_session_sync.dart`、`lib/playback_timeline.dart`、
-  `lib/playback_trace.dart`、`lib/storage/local_files.dart`、`lib/local_store_bootstrap.dart`、
-  `lib/local_store_persistence.dart`、`lib/local_store_settings.dart`、`lib/local_store_library.dart`、
-  `lib/local_store_sync.dart`、`lib/local_store_profiles.dart`、
-  `lib/android_exo_player.dart`、`lib/app_language_en.dart`
+  `lib/features/player/playback_preferences.dart`、`lib/features/player/playback_preloader.dart`、`lib/features/player/playback_session.dart`、
+  `lib/features/player/playback_session_controls.dart`、`lib/features/player/playback_session_health.dart`、`lib/features/player/playback_session_playback.dart`、
+  `lib/features/player/playback_session_skip.dart`、`lib/features/player/playback_session_sync.dart`、`lib/features/player/playback_timeline.dart`、
+  `lib/features/player/playback_trace.dart`、`lib/storage/local_files.dart`、`lib/features/storage/local_store_bootstrap.dart`、
+  `lib/features/storage/local_store_persistence.dart`、`lib/features/storage/local_store_settings.dart`、`lib/features/storage/local_store_library.dart`、
+  `lib/features/storage/local_store_sync.dart`、`lib/features/storage/local_store_profiles.dart`、
+  `lib/features/player/android_exo_player.dart`、`lib/core/app_language_en.dart`
 
 ## 目录收敛
 
-- 已将追剧状态/列表、目录排序、跳过区间、阅读模型/进度、下载偏好、本地档案/快照/文件原子写迁移到 `lib/features/` 与 `lib/storage/`，根目录保留同名导出文件兼容旧引用。
-- 文件：`lib/features/catalog/catalog_sort.dart`、`lib/features/follow/follow_state.dart`、`lib/features/follow/follow_list.dart`、`lib/features/player/drama_skip_range.dart`、`lib/features/reader/reading_models.dart`、`lib/features/reader/reader_progress.dart`、`lib/storage/download_preferences.dart`、`lib/storage/local_profiles.dart`、`lib/storage/local_snapshot.dart`、`lib/storage/local_files.dart`
+- 已将原根目录源码迁移到 `lib/core/`、`lib/features/` 与 `lib/storage/`，根目录仅保留 `lib/main.dart`。
+- 播放大文件继续拆分：播放会话、详情页、模块页、应用壳层仅保留对外入口，具体界面与逻辑位于同目录子文件；Android 播放宿主拆分轨道、画面尺寸与状态扩展。
+- 文件：`lib/features/catalog/catalog_sort.dart`、`lib/features/follow/follow_state.dart`、`lib/features/follow/follow_list.dart`、`lib/features/player/drama_skip_range.dart`、`lib/core/reading_models.dart`、`lib/features/reader/reader_progress.dart`、`lib/storage/download_preferences.dart`、`lib/storage/local_profiles.dart`、`lib/storage/local_snapshot.dart`、`lib/storage/local_files.dart`
 - 播放器选集与分季弹层独立为 `lib/ui/player/episode_sheets.dart`，播放偏好保存失败提示与变更包装统一到 `lib/ui/player/player_feedback.dart`。
 - 本地存储按设置、历史/收藏关注、档案备份与同步元数据拆分为 part 文件；观看进度等非关键写按文件合并并跳过相同快照，生命周期暂停/分离/退出前等待 flush。
 
 ## 播放性能观测
 
 - 播放会话在暂停、切集、完成与销毁时输出脱敏性能汇总，原生解析、预加载、模块调用和流代理输出阶段耗时。
-- 文件：`lib/playback_trace.dart`、`lib/diary_service.dart`、`native/core/app_playback_perf.go`、
+- 文件：`lib/features/player/playback_trace.dart`、`lib/core/diary_service.dart`、`native/core/app_playback_perf.go`、
   `scripts/playback_report.py`、`docs/playback-performance.md`
 - 说明：日志页的 `[Video] perf` 与 `[Perf]` 行可直接用统计脚本计算 P50/P90；无痕模式不写入。
 

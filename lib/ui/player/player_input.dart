@@ -4,10 +4,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_language.dart';
-import '../../desktop_player_bindings.dart';
-import '../../picture_in_picture.dart';
-import '../../playback_session.dart';
+import '../../core/app_language.dart';
+import '../../features/player/desktop_player_bindings.dart';
+import '../../features/player/picture_in_picture.dart';
+import '../../features/player/playback_session.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 

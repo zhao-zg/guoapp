@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../../app_language.dart';
-import '../../picture_in_picture.dart';
-import '../../desktop_player_bindings.dart';
-import '../../playback_session.dart';
+import '../../core/app_language.dart';
+import '../../features/player/picture_in_picture.dart';
+import '../../features/player/desktop_player_bindings.dart';
+import '../../features/player/playback_session.dart';
 import '../widgets/contained_slider.dart';
 import '../widgets/focus_ring.dart';
-import 'playback_handle.dart';
+import '../../features/player/playback_handle.dart';
 import 'player_surface.dart';
 import 'player_video.dart';
 import 'player_input.dart';

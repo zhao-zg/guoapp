@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../app_language.dart';
-import '../../download_collections.dart';
-import '../../local_store.dart';
-import '../../models.dart';
+import '../../core/app_language.dart';
+import '../../features/downloads/download_collections.dart';
+import '../../features/storage/local_store.dart';
+import '../../core/models.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 

@@ -1,4 +1,4 @@
-import 'package:buliao_app/ios_mpv_queue_player.dart';
+import 'package:buliao_app/features/player/ios_mpv_queue_player.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

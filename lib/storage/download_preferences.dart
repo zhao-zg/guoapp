@@ -1,4 +1,4 @@
-import '../app_language.dart';
+import '../core/app_language.dart';
 
 class DownloadPreferences {
   const DownloadPreferences({

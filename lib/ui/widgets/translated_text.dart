@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../content_translation.dart';
+import '../../features/settings/content_translation.dart';
 
 class TranslatedText extends StatelessWidget {
   const TranslatedText(
