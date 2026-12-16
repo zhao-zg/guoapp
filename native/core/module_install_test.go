@@ -366,8 +366,15 @@ func TestPrepareModulePreservesConcurrentStagedTokens(t *testing.T) {
 	if err := os.WriteFile(stale, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	staleCatalog := modulePackageCatalogPath(engine.cacheDirectory, "00000000000000000000000000000000")
+	if err := os.WriteFile(staleCatalog, []byte(`{"category":"video","kind":"video"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	expired := time.Now().Add(-2 * modulePackageTTL)
 	if err := os.Chtimes(stale, expired, expired); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(staleCatalog, expired, expired); err != nil {
 		t.Fatal(err)
 	}
 
@@ -378,10 +385,25 @@ func TestPrepareModulePreservesConcurrentStagedTokens(t *testing.T) {
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Fatalf("expired staged package was not cleaned: %v", err)
 	}
+	if _, err := os.Stat(staleCatalog); !os.IsNotExist(err) {
+		t.Fatalf("expired staged catalog was not cleaned: %v", err)
+	}
 	if _, err := engine.installModule(first.Token); err != nil {
 		t.Fatalf("first token invalidated by second prepare: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(engine.cacheDirectory, modulePackageFolder, first.Token+".zip")); !os.IsNotExist(err) {
+		t.Fatalf("first staged package was not cleaned: %v", err)
+	}
+	if _, err := os.Stat(modulePackageCatalogPath(engine.cacheDirectory, first.Token)); !os.IsNotExist(err) {
+		t.Fatalf("first staged catalog was not cleaned: %v", err)
+	}
 	if _, err := engine.installModule(second.Token); err != nil {
 		t.Fatalf("second token failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(engine.cacheDirectory, modulePackageFolder, second.Token+".zip")); !os.IsNotExist(err) {
+		t.Fatalf("second staged package was not cleaned: %v", err)
+	}
+	if _, err := os.Stat(modulePackageCatalogPath(engine.cacheDirectory, second.Token)); !os.IsNotExist(err) {
+		t.Fatalf("second staged catalog was not cleaned: %v", err)
 	}
 }

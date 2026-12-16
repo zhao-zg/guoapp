@@ -122,7 +122,7 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
 
   Future<void> _finish() async {
     final controller = _controller;
-    if (controller == null || _busy) return;
+    if (controller == null || _busy || _blocked) return;
     setState(() {
       _busy = true;
       _error = '';
@@ -157,7 +157,9 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
     final name = SourceSite.byId(widget.source).name;
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('{0} · 人机验证', [name])),
+        title: Text(
+          _blocked ? tr('{0} · 无法访问', [name]) : tr('{0} · 人机验证', [name]),
+        ),
         actions: [
           if (_loading)
             const Padding(

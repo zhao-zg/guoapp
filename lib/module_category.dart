@@ -46,107 +46,24 @@ const _categoryKeys = <String, ModuleCategory>{
   'other': ModuleCategory.other,
 };
 
-const _overrides = <String, ModuleCategory>{
-  'hongguo': ModuleCategory.drama,
-  'ehentai': ModuleCategory.comic,
-  'hanime1': ModuleCategory.anime,
-  '17rip': ModuleCategory.video,
-  'gimy': ModuleCategory.video,
-  'idj-6789ysw': ModuleCategory.video,
-  'kkys': ModuleCategory.video,
-  'xykk': ModuleCategory.video,
-  'taiquan': ModuleCategory.video,
-};
-
-final _service = RegExp(r'emby|jellyfin|plex|webdav', caseSensitive: false);
-
-final _capabilityHint = RegExp(r'[（(][^）)]*?(?:app|閱讀器|阅读器)[^）)]*?[）)]');
-
-final _rules = <(ModuleCategory, RegExp)>[
-  (
-    ModuleCategory.drama,
-    RegExp(r'短剧|短劇|漫剧|漫劇|ai短剧|ai短劇|换脸|換臉|魔改', caseSensitive: false),
-  ),
-  (
-    ModuleCategory.novel,
-    RegExp(r'小说|小說|书屋|書屋|文库|文庫|書吧|书吧|文学|文學', caseSensitive: false),
-  ),
-  (
-    ModuleCategory.comic,
-    RegExp(r'漫画|漫畫|同人|manga|comic|manhwa|韓漫|日漫|国漫|國漫', caseSensitive: false),
-  ),
-  (
-    ModuleCategory.gallery,
-    RegExp(r'图集|圖集|写真|寫真|cosplay|gallery|画廊|畫廊|画集|畫集', caseSensitive: false),
-  ),
-  (
-    ModuleCategory.audio,
-    RegExp(r'asmr|音声|音聲|广播剧|廣播劇|播客|podcast', caseSensitive: false),
-  ),
-  (
-    ModuleCategory.live,
-    RegExp(r'直播|录播|錄播|主播|live|bj|cam', caseSensitive: false),
-  ),
-  (
-    ModuleCategory.video,
-    RegExp(
-      r'影视|影視|电影|電影|电视剧|電視劇|影院|综艺|綜藝|视频|視頻|影片|资源|資源|采集|片库|片庫',
-      caseSensitive: false,
-    ),
-  ),
-  (
-    ModuleCategory.anime,
-    RegExp(r'动漫|動漫|番剧|番劇|里番|裏番|anime|番', caseSensitive: false),
-  ),
-];
-
-ModuleCategory moduleCategoryOf({
-  required String id,
-  String name = '',
-  String description = '',
-  String category = '',
-  bool adult = false,
-}) {
+ModuleCategory moduleCategoryOf({String category = '', String kind = ''}) {
   final explicit = moduleCategoryById(category);
   if (explicit != null) return explicit;
-  final key = id.trim();
-  if (_overrides[key] case final override?) return override;
-  final text =
-      '${name.replaceAll(RegExp(r'\s+'), ' ')} '
-      '${description.replaceAll(_capabilityHint, ' ')}';
-  if (_service.hasMatch('$key $text')) {
-    return ModuleCategory.service;
-  }
-  for (final (category, pattern) in _rules) {
-    if (pattern.hasMatch(text)) return category;
-  }
-  return adult ? ModuleCategory.video : ModuleCategory.other;
+  return switch (kind.trim().toLowerCase()) {
+    'comic' => ModuleCategory.comic,
+    'novel' => ModuleCategory.novel,
+    _ => ModuleCategory.other,
+  };
 }
 
 ModuleCategory moduleCategoryOfEntry(ModuleIndexEntry entry) =>
-    moduleCategoryOf(
-      id: entry.id,
-      name: entry.name,
-      description: entry.description,
-      category: entry.category,
-      adult: entry.adult,
-    );
+    moduleCategoryOf(category: entry.category, kind: entry.kind);
 
-ModuleCategory moduleCategoryOfModule(SourceModule module) => moduleCategoryOf(
-  id: module.id,
-  name: module.name,
-  description: module.description,
-  category: module.category,
-  adult: module.adult,
-);
+ModuleCategory moduleCategoryOfModule(SourceModule module) =>
+    moduleCategoryOf(category: module.category, kind: module.kind);
 
-ModuleCategory moduleCategoryOfSite(SourceSite site) => moduleCategoryOf(
-  id: site.id,
-  name: site.name,
-  description: site.description,
-  category: site.category,
-  adult: site.adult,
-);
+ModuleCategory moduleCategoryOfSite(SourceSite site) =>
+    moduleCategoryOf(category: site.category, kind: site.defaultKind);
 
 List<(ModuleCategory, List<T>)> groupModulesByCategory<T>(
   Iterable<T> items,

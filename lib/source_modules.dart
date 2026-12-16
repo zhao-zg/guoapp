@@ -40,6 +40,7 @@ class SourceModule {
     this.version = '',
     this.description = '',
     this.category = '',
+    this.kind = '',
     this.api = 1,
     this.hosts = const [],
     this.dynamicHosts,
@@ -56,6 +57,7 @@ class SourceModule {
     version: json['version'] as String? ?? '',
     description: json['description'] as String? ?? '',
     category: json['category'] as String? ?? '',
+    kind: json['kind'] as String? ?? '',
     api: json['api'] as int? ?? 1,
     hosts: (json['hosts'] as List? ?? const []).whereType<String>().toList(),
     dynamicHosts: json['dynamicHosts'] is Map<String, dynamic>
@@ -77,6 +79,7 @@ class SourceModule {
   final String version;
   final String description;
   final String category;
+  final String kind;
   final int api;
   final List<String> hosts;
   final DynamicHostPolicy? dynamicHosts;
@@ -199,6 +202,7 @@ class ModuleIndexEntry {
     required this.version,
     this.description = '',
     this.category = '',
+    this.kind = '',
     this.repo = '',
     this.adult = false,
     this.bundled = false,
@@ -210,6 +214,7 @@ class ModuleIndexEntry {
         version: json['version'] as String? ?? '',
         description: json['description'] as String? ?? '',
         category: json['category'] as String? ?? '',
+        kind: json['kind'] as String? ?? '',
         repo: json['repo'] as String? ?? '',
         adult: json['adult'] == true,
         bundled: json['bundled'] == true,
@@ -219,6 +224,7 @@ class ModuleIndexEntry {
   final String version;
   final String description;
   final String category;
+  final String kind;
   final String repo;
   final bool adult;
   final bool bundled;

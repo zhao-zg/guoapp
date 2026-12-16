@@ -93,6 +93,7 @@ Future<({int succeeded, int failed, String message})> installIndexedModules(
       final prepared = await repository.prepareModule(
         indexed: entry.id,
         bundled: entry.bundled,
+        category: entry.category,
       );
       if (prepared is! PreparedModule) {
         throw AppFailure(tr('仓库里返回了安装包，请改用本地安装包导入'));

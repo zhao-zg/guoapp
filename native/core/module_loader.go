@@ -177,6 +177,7 @@ func readModuleManifest(directory string) (*jsModule, error) {
 	if err != nil {
 		return nil, err
 	}
+	manifest.Category = resolveModuleCategory(manifest.Category, readModuleCatalog(directory))
 	return &jsModule{manifest: manifest, directory: directory, capabilities: capabilities}, nil
 }
 
@@ -199,6 +200,7 @@ func readModule(directory string) (*jsModule, error) {
 	module, err := parseModule(raw, code)
 	if err == nil {
 		module.directory = directory
+		module.manifest.Category = resolveModuleCategory(module.manifest.Category, readModuleCatalog(directory))
 	}
 	return module, err
 }
@@ -276,9 +278,6 @@ func parseModuleManifest(raw []byte) (ModuleManifest, map[reflect.Type]bool, err
 	if err := validateModuleAuth(&manifest); err != nil {
 		return manifest, nil, err
 	}
-	if manifest.Comic && manifest.Novel {
-		return manifest, nil, errors.New("模块不能同时声明 comic 与 novel")
-	}
 	if manifest.Comic && !capabilities[reflect.TypeFor[ComicProvider]()] {
 		return manifest, nil, errors.New("声明 comic 时须同时声明 comic 能力")
 	}
@@ -316,6 +315,7 @@ func parseModuleManifest(raw []byte) (ModuleManifest, map[reflect.Type]bool, err
 			kinds[kind.ID] = true
 		}
 	}
+	manifest.Category = normalizeModuleCategory(manifest.Category)
 	return manifest, capabilities, nil
 }
 
@@ -478,13 +478,7 @@ func (module *jsModule) descriptor() SourceDescriptor {
 	if module.manifest.DynamicHosts != nil {
 		matchesHost = module.allowsDynamicHost
 	}
-	kind := contentKindVideo
-	switch {
-	case module.manifest.Comic:
-		kind = contentKindComic
-	case module.manifest.Novel:
-		kind = contentKindNovel
-	}
+	kind := module.contentKind()
 	loginURL, loginSaveMode := "", ""
 	var loginFields []ModuleAuthField
 	if auth := module.manifest.Auth; auth != nil {
@@ -524,6 +518,35 @@ func (module *jsModule) descriptor() SourceDescriptor {
 		ContinuousFeed:     module.manifest.ContinuousFeed,
 		BrowserFingerprint: module.manifest.BrowserFingerprint,
 	}
+}
+
+func moduleContentKind(manifest ModuleManifest, capabilities map[reflect.Type]bool) string {
+	comic := capabilities[reflect.TypeFor[ComicProvider]()]
+	novel := capabilities[reflect.TypeFor[NovelProvider]()]
+	if (manifest.Comic && manifest.Novel) || (comic && novel) {
+		return contentKindMixed
+	}
+	if manifest.Comic {
+		return contentKindComic
+	}
+	if manifest.Novel {
+		return contentKindNovel
+	}
+	return contentKindVideo
+}
+
+func moduleManifestCapabilities(manifest ModuleManifest) map[reflect.Type]bool {
+	capabilities := map[reflect.Type]bool{}
+	for _, name := range manifest.Capabilities {
+		for _, capability := range moduleCapabilityTypes[name] {
+			capabilities[capability] = true
+		}
+	}
+	return capabilities
+}
+
+func (module *jsModule) contentKind() string {
+	return moduleContentKind(module.manifest, module.capabilities)
 }
 
 func (module *jsModule) allowsHost(host string) bool {

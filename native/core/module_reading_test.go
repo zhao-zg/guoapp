@@ -4,12 +4,12 @@ import (
 	"context"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
 func TestModuleReadingManifestValidation(t *testing.T) {
 	invalid := []string{
-		`{"id":"badread1","name":"同时声明","runtime":"js","api":1,"adult":false,"comic":true,"novel":true,"capabilities":["comic","novel"]}`,
 		`{"id":"badread2","name":"缺漫画能力","runtime":"js","api":1,"adult":false,"comic":true,"capabilities":["search"]}`,
 		`{"id":"badread3","name":"缺小说能力","runtime":"js","api":1,"adult":false,"novel":true,"capabilities":["search"]}`,
 		`{"id":"badread4","name":"缺书架能力","runtime":"js","api":1,"adult":false,"libraryKinds":[{"id":"favorites","name":"收藏"}],"capabilities":["search"]}`,
@@ -34,6 +34,10 @@ func TestModuleReadingManifestValidation(t *testing.T) {
 	}
 	if manifest.LibraryKinds[0].Style != "cover" || manifest.LibraryKinds[1].Style != "avatar" {
 		t.Fatalf("libraryKinds = %+v", manifest.LibraryKinds)
+	}
+	mixed := `{"id":"mixedread","name":"混合","runtime":"js","api":1,"adult":false,"comic":true,"novel":true,"capabilities":["comic","novel"]}`
+	if _, _, err := parseModuleManifest([]byte(mixed)); err != nil {
+		t.Fatalf("mixed manifest rejected: %v", err)
 	}
 }
 
@@ -224,5 +228,90 @@ func TestModuleLibraryProviderDispatch(t *testing.T) {
 	}
 	if kinds := readingSourceInfo(t, engine, "librarytest").LibraryKinds; len(kinds) != 2 || kinds[1].Style != "avatar" {
 		t.Fatalf("sourceList libraryKinds = %+v", kinds)
+	}
+}
+
+const readingMixedManifest = `{"id":"mixedtest","name":"混合测试","runtime":"js","api":1,"adult":false,"hosts":["example.com"],"capabilities":["search","comic","novel"],"comic":false,"novel":false}`
+
+const readingMixedScript = `
+const items = [
+  { id: host.dramaId("v1"), title: "视频" },
+  { id: host.dramaId("c1"), title: "漫画", comic: true },
+  { id: host.dramaId("n1"), title: "小说", novel: true },
+];
+module.exports = {
+  catalogPage() { return { items, hasMore: false }; },
+  search() { return { items, hasMore: false }; },
+  detail(ref) {
+    if (ref === "c1") return { drama: { id: host.dramaId(ref), title: "漫画", comic: true }, chapters: [{ id: "1", title: "第1话", pageUrl: "https://example.com/c/1" }] };
+    if (ref === "n1") return { drama: { id: host.dramaId(ref), title: "小说", novel: true }, chapters: [{ id: "1", title: "第1章" }] };
+    return { drama: { id: host.dramaId(ref), title: "视频" }, chapters: [{ id: "1", title: "第1集" }] };
+  },
+  resolveMedia() { const e = new Error("video-resolve-called"); throw e; },
+  comicPages(task) { return { pages: [{ url: "https://example.com/1.jpg", referer: task.chapter.pageUrl }] }; },
+  novelText(task) { return { paragraphs: ["混合正文"] }; },
+};
+`
+
+func TestModuleMixedContentKinds(t *testing.T) {
+	directory := writeTestModule(t, readingMixedManifest, readingMixedScript)
+	engine := newReadingEngine(t, directory)
+	ctx := context.Background()
+	info := readingSourceInfo(t, engine, "mixedtest")
+	if info.Kind != contentKindMixed || !info.Comic || !info.Novel {
+		t.Fatalf("sourceInfo = %+v", info)
+	}
+	p, descriptor, err := engine.readingProvider("mixedtest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if descriptor.Kind != contentKindMixed {
+		t.Fatalf("descriptor.Kind = %q", descriptor.Kind)
+	}
+	dramas, _, err := p.CatalogPage(ctx, 1, "")
+	if err != nil || len(dramas) != 3 {
+		t.Fatalf("catalog = %+v, %v", dramas, err)
+	}
+	wantKinds := []string{contentKindVideo, contentKindComic, contentKindNovel}
+	for i, drama := range dramas {
+		item := engine.catalogItem("mixedtest", drama)
+		if item.Kind != wantKinds[i] {
+			t.Fatalf("item[%d].Kind = %q, want %q", i, item.Kind, wantKinds[i])
+		}
+	}
+	raw, _, err := p.Detail(ctx, "c1")
+	if err != nil || raw.Kind != contentKindComic {
+		t.Fatalf("detail comic = %+v, %v", raw, err)
+	}
+	detail, err := engine.nativeDetail(ctx, LibraryDrama{ID: "mixedtest:c1", Kind: contentKindComic})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved := detail.(map[string]any)["drama"].(LibraryDrama)
+	if resolved.Kind != contentKindComic {
+		t.Fatalf("detail.Kind = %q", resolved.Kind)
+	}
+	pages, err := engine.readingComicPages(ctx, readingContentRequest{
+		Source:  "mixedtest",
+		Drama:   LibraryDrama{ID: "mixedtest:c1", Kind: contentKindComic},
+		Chapter: Chapter{ID: "1", PageURL: "https://example.com/c/1"},
+	})
+	if err != nil || len(pages.Pages) != 1 {
+		t.Fatalf("comicPages = %+v, %v", pages, err)
+	}
+	chapter, err := engine.readingNovelText(ctx, readingContentRequest{
+		Source:  "mixedtest",
+		Drama:   LibraryDrama{ID: "mixedtest:n1", Kind: contentKindNovel},
+		Chapter: Chapter{ID: "1"},
+	})
+	if err != nil || len(chapter.Paragraphs) != 1 {
+		t.Fatalf("novelText = %+v, %v", chapter, err)
+	}
+	if _, err := engine.nativeResolve(ctx, resolveRequest{Drama: LibraryDrama{ID: "mixedtest:c1", Kind: contentKindComic}}); err == nil || err.Error() != "该内容不是视频，无法播放" {
+		t.Fatalf("nativeResolve comic = %v", err)
+	}
+	_, err = engine.nativeResolve(ctx, resolveRequest{Drama: LibraryDrama{ID: "mixedtest:v1", Kind: contentKindVideo}})
+	if err == nil || err.Error() == "该内容不是视频，无法播放" || !strings.Contains(err.Error(), "video-resolve-called") {
+		t.Fatalf("nativeResolve video = %v", err)
 	}
 }

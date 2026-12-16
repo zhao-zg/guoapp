@@ -35,7 +35,6 @@ func TestReadingVerifyError(t *testing.T) {
 	}
 	for _, message := range []string{
 		"site.com HTTP 403：站点要求浏览器验证，当前请求无法通过",
-		"site.com HTTP 503：Cloudflare 拒绝了当前请求",
 		"站源需要人机验证，请先在「站源人机验证」里完成验证",
 	} {
 		err := readingVerifyError(errors.New(message))
@@ -46,6 +45,7 @@ func TestReadingVerifyError(t *testing.T) {
 	for _, message := range []string{
 		"当前网络被飘天文学拒绝访问（Cloudflare 1020），请更换网络或代理后重试",
 		"站点直接拒绝当前网络的访问（1020）",
+		"site.com HTTP 503：Cloudflare 拒绝了当前请求",
 	} {
 		err := readingVerifyError(errors.New(message))
 		if err == nil || !strings.Contains(err.Error(), "1020") || strings.Contains(err.Error(), "人机验证") {

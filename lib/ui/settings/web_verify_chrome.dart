@@ -30,10 +30,11 @@ class WebVerifyFooter extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
-            Text(
-              tr('这类站源需要过一次人机验证。验证通过后点下面的按钮，cookie 只保存在本机并只用于该站源。'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            if (!blocked)
+              Text(
+                tr('这类站源需要过一次人机验证。验证通过后点下面的按钮，cookie 只保存在本机并只用于该站源。'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (error.isNotEmpty)
               Text(
                 error,
@@ -44,10 +45,11 @@ class WebVerifyFooter extends StatelessWidget {
                 onPressed: busy ? null : onReload,
                 child: Text(tr('刷新页面')),
               ),
-            FilledButton(
-              onPressed: busy || !controllerReady ? null : onFinish,
-              child: Text(busy ? tr('正在保存…') : tr('我已完成验证')),
-            ),
+            if (!blocked)
+              FilledButton(
+                onPressed: busy || !controllerReady ? null : onFinish,
+                child: Text(busy ? tr('正在保存…') : tr('我已完成验证')),
+              ),
           ],
         ),
       ),

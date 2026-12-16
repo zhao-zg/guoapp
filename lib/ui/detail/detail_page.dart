@@ -508,7 +508,12 @@ class _DetailPageState extends State<DetailPage> {
     if (!mounted || _curtain || ModalRoute.of(context)?.isCurrent != true) {
       return true;
     }
-    final played = handle.session.detail.drama.id;
+    final session = handle.session;
+    final played = session.detail.drama.id;
+    final playedEpisode =
+        session.index >= 0 && session.index < session.detail.episodes.length
+        ? session.detail.episodes[session.index].number
+        : null;
     if (played != details.drama.id) {
       final season = details.seasons
           .where((season) => season.drama.id == played)
@@ -522,7 +527,9 @@ class _DetailPageState extends State<DetailPage> {
       if (!mounted) return true;
     }
     // 换源后 _details 已经换成新源的条目，聚焦要用新的那份。
-    if (AppScope.of(context).television) _focusWatched(_details!);
+    if (AppScope.of(context).television) {
+      _focusWatched(_details!, playedEpisode);
+    }
     return true;
   }
 
@@ -578,9 +585,11 @@ class _DetailPageState extends State<DetailPage> {
     await _adopt(picked);
   }
 
-  void _focusWatched(DramaDetails details) {
-    final index = details.currentIndex;
-    if (index == null) return;
+  void _focusWatched(DramaDetails details, int? episode) {
+    final index = episode == null
+        ? details.currentIndex
+        : details.episodes.indexWhere((item) => item.number == episode);
+    if (index == null || index < 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _televisionDetail.currentState?.focusEpisode(index);
     });

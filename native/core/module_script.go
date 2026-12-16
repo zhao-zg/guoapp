@@ -200,6 +200,13 @@ func (module *jsModule) validCategory(category string) bool {
 
 func (p *jsProvider) Descriptor() SourceDescriptor { return p.module.descriptor() }
 
+func (p *jsProvider) normalizeDrama(drama *Drama) {
+	if drama == nil {
+		return
+	}
+	drama.Kind = contentKindForDrama(*drama, p.module.descriptor().Kind)
+}
+
 func (p *jsProvider) ProvidesCapability(capability reflect.Type) bool {
 	return p.module.capabilities[capability]
 }
@@ -231,6 +238,9 @@ func (p *jsProvider) CatalogPage(ctx context.Context, page int, category string)
 	if err := p.call(ctx, "catalogPage", &result, page, category); err != nil {
 		return nil, false, err
 	}
+	for i := range result.Items {
+		p.normalizeDrama(&result.Items[i])
+	}
 	if result.Warning != "" {
 		return result.Items, result.HasMore, errors.New(result.Warning)
 	}
@@ -254,12 +264,16 @@ func (p *jsProvider) SearchInCategory(ctx context.Context, page int, query, cate
 	} else {
 		err = p.call(ctx, "search", &result, page, query, category)
 	}
+	for i := range result.Items {
+		p.normalizeDrama(&result.Items[i])
+	}
 	return result.Items, result.HasMore, result.Warning, err
 }
 
 func (p *jsProvider) Detail(ctx context.Context, sourceID string) (Drama, []Chapter, error) {
 	var result jsDetail
 	err := p.call(ctx, "detail", &result, sourceID)
+	p.normalizeDrama(&result.Drama)
 	return result.Drama, result.Chapters, err
 }
 

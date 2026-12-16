@@ -84,7 +84,7 @@ func (d *Downloader) installBundledModulesLocked() {
 			!newerModuleVersion(module.manifest.Version, installed.manifest.Version) {
 			continue
 		}
-		if err := d.writeModuleLocked(id, module.raw, module.code); err != nil {
+		if err := d.writeModuleCatalogLocked(id, module.raw, module.code, moduleCatalogForManifest(module.manifest)); err != nil {
 			d.recordModuleFailure(id, err)
 		}
 	}
@@ -154,8 +154,9 @@ func bundledIndexEntries() []moduleIndexEntry {
 	modules, _ := readBundledModules()
 	entries := make([]moduleIndexEntry, 0, len(modules))
 	for _, module := range modules {
+		catalog := moduleCatalogForManifest(module.manifest)
 		entries = append(entries, moduleIndexEntry{ID: module.manifest.ID, Name: module.manifest.Name, Version: module.manifest.Version,
-			Description: module.manifest.Description, Category: module.manifest.Category,
+			Description: module.manifest.Description, Category: catalog.Category, Kind: catalog.Kind,
 			API: module.manifest.API, Adult: *module.manifest.Adult, Bundled: true})
 	}
 	sort.Slice(entries, func(a, b int) bool { return entries[a].ID < entries[b].ID })

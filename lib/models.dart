@@ -9,6 +9,14 @@ final _sourceIdPattern = RegExp(r'^[a-z0-9_-]{1,64}$');
 
 bool validSourceId(String id) => _sourceIdPattern.hasMatch(id);
 
+const _contentKinds = {'video', 'comic', 'novel', 'mixed'};
+const _readingKinds = {'comic', 'novel', 'mixed'};
+
+String _normalizeContentKind(String value) {
+  final normalized = value.trim().toLowerCase();
+  return _contentKinds.contains(normalized) ? normalized : '';
+}
+
 class SourceSetting {
   const SourceSetting({
     required this.id,
@@ -50,6 +58,7 @@ class SourceSite {
     this.groupLabel = '',
     this.entryLabel = '',
     this.available = true,
+    this.kind = '',
     this.pagedSearch = false,
     this.searchCategories = const [],
     this.searchSuggestions = false,
@@ -82,6 +91,7 @@ class SourceSite {
     groupLabel: json['groupName'] as String? ?? '',
     entryLabel: json['entryName'] as String? ?? '',
     available: json['available'] == true,
+    kind: json['kind'] as String? ?? '',
     pagedSearch: json['search'] == true,
     searchCategories: List.unmodifiable(
       [
@@ -134,6 +144,7 @@ class SourceSite {
   final String groupLabel;
   final String entryLabel;
   final bool available;
+  final String kind;
   final bool pagedSearch;
   final List<CatalogCategory> searchCategories;
   final bool searchSuggestions;
@@ -147,7 +158,8 @@ class SourceSite {
   final bool comic;
   final bool novel;
   final List<LibraryKind> libraryKinds;
-  bool get isReading => comic || novel;
+  bool get isReading =>
+      comic || novel || _readingKinds.contains(kind.trim().toLowerCase());
   final String loginUrl;
   final String loginSaveMode;
   final bool browserFetch;
@@ -159,6 +171,15 @@ class SourceSite {
   final bool bundled;
   final bool vipPrompt;
   bool get onlineSearch => pagedSearch;
+  String get defaultKind {
+    final explicit = _normalizeContentKind(kind);
+    if (explicit.isNotEmpty) return explicit;
+    if (comic && novel) return 'mixed';
+    if (novel) return 'novel';
+    if (comic) return 'comic';
+    return 'video';
+  }
+
   String get groupId => group.isEmpty ? id : group;
   String get groupName => groupLabel.isEmpty ? name : groupLabel;
   String get entryName => entryLabel.isEmpty ? name : entryLabel;
@@ -266,7 +287,7 @@ class Drama {
     required this.source,
     required this.title,
     this.sourceId = '',
-    this.kind = 'video',
+    this.kind = '',
     this.description = '',
     this.cover = '',
     this.episodes = 0,
@@ -308,28 +329,27 @@ class Drama {
     _ => tr('状态未知'),
   };
   String get effectiveKind {
-    if (kind == 'comic' || kind == 'novel') return kind;
-    if (!SourceSite.isKnown(source)) return kind;
-    final site = SourceSite.byId(source);
-    if (site.novel) return 'novel';
-    if (site.comic) return 'comic';
-    return kind;
+    final explicit = _normalizeContentKind(kind);
+    if (explicit.isNotEmpty) return explicit;
+    if (!SourceSite.isKnown(source)) return 'video';
+    return SourceSite.byId(source).defaultKind;
   }
 
   bool get isComic => effectiveKind == 'comic';
   bool get isNovel => effectiveKind == 'novel';
-  bool get isReading => isComic || isNovel;
-  String get kindLabel => isComic
-      ? tr('漫画')
-      : isNovel
-      ? tr('小说')
-      : tr('视频');
+  bool get isReading => _readingKinds.contains(effectiveKind);
+  String get kindLabel => switch (effectiveKind) {
+    'comic' => tr('漫画'),
+    'novel' => tr('小说'),
+    'mixed' => '${tr('漫画')}/${tr('小说')}',
+    _ => tr('视频'),
+  };
 
   factory Drama.fromJson(Map<String, dynamic> json) => Drama(
     id: json['id'] as String? ?? '',
     source: json['source'] as String? ?? 'hongguo',
     sourceId: json['sourceId'] as String? ?? '',
-    kind: json['kind'] as String? ?? 'video',
+    kind: json['kind'] as String? ?? '',
     title: json['title'] as String? ?? '短剧',
     description: json['description'] as String? ?? '',
     cover: json['cover'] as String? ?? '',

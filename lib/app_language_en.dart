@@ -594,6 +594,7 @@ const englishTexts = <String, String>{
   '切换': 'Switch',
   '站源人机验证': 'Source verification',
   '{0} · 人机验证': '{0} · Verification',
+  '{0} · 无法访问': '{0} · Blocked',
   '站源': 'Source',
   '验证域名': 'Verification host',
   '开始验证': 'Start verification',

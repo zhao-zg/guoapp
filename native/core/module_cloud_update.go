@@ -239,10 +239,15 @@ func (engine *nativeEngine) updateManagedModule(
 		engine.recordManagedModuleUpdate("error", id, err.Error())
 		return "", false
 	}
-	if err := d.writeModuleLocked(id, manifest, code); err != nil {
+	catalog := moduleCatalogForManifest(module.manifest)
+	if catalog.Category == "" {
+		catalog.Category = readModuleCatalog(filepath.Join(d.moduleRoot(), id)).Category
+	}
+	if err := d.writeModuleCatalogLocked(id, manifest, code, catalog); err != nil {
 		engine.recordManagedModuleUpdate("error", id, err.Error())
 		return "", false
 	}
+	module.manifest.Category = catalog.Category
 	d.replaceModuleLocked(module)
 	engine.recordManagedModuleUpdate("info", id, fmt.Sprintf("云更新成功：%s -> %s", current.manifest.Version, module.manifest.Version))
 	return module.manifest.Version, true

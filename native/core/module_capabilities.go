@@ -59,6 +59,9 @@ func (p *jsProvider) Recommendations(ctx context.Context, genre string, cursor j
 	if err := p.call(ctx, "recommendations", &page, genre, moduleRaw(cursor), seen); err != nil {
 		return RecommendationPage{}, err
 	}
+	for i := range page.Items {
+		p.normalizeDrama(&page.Items[i])
+	}
 	return RecommendationPage{Dramas: page.Items, Cursor: page.Cursor, HasMore: page.HasMore}, nil
 }
 
@@ -82,7 +85,13 @@ func (p *jsProvider) Devices(ctx context.Context, register bool) (bool, error) {
 
 func (p *jsProvider) RankingPage(ctx context.Context, board RankingBoard, page int) (RankingPage, error) {
 	var result RankingPage
-	return result, p.call(ctx, "rankingPage", &result, board.ID, page)
+	if err := p.call(ctx, "rankingPage", &result, board.ID, page); err != nil {
+		return result, err
+	}
+	for i := range result.Items {
+		p.normalizeDrama(&result.Items[i].Drama)
+	}
+	return result, nil
 }
 
 func (p *jsProvider) Seasons(ctx context.Context, sourceID string) ([]Season, error) {
@@ -92,6 +101,7 @@ func (p *jsProvider) Seasons(ctx context.Context, sourceID string) ([]Season, er
 	}
 	seasons := make([]Season, 0, len(found))
 	for _, season := range found {
+		p.normalizeDrama(&season.Drama)
 		seasons = append(seasons, Season{Number: season.Number, Drama: season.Drama})
 	}
 	return seasons, nil
@@ -124,6 +134,7 @@ func (p *jsProvider) ExtraMetadata(ctx context.Context, drama LibraryDrama, sour
 		return drama, err
 	}
 	if patch != nil && patch.ID == drama.ID {
+		p.normalizeDrama(patch)
 		drama = MergeNativeDrama(drama, NativeNormalize(*patch))
 	}
 	return drama, ctx.Err()
@@ -206,7 +217,13 @@ func (p *jsProvider) LibraryKinds() []LibraryKind {
 
 func (p *jsProvider) LibraryItems(ctx context.Context, kind string, page int) (LibraryPage, error) {
 	result := LibraryPage{}
-	return result, p.call(ctx, "libraryItems", &result, kind, page)
+	if err := p.call(ctx, "libraryItems", &result, kind, page); err != nil {
+		return result, err
+	}
+	for i := range result.Items {
+		p.normalizeDrama(&result.Items[i])
+	}
+	return result, nil
 }
 
 func (p *jsProvider) LibraryWrite(ctx context.Context, kind string, drama Drama, add bool) error {

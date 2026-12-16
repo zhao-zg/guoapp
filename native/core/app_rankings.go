@@ -118,6 +118,7 @@ func (engine *nativeEngine) nativeRanking(ctx context.Context, input rankingRequ
 		if old, exists := engine.lookupDramaLocked(board.Source, normalized[i].ID); exists {
 			normalized[i] = MergeNativeDrama(old, normalized[i])
 		}
+		normalized[i].Kind = engine.itemContentKind(board.Source, normalized[i].Kind)
 	}
 	engine.mu.Unlock()
 	for i, row := range page.Items {

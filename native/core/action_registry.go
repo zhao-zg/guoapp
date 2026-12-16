@@ -142,7 +142,7 @@ func init() {
 		return engine.webVerifyStatus(), nil
 	})
 	registerAction("prepareModule", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request prepareModuleRequest) (any, error) {
-		return engine.prepareModuleRequest(ctx, request.File, request.URL, request.Source, request.Bundled)
+		return engine.prepareModuleRequest(ctx, request.File, request.URL, request.Source, request.Bundled, request.Category)
 	})
 	registerAction("installModule", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request tokenRequest) (map[string]any, error) {
 		return engine.installModule(request.Token)

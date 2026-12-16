@@ -18,6 +18,7 @@ const (
 	contentKindVideo = "video"
 	contentKindComic = "comic"
 	contentKindNovel = "novel"
+	contentKindMixed = "mixed"
 
 	readingImageDirectory   = "comic-images"
 	readingImageCacheBytes  = 256 << 20
@@ -25,6 +26,53 @@ const (
 	readingImageTimeout     = 30 * time.Second
 	readingLibraryPageLimit = 500
 )
+
+func normalizeContentKind(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case contentKindVideo:
+		return contentKindVideo
+	case contentKindComic:
+		return contentKindComic
+	case contentKindNovel:
+		return contentKindNovel
+	}
+	return ""
+}
+
+func fallbackContentKind(descriptorKind string) string {
+	switch descriptorKind {
+	case contentKindComic:
+		return contentKindComic
+	case contentKindNovel:
+		return contentKindNovel
+	default:
+		return contentKindVideo
+	}
+}
+
+func contentKindForDrama(drama Drama, sourceKind string) string {
+	if kind := normalizeContentKind(drama.Kind); kind != "" {
+		return kind
+	}
+	switch {
+	case drama.Comic:
+		return contentKindComic
+	case drama.Novel:
+		return contentKindNovel
+	}
+	switch sourceKind {
+	case contentKindComic, contentKindNovel, contentKindVideo:
+		return sourceKind
+	}
+	return ""
+}
+
+func (engine *nativeEngine) itemContentKind(source, kind string) string {
+	if normalized := normalizeContentKind(kind); normalized != "" {
+		return normalized
+	}
+	return fallbackContentKind(engine.providerKind(source))
+}
 
 func (engine *nativeEngine) readingProvider(source string) (Provider, SourceDescriptor, error) {
 	source = canonicalProviderSource(source)
@@ -38,6 +86,15 @@ func (engine *nativeEngine) readingProvider(source string) (Provider, SourceDesc
 	return provider, provider.Descriptor(), nil
 }
 
+func descriptorContentKind(descriptor SourceDescriptor) string {
+	switch descriptor.Kind {
+	case contentKindComic, contentKindNovel, contentKindMixed, contentKindVideo:
+		return descriptor.Kind
+	default:
+		return contentKindVideo
+	}
+}
+
 func readingTask(source string, input readingContentRequest) Task {
 	task := Task{DramaID: strings.TrimSpace(input.Drama.ID), DramaTitle: input.Drama.Title, Chapter: input.Chapter, Index: input.Index}
 	if task.DramaID == "" && strings.TrimSpace(input.Drama.SourceID) != "" {
@@ -47,12 +104,9 @@ func readingTask(source string, input readingContentRequest) Task {
 }
 
 func (engine *nativeEngine) readingComicPages(ctx context.Context, input readingContentRequest) (ComicPages, error) {
-	provider, descriptor, err := engine.readingProvider(input.Source)
+	provider, _, err := engine.readingProvider(input.Source)
 	if err != nil {
 		return ComicPages{}, err
-	}
-	if descriptor.Kind != contentKindComic {
-		return ComicPages{}, errors.New("该站源不是漫画站源")
 	}
 	comic, ok := providerAs[ComicProvider](provider)
 	if !ok {
@@ -78,12 +132,9 @@ func (engine *nativeEngine) readingComicPages(ctx context.Context, input reading
 }
 
 func (engine *nativeEngine) readingNovelText(ctx context.Context, input readingContentRequest) (NovelChapter, error) {
-	provider, descriptor, err := engine.readingProvider(input.Source)
+	provider, _, err := engine.readingProvider(input.Source)
 	if err != nil {
 		return NovelChapter{}, err
-	}
-	if descriptor.Kind != contentKindNovel {
-		return NovelChapter{}, errors.New("该站源不是小说站源")
 	}
 	novel, ok := providerAs[NovelProvider](provider)
 	if !ok {
@@ -119,7 +170,7 @@ func (engine *nativeEngine) readingLibraryKinds(source string) (map[string]any, 
 }
 
 func (engine *nativeEngine) readingLibraryItems(ctx context.Context, input libraryItemsRequest) (map[string]any, error) {
-	provider, descriptor, err := engine.readingProvider(input.Source)
+	provider, _, err := engine.readingProvider(input.Source)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +190,7 @@ func (engine *nativeEngine) readingLibraryItems(ctx context.Context, input libra
 	items := make([]LibraryDrama, 0, len(result.Items))
 	for _, drama := range result.Items {
 		item := NativeNormalize(drama)
-		item.Kind = descriptor.Kind
+		item.Kind = engine.itemContentKind(input.Source, item.Kind)
 		items = append(items, item)
 	}
 	response := map[string]any{"items": items, "hasMore": result.HasMore, "page": page}
@@ -160,6 +211,7 @@ func (engine *nativeEngine) readingLibraryWrite(ctx context.Context, input libra
 	}
 	drama := Drama{
 		ID:       strings.TrimSpace(input.Drama.ID),
+		Kind:     normalizeContentKind(input.Drama.Kind),
 		Title:    input.Drama.Title,
 		Name:     input.Drama.Title,
 		Source:   canonicalProviderSource(input.Source),
@@ -184,7 +236,8 @@ func readingVerifyError(err error) error {
 		return nil
 	}
 	message := err.Error()
-	if strings.Contains(message, "1020") || strings.Contains(message, "拒绝访问") || strings.Contains(message, "拒绝当前网络") {
+	if strings.Contains(message, "1020") || strings.Contains(message, "拒绝访问") ||
+		strings.Contains(message, "拒绝当前网络") || strings.Contains(message, "拒绝了当前请求") {
 		return errors.New("站点直接拒绝当前网络的访问（1020），请更换网络或代理后重试")
 	}
 	if strings.Contains(message, "浏览器验证") || strings.Contains(message, "Cloudflare") || strings.Contains(message, "人机验证") {

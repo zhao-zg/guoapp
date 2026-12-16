@@ -35,6 +35,7 @@ mixin _ModulesRepository on _NativeRepositoryBase {
     String url = '',
     String indexed = '',
     bool bundled = false,
+    String category = '',
   }) async {
     _adminPermission();
     final result = await _call({
@@ -43,6 +44,7 @@ mixin _ModulesRepository on _NativeRepositoryBase {
       'url': url,
       'source': indexed,
       'bundled': bundled,
+      if (category.isNotEmpty) 'category': category,
     });
     if (result['pack'] == true) {
       return PreparedModulePack(result['token'] as String? ?? '', [

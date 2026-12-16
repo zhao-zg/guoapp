@@ -177,6 +177,7 @@ class _ModulesPageState extends State<ModulesPage>
       await _repository.prepareModule(
         indexed: entry.id,
         bundled: entry.bundled,
+        category: entry.category,
       ),
     ),
   );

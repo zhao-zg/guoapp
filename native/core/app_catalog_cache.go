@@ -283,6 +283,9 @@ func MergeNativeDrama(previous, fresh LibraryDrama) LibraryDrama {
 	if previous.ID != "" && fresh.ID != previous.ID {
 		return fresh
 	}
+	if fresh.Kind == "" {
+		fresh.Kind = previous.Kind
+	}
 	if fresh.Source == "" {
 		fresh.Source = previous.Source
 	}

@@ -15,6 +15,8 @@
       "description": "…",
       "api": 1,
       "adult": false,
+      "category": "video",
+      "kind": "video",
       "repo": "zhao-zg/4kvm",
       "tag": "v1.0.0",
       "sha256": {
@@ -26,11 +28,11 @@
 }
 ```
 
-同一模块可以按 `api` 保留多个条目，应用选择自己能用的最高 `api`。`sha256` 不符、`api` 超出范围或条目字段不合法时，应用跳过该条目。
+同一模块可以按 `api` 保留多个条目，应用选择自己能用的最高 `api`。`sha256` 不符、`api` 超出范围或条目结构不合法时，应用跳过该条目。`category` 或 `kind` 缺失、非法时按缺失处理，不影响安装和启动。
 
-## 分类
+## 分类与内容类型
 
-条目可带 `category`，应用按它把模块分到模块页的分类里：
+`category` 是显式填写的浏览分类，应用按它把模块分到模块页的分类里：
 
 | 值 | 分类 |
 | --- | --- |
@@ -45,7 +47,25 @@
 | `service` | 媒体服务器 |
 | `other` | 其他 |
 
-模块的 `manifest.json` 也可以声明 `category`，索引条目里的值优先。两者都没有时，应用按模块名称与描述推断，推断不出时限制级模块归入影视，其余归入其他。
+`kind` 是派生字段，不能手工填写，也不在 `manifest.json` 中声明。它由清单里的 `comic`、`novel` 与 `capabilities` 统一推导：
+
+| 条件 | `kind` |
+| --- | --- |
+| `comic` 与 `novel` 均为 `true`，或同时声明 `comic`、`novel` 能力 | `mixed` |
+| 仅 `comic` | `comic` |
+| 仅 `novel` | `novel` |
+| 其余 | `video` |
+
+分类来源与优先级：
+
+1. 模块商店条目：索引条目的 `category`，安装时写入本地安装记录。
+2. 已安装模块：本地安装记录 `module-catalog.json` 中的 `category`，断网或重启后仍与商店一致。
+3. 直接安装、侧载与内置模块：清单 `manifest.json` 的 `category`。
+4. 没有显式分类时只用 `kind` 兜底：`comic` 归入漫画，`novel` 归入小说，`mixed` 与 `video` 归入其他。
+
+应用不再根据模块名称、描述或模块标识推断分类。清单里的 `category` 非法时按缺失处理。
+
+新模块的 `manifest.json` 应声明 `category`。索引里已登记的旧模块可由索引仓库 `modules.json` 的 `categories` 集中映射；清单与集中映射同时存在时必须一致。两者都缺失或值非法时，索引生成失败。
 
 ## 单模块项目
 
@@ -101,6 +121,10 @@ https://raw.githubusercontent.com/<repo>/<tag>/modules/foo/main.js
 
 旧版应用不认识 `path`，会按根目录下载并因校验不符拒绝安装，但不会影响其他条目。多模块项目的条目应在应用 2.0.7+147 起可用后再上架。
 
+`category`、`kind` 是格式 1 的可选追加字段，旧版应用会忽略它们，不需要提升格式版本。
+
 ## 生成
 
 索引仓库的 `scripts/update_index.py` 按 `modules.json` 里列出的仓库拉取最新 Release：根目录有 `manifest.json` 时按单模块处理，否则扫描第一层子目录，逐个校验并写成带 `path` 的条目。
+
+`modules.json` 的 `repos` 列出仓库，`categories` 为旧模块提供集中分类映射。生成器为每个条目写入 `category` 与推导出的 `kind`，并在写出 `index.json` 前校验所有条目的字段。

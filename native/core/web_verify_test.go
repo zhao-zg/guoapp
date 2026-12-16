@@ -41,7 +41,6 @@ func TestWebVerifyChallengeBody(t *testing.T) {
 		"<html><head><title>Just a moment...</title></head></html>",
 		"<div id=\"cf-browser-verification\"></div>",
 		"<script>window._cf_chl_opt = {}</script>",
-		"Attention Required! | Cloudflare",
 	}
 	for _, body := range markers {
 		if !webVerifyChallengeBody([]byte(body)) {
@@ -50,6 +49,9 @@ func TestWebVerifyChallengeBody(t *testing.T) {
 	}
 	if webVerifyChallengeBody([]byte(`{"code":1,"list":[]}`)) {
 		t.Fatal("正常 JSON 不该识别为验证页")
+	}
+	if webVerifyChallengeBody([]byte(cloudflareBlockPage)) {
+		t.Fatal("Cloudflare 封禁页不该识别为验证页")
 	}
 	if webVerifyChallengeBody(nil) {
 		t.Fatal("空响应不该识别为验证页")
@@ -68,6 +70,10 @@ func TestWebVerifyChallengeResponse(t *testing.T) {
 	body := HTTPResponse{Status: 503, Body: []byte("<title>Just a moment...</title>")}
 	if !webVerifyChallengeResponse(body) {
 		t.Fatal("503 + 验证页正文应识别")
+	}
+	blocked := HTTPResponse{Status: 403, Header: map[string][]string{"Server": {"cloudflare"}}, Body: []byte(cloudflareBlockPage)}
+	if webVerifyChallengeResponse(blocked) {
+		t.Fatal("Cloudflare 封禁页不该识别为验证")
 	}
 	plain := HTTPResponse{Status: 403, Body: []byte("forbidden")}
 	if webVerifyChallengeResponse(plain) {

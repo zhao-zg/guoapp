@@ -216,6 +216,7 @@ func NativeNormalize(drama Drama) LibraryDrama {
 	}
 	source, sourceID, _ := SplitProviderDramaID(drama.ID)
 	return LibraryDrama{MetadataSchema: 1, ID: drama.ID, Source: source, SourceID: sourceID, Title: drama.DisplayTitle(),
+		Kind:        drama.Kind,
 		Description: FirstNonEmpty(drama.Desc, drama.Intro), Cover: cover, Episodes: episodes,
 		Category: nativeDramaCategory(drama), VIP: drama.VIP,
 		Heat: drama.Heat, Views: drama.Views, OnlineDate: ProviderReleaseDate(drama.OnlineDate), Score: NativeDramaScore(drama.Score),
@@ -564,9 +565,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input catalogRequ
 
 func (engine *nativeEngine) catalogItem(source string, drama Drama) LibraryDrama {
 	item := NativeNormalize(drama)
-	if kind := engine.providerKind(source); kind != contentKindVideo {
-		item.Kind = kind
-	}
+	item.Kind = engine.itemContentKind(source, item.Kind)
 	return item
 }
 
@@ -591,7 +590,13 @@ func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama
 	if err != nil {
 		return nil, err
 	}
-	kind := p.Descriptor().Kind
+	kind := normalizeContentKind(raw.Kind)
+	if kind == "" {
+		kind = normalizeContentKind(drama.Kind)
+	}
+	if kind == "" {
+		kind = fallbackContentKind(p.Descriptor().Kind)
+	}
 	if len(chapters) == 0 {
 		switch kind {
 		case contentKindComic:
@@ -622,8 +627,14 @@ func (engine *nativeEngine) nativeResolve(ctx context.Context, input resolveRequ
 	if _, _, valid := SplitProviderDramaID(input.Drama.ID); !valid {
 		return nativePlan{}, errors.New("剧集信息无效")
 	}
-	if p, ok := engine.downloader.provider(source); ok && p.Descriptor().Kind != contentKindVideo {
-		return nativePlan{}, errors.New("该内容不是视频，无法播放")
+	if p, ok := engine.downloader.provider(source); ok {
+		kind := normalizeContentKind(input.Drama.Kind)
+		if kind == "" {
+			kind = fallbackContentKind(p.Descriptor().Kind)
+		}
+		if kind != contentKindVideo {
+			return nativePlan{}, errors.New("该内容不是视频，无法播放")
+		}
 	}
 	if !input.Force && engine.downloads != nil {
 		if plan, found, err := engine.downloads.localPlan(input.Drama.ID, input.Index); found || err != nil {

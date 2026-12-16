@@ -34,6 +34,7 @@ func (engine *nativeEngine) nativeSeasons(ctx context.Context, drama LibraryDram
 		if item.ID == drama.ID {
 			item, current = MergeNativeDrama(drama, item), true
 		}
+		item.Kind = engine.itemContentKind(source, item.Kind)
 		items = append(items, nativeSeason{Number: season.Number, Drama: item})
 	}
 	if !current || len(items) < 2 {

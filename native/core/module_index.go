@@ -55,6 +55,7 @@ type moduleIndexEntry struct {
 	Version     string            `json:"version"`
 	Description string            `json:"description"`
 	Category    string            `json:"category,omitempty"`
+	Kind        string            `json:"kind,omitempty"`
 	API         int               `json:"api"`
 	Adult       bool              `json:"adult"`
 	Repo        string            `json:"repo"`
@@ -106,6 +107,8 @@ func parseModuleIndex(raw []byte) ([]moduleIndexEntry, error) {
 		if !entry.usable() {
 			continue
 		}
+		entry.Category = normalizeModuleCategory(entry.Category)
+		entry.Kind = normalizeModuleKind(entry.Kind)
 		if pos, exists := positions[entry.ID]; exists {
 			if prefersIndexEntry(entry, entries[pos]) {
 				entries[pos] = entry

@@ -92,10 +92,11 @@ type webVerifyRegisterRequest struct {
 }
 
 type prepareModuleRequest struct {
-	File    string `json:"file"`
-	URL     string `json:"url"`
-	Source  string `json:"source"`
-	Bundled bool   `json:"bundled"`
+	File     string `json:"file"`
+	URL      string `json:"url"`
+	Source   string `json:"source"`
+	Bundled  bool   `json:"bundled"`
+	Category string `json:"category"`
 }
 
 type tokenRequest struct {

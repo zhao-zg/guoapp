@@ -139,9 +139,7 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input rec
 		if old, exists := engine.lookupDramaLocked(source, item.ID); exists {
 			item = MergeNativeDrama(old, item)
 		}
-		if kind := engine.providerKind(source); kind != contentKindVideo {
-			item.Kind = kind
-		}
+		item.Kind = engine.itemContentKind(source, item.Kind)
 		if !seen[item.ID] {
 			seen[item.ID] = true
 			fresh = append(fresh, item)

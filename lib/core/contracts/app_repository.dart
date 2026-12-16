@@ -88,6 +88,7 @@ abstract class AppRepository {
     String url = '',
     String indexed = '',
     bool bundled = false,
+    String category = '',
   }) async => throw AppFailure(tr('当前环境不支持安装模块'));
   Future<String> installModule(String token) async =>
       throw AppFailure(tr('当前环境不支持安装模块'));

@@ -11,6 +11,9 @@ type Drama struct {
 	ID                string             `json:"id"`
 	Source            string             `json:"source,omitempty"`
 	SourceID          string             `json:"sourceId,omitempty"`
+	Kind              string             `json:"kind,omitempty"`
+	Comic             bool               `json:"comic,omitempty"`
+	Novel             bool               `json:"novel,omitempty"`
 	Title             string             `json:"title"`
 	Name              string             `json:"name"`
 	Desc              string             `json:"desc"`

@@ -237,12 +237,34 @@ var webVerifyBodyMarkers = []string{
 	"cf-browser-verification",
 	"cf_chl_opt",
 	"cf-challenge",
-	"Attention Required! | Cloudflare",
 	"Enable JavaScript and cookies to continue",
+}
+
+var webVerifyBlockMarkers = []string{
+	"sorry, you have been blocked",
+	"why have i been blocked",
+	"you are unable to access",
+	"error 1020",
+}
+
+func webVerifyBlockedBody(body []byte) bool {
+	if len(body) == 0 || len(body) > 512<<10 {
+		return false
+	}
+	text := strings.ToLower(string(body))
+	for _, marker := range webVerifyBlockMarkers {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func webVerifyChallengeBody(body []byte) bool {
 	if len(body) == 0 || len(body) > 512<<10 {
+		return false
+	}
+	if webVerifyBlockedBody(body) {
 		return false
 	}
 	text := string(body)
@@ -256,6 +278,9 @@ func webVerifyChallengeBody(body []byte) bool {
 
 func webVerifyChallengeResponse(response HTTPResponse) bool {
 	if response.Status != 403 && response.Status != 429 && response.Status != 503 {
+		return false
+	}
+	if webVerifyBlockedBody(response.Body) {
 		return false
 	}
 	for key, values := range response.Header {
