@@ -29,6 +29,7 @@ part 'playback_session_playback.dart';
 part 'playback_session_health.dart';
 part 'playback_session_skip.dart';
 part 'playback_session_controls.dart';
+part 'features/player/playback_session_video_output.dart';
 
 final _mpvHardwareLog = RegExp(
   r'hwdec|videotoolbox|hardware decod|software decoding|CVOpenGLESTexture',
@@ -302,6 +303,9 @@ class PlaybackSession extends ChangeNotifier
 
   final _mpvLogSubscriptions = <StreamSubscription<PlayerLog>>[];
   String _videoOutputSession = '';
+  String _videoOutputAttemptSession = '';
+  int _videoOutputAttempts = 0;
+  bool _videoOutputReading = false;
 
   bool get incognito => store.isIncognito(detail.drama.source);
 
@@ -696,6 +700,7 @@ class PlaybackSession extends ChangeNotifier
         _standbyIndex == index &&
         _standbyIntroSeconds == introSeconds &&
         !_online) {
+      _trace.preloadHit();
       return _swap(index, playWhenReady);
     }
     if (recovery == null &&

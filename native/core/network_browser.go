@@ -17,6 +17,8 @@ import (
 
 const huangguoBrowserProfile = "Chrome 150"
 
+const huangguoBrowserUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36"
+
 type forcedBrowserTransportKey struct{}
 
 func withForcedBrowserTransport(ctx context.Context) context.Context {
@@ -148,7 +150,7 @@ func huangguoBrowserHeaders(request *http.Request) fhttp.Header {
 		"sec-ch-ua-mobile":          {"?0"},
 		"sec-ch-ua-platform":        {`"macOS"`},
 		"upgrade-insecure-requests": {"1"},
-		"user-agent":                {"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36"},
+		"user-agent":                {huangguoBrowserUserAgent},
 		"accept":                    {"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"},
 		"sec-fetch-site":            {"same-origin"},
 		"sec-fetch-mode":            {"navigate"},

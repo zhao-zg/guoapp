@@ -6,12 +6,19 @@ import '../../core_bridge.dart';
 import '../../models.dart';
 import '../../web_verify.dart';
 import '../app_scope.dart';
+import 'web_verify_chrome.dart';
 
 class WebVerifyPage extends StatefulWidget {
-  const WebVerifyPage({super.key, required this.source, required this.host});
+  const WebVerifyPage({
+    super.key,
+    required this.source,
+    required this.host,
+    this.url = '',
+  });
 
   final String source;
   final String host;
+  final String url;
 
   @override
   State<WebVerifyPage> createState() => _WebVerifyPageState();
@@ -23,16 +30,40 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
   bool _busy = false;
   bool _blocked = false;
   String _error = '';
+  bool _started = false;
 
   AppRepository get _repository => AppScope.of(context).repository;
 
   Uri get _origin => Uri.parse('https://${widget.host}/');
 
+  Uri get _startUri {
+    final raw = widget.url.trim();
+    if (raw.isEmpty) return _origin;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return _origin;
+    return uri;
+  }
+
   @override
-  void initState() {
-    super.initState();
-    if (!webVerifySupported) return;
-    _controller = WebViewController()
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started || !webVerifySupported) return;
+    _started = true;
+    _open();
+  }
+
+  Future<void> _open() async {
+    var agent = '';
+    try {
+      agent = await _repository.webVerifyUserAgent(widget.source);
+    } catch (_) {}
+    if (!mounted) return;
+    final controller = WebViewController();
+    if (agent.isNotEmpty) {
+      await controller.setUserAgent(agent);
+    }
+    if (!mounted) return;
+    controller
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
@@ -53,7 +84,8 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
           },
         ),
       )
-      ..loadRequest(_origin);
+      ..loadRequest(_startUri);
+    setState(() => _controller = controller);
   }
 
   Future<void> _detectBlock() async {
@@ -144,54 +176,22 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: _controller == null
-                ? _unsupported(context)
+            child: !webVerifySupported
+                ? const WebVerifyUnsupported()
+                : _controller == null
+                ? const Center(child: CircularProgressIndicator())
                 : WebViewWidget(controller: _controller!),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  Text(
-                    tr('这类站源需要过一次人机验证。验证通过后点下面的按钮，cookie 只保存在本机并只用于该站源。'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  if (_error.isNotEmpty)
-                    Text(
-                      _error,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  if (_blocked)
-                    OutlinedButton(
-                      onPressed: _busy ? null : _reload,
-                      child: Text(tr('刷新页面')),
-                    ),
-                  FilledButton(
-                    onPressed: _busy || _controller == null ? null : _finish,
-                    child: Text(_busy ? tr('正在保存…') : tr('我已完成验证')),
-                  ),
-                ],
-              ),
-            ),
+          WebVerifyFooter(
+            error: _error,
+            blocked: _blocked,
+            busy: _busy,
+            controllerReady: _controller != null,
+            onReload: _reload,
+            onFinish: _finish,
           ),
         ],
       ),
     );
   }
-
-  Widget _unsupported(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        tr('当前平台不支持应用内验证，请在手机或桌面端（Android / iOS / macOS）完成。'),
-        textAlign: TextAlign.center,
-      ),
-    ),
-  );
 }

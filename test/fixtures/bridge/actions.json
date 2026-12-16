@@ -301,6 +301,10 @@
       "timeoutMs": 60000,
       "read": "readNone"
     },
+    "webVerifyUserAgent": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
     "workLease": {
       "timeoutMs": 60000,
       "read": "readNone"

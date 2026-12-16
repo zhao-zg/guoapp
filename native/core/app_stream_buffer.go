@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,7 +26,11 @@ type nativeStreamPrefetch struct {
 	done   chan struct{}
 }
 
-var nativeStreamCacheLimit int64 = 64 << 20
+var nativeStreamCacheLimit atomic.Int64
+
+func init() {
+	nativeStreamCacheLimit.Store(64 << 20)
+}
 
 var nativeStreamAwaitBudget = 300 * time.Millisecond
 
@@ -228,7 +233,7 @@ func (stream *nativeStreamServer) nativeCacheSegment(session *nativeStreamSessio
 	session.assets[id] = asset
 	session.cachedAt = nativeStreamTouch(session.cachedAt, id)
 	session.cached = session.cachedBytesLocked()
-	for session.cached > nativeStreamCacheLimit && len(session.cachedAt) > 1 {
+	for session.cached > nativeStreamCacheLimit.Load() && len(session.cachedAt) > 1 {
 		victim := session.cachedAt[0]
 		if victim == id {
 			session.cachedAt = append(session.cachedAt[1:], victim)

@@ -112,7 +112,8 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
     }
     final done = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => WebVerifyPage(source: site.id, host: host),
+        builder: (_) =>
+            WebVerifyPage(source: site.id, host: host, url: site.loginUrl),
       ),
     );
     if (done == true && mounted) setState(() => _error = '');

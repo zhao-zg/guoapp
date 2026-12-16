@@ -84,6 +84,19 @@ class PlaybackTrace {
 
   void beginSwitch() {
     _switchStart = _clock.elapsedMilliseconds;
+    _resolveMs = 0;
+    _openMs = 0;
+    _ttffMs = 0;
+    _awaitingFrame = false;
+    _seekCount = 0;
+    _seekTotalMs = 0;
+    _seekMaxMs = 0;
+    _awaitingSeek = false;
+    _stallCount = 0;
+    _stallTotalMs = 0;
+    _stallStart = null;
+    _preloadHits = 0;
+    _positionTicks = 0;
   }
 
   void endSwitch() {

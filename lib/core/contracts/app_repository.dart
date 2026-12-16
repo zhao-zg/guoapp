@@ -103,6 +103,7 @@ abstract class AppRepository {
   Future<ModuleRepository> forgetModuleRepository(String url) async =>
       throw AppFailure(tr('当前环境不支持模块商店'));
   Future<List<SourceVerification>> webVerifyStatus() async => const [];
+  Future<String> webVerifyUserAgent(String source) async => '';
   Future<void> webVerifyRegister({
     required String source,
     required String host,

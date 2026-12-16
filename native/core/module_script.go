@@ -286,20 +286,21 @@ func (p *jsProvider) call(ctx context.Context, function string, result any, argu
 	}
 	instance, err := p.acquire(ctx)
 	acquired := time.Now()
+	stats := &moduleCallStats{}
 	defer func() {
 		if downloader, ok := p.host.(*Downloader); ok {
 			status := "ok"
 			if retErr != nil {
 				status = "error"
 			}
-			recordPlaybackPerf(downloader, p.module.manifest.ID, fmt.Sprintf("phase=module function=%s acquire_ms=%d invoke_ms=%d status=%s", function, acquired.Sub(started).Milliseconds(), time.Since(acquired).Milliseconds(), status))
+			recordPlaybackPerf(downloader, p.module.manifest.ID, fmt.Sprintf("phase=module function=%s acquire_ms=%d invoke_ms=%d fetch_count=%d fetch_ms=%d status=%s", function, acquired.Sub(started).Milliseconds(), time.Since(acquired).Milliseconds(), stats.fetchCount, stats.fetchNanos/1e6, status))
 		}
 	}()
 	if err != nil {
 		return err
 	}
 	defer func() { p.idle <- instance }()
-	instance.ctx = ctx
+	instance.ctx = context.WithValue(ctx, moduleCallStatsKey{}, stats)
 	interrupted := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		instance.vm.Interrupt(ctx.Err())
@@ -511,7 +512,8 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 			return value
 		},
 		"prepareWebMedia": func(media jsMedia, sourceName string) (jsMedia, error) {
-			prepared, err := p.host.PrepareWebMedia(instance.ctx, media.providerMedia(), sourceName)
+			ctx := mediaSourceContext(instance.ctx, p.module.manifest.ID)
+			prepared, err := p.host.PrepareWebMedia(ctx, media.providerMedia(), sourceName)
 			return moduleMedia(prepared), err
 		},
 		"loadState": func(name string) (string, error) {
@@ -711,88 +713,4 @@ func (p *jsProvider) redirectValidator() func(*http.Request, []*http.Request) er
 		}
 		return nil
 	}
-}
-
-func (p *jsProvider) fetchPlaylist(ctx context.Context, request jsPlaylistRequest) (jsPlaylist, error) {
-	media := jsMedia{Credentials: request.Credentials}.providerMedia()
-	playlist, address, err := p.host.FetchPlaylist(ctx, request.URL, request.Referer, media.Credentials)
-	return jsPlaylist{Playlist: playlist, URL: address, DurationMS: M3u8Duration(playlist).Milliseconds()}, err
-}
-
-func (p *jsProvider) fetchText(ctx context.Context, request jsTextRequest) (jsTextResponse, error) {
-	dynamic, err := p.allowedAddress(request.URL)
-	if err != nil {
-		return jsTextResponse{}, err
-	}
-	discoverySource := p.isDiscoverySource(request.URL)
-	usePublicOnly := dynamic
-	var mirrors []string
-	for _, mirror := range request.Mirrors {
-		mirrorDynamic, mirrorErr := p.allowedAddress(mirror)
-		if mirrorErr != nil {
-			continue
-		}
-		if discoverySource && !p.isDiscoverySource(mirror) {
-			continue
-		}
-		if mirrorDynamic {
-			usePublicOnly = true
-		}
-		mirrors = append(mirrors, mirror)
-	}
-	reqCtx := withRedirectValidator(ctx, p.redirectValidator())
-	if usePublicOnly {
-		reqCtx = withPublicNetworkOnly(reqCtx)
-	}
-	cookie, userAgent := webVerify.credentials(p.module.manifest.ID, request.URL)
-	injected := false
-	if request.Cookie == "" && cookie != "" {
-		request.Cookie = cookie
-		injected = true
-	}
-	if userAgent != "" && (injected || request.UserAgent == "") {
-		request.UserAgent = userAgent
-	}
-	response, err := p.host.FetchText(reqCtx, TextRequest{URL: request.URL, Referer: request.Referer, UserAgent: request.UserAgent,
-		Cookie: request.Cookie, NoCache: request.NoCache, Body: moduleBody(request.Body), Mirrors: mirrors})
-	if err == nil && webVerifyChallengeBody([]byte(response.Body)) {
-		webVerify.recordChallenge(p.module.manifest.ID, request.URL)
-	}
-	if err == nil && discoverySource {
-		p.recordDiscoveredURL("", response.URL)
-		if response.Body != "" {
-			p.module.recordDiscoveredHosts(extractDiscoveredHosts([]byte(response.Body), "", p.module.manifest.DynamicHosts.httpsOnly())...)
-		}
-	}
-	return jsTextResponse{Body: response.Body, URL: response.URL}, err
-}
-
-func (p *jsProvider) fetch(ctx context.Context, request jsFetchRequest, body []byte) (HTTPResponse, error) {
-	dynamic, err := p.allowedAddress(request.URL)
-	if err != nil {
-		if releaser, ok := p.host.(interface{ ReleaseReservation(uint64) }); ok && request.Ticket != 0 {
-			releaser.ReleaseReservation(request.Ticket)
-		}
-		return HTTPResponse{}, err
-	}
-	if request.Background {
-		ctx = context.WithValue(ctx, BackgroundCatalogKey{}, true)
-	}
-	noRedirect := request.NoRedirect && p.module.manifest.API >= 2
-	discoverySource := p.isDiscoverySource(request.URL)
-	header := webVerifyHeaders(p.module.manifest.ID, request.URL, request.Headers)
-	response, err := p.host.Fetch(ctx, HTTPRequest{
-		Label: p.module.manifest.Name, Method: request.Method, URL: request.URL, Header: header,
-		Body: body, Timeout: time.Duration(request.TimeoutMS) * time.Millisecond, Limit: request.Limit,
-		FollowRedirects: request.FollowRedirects, NoRedirect: noRedirect, AnyStatus: request.AnyStatus,
-		AcceptJSONStatus: request.AcceptStatus, Ticket: request.Ticket, Direct: request.Direct,
-		PublicNetworkOnly: dynamic, ValidateRedirect: p.redirectValidator(),
-	})
-	if webVerifyChallengeResponse(response) {
-		webVerify.recordChallenge(p.module.manifest.ID, request.URL)
-	}
-	if discoverySource {
-		p.recordDiscoveredResponse(request.URL, response, request.Binary)
-	}
-	return response, err
 }

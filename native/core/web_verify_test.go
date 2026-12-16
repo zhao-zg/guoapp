@@ -1,6 +1,9 @@
 package core
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -140,7 +143,10 @@ func TestWebVerifyHeadersInjection(t *testing.T) {
 	_ = webVerify.register("demo", "demo-site.com", "cf_clearance=abc", "UA/1.0")
 
 	original := map[string]string{"Accept": "application/json"}
-	header := webVerifyHeaders("demo", "https://demo-site.com/api", original)
+	header, injected := webVerifyHeaders("demo", "https://demo-site.com/api", original)
+	if !injected {
+		t.Fatal("应标记为已注入验证 Cookie")
+	}
 	if header["Cookie"] != "cf_clearance=abc" || header["User-Agent"] != "UA/1.0" {
 		t.Fatalf("应注入 Cookie 与 UA: %+v", header)
 	}
@@ -149,18 +155,33 @@ func TestWebVerifyHeadersInjection(t *testing.T) {
 	}
 
 	own := map[string]string{"cookie": "mine=1", "user-agent": "Mine/1.0"}
-	header = webVerifyHeaders("demo", "https://demo-site.com/api", own)
-	if header["Cookie"] != "" || header["cookie"] != "mine=1" {
-		t.Fatalf("模块自己带的 Cookie 优先: %+v", header)
+	header, injected = webVerifyHeaders("demo", "https://demo-site.com/api", own)
+	if !injected {
+		t.Fatal("缺少验证 Cookie 时应合并注入")
 	}
-	if _, ok := header["User-Agent"]; ok {
-		t.Fatalf("模块自己带的 UA 优先: %+v", header)
+	if header["Cookie"] != "mine=1; cf_clearance=abc" || header["cookie"] != "" {
+		t.Fatalf("应合并模块自己的 Cookie 与验证 Cookie: %+v", header)
+	}
+	if header["User-Agent"] != "UA/1.0" {
+		t.Fatalf("合并注入验证 Cookie 时应改用验证时的 UA: %+v", header)
+	}
+
+	full := map[string]string{"Cookie": "mine=1; cf_clearance=mine", "User-Agent": "Mine/1.0"}
+	header, injected = webVerifyHeaders("demo", "https://demo-site.com/api", full)
+	if injected {
+		t.Fatal("模块已带同名 Cookie 时不该重复注入")
+	}
+	if header["Cookie"] != "mine=1; cf_clearance=mine" || header["User-Agent"] != "Mine/1.0" {
+		t.Fatalf("模块自己的同名 Cookie 优先: %+v", header)
 	}
 
 	// cf_clearance 和验证时的 UA 绑定，注入 Cookie 时必须一起换成验证 UA，
 	// 否则站源写死的 UA 会让 Cookie 失效。
 	desktop := map[string]string{"user-agent": "Mozilla/5.0 ModuleUA"}
-	header = webVerifyHeaders("demo", "https://demo-site.com/api", desktop)
+	header, injected = webVerifyHeaders("demo", "https://demo-site.com/api", desktop)
+	if !injected {
+		t.Fatal("应标记为已注入验证 Cookie")
+	}
 	if header["User-Agent"] != "UA/1.0" {
 		t.Fatalf("注入验证 Cookie 时应改用验证时的 UA: %+v", header)
 	}
@@ -168,7 +189,7 @@ func TestWebVerifyHeadersInjection(t *testing.T) {
 		t.Fatalf("不该同时留下大小写不同的 UA: %+v", header)
 	}
 
-	if header := webVerifyHeaders("demo", "https://other.example.com/api", nil); len(header) != 0 {
+	if header, _ := webVerifyHeaders("demo", "https://other.example.com/api", nil); len(header) != 0 {
 		t.Fatalf("域名不匹配不该注入: %+v", header)
 	}
 }
@@ -200,6 +221,75 @@ func TestWebVerifyChallengeInvalidatesStaleCookie(t *testing.T) {
 	webVerify.recordChallenge("demo", "https://img.other-site.com/a.jpg")
 	if cookie, _ := webVerify.credentials("demo", "https://demo-site.com/x"); cookie != "cf_clearance=ok" {
 		t.Fatalf("别的域名触发验证不该动已通过的凭证: %q", cookie)
+	}
+}
+
+func TestWebVerifyModuleCookieKeepsVerifiedCredentials(t *testing.T) {
+	resetWebVerify(t)
+	if err := webVerify.register("demo", "demo-site.com", "cf_clearance=ok", "UA/1.0"); err != nil {
+		t.Fatalf("登记失败: %v", err)
+	}
+	webVerify.recordChallengeFrom("demo", "https://demo-site.com/list", false)
+	if cookie, _ := webVerify.credentials("demo", "https://demo-site.com/x"); cookie != "cf_clearance=ok" {
+		t.Fatalf("请求没带验证 Cookie 时不该清掉已通过的凭证: %q", cookie)
+	}
+}
+
+func TestWebVerifyBodyMarkersIgnorePlatformScript(t *testing.T) {
+	if webVerifyChallengeBody([]byte(`<html><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script><div id="app">ok</div></html>`)) {
+		t.Fatal("普通页面里的 challenge-platform 脚本不该被当成验证页")
+	}
+	if !webVerifyChallengeBody([]byte(`<title>Just a moment...</title>`)) {
+		t.Fatal("验证页应被识别")
+	}
+}
+
+func TestFetchMediaPlaylistUsesVerifiedCredentials(t *testing.T) {
+	resetWebVerify(t)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("Cookie") != "cf_clearance=media" || request.Header.Get("User-Agent") != "MediaUA/1.0" {
+			writer.WriteHeader(http.StatusForbidden)
+			_, _ = writer.Write([]byte("<title>Just a moment...</title>"))
+			return
+		}
+		writer.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		_, _ = writer.Write([]byte("#EXTM3U\n#EXTINF:1.0,\nseg.ts\n"))
+	}))
+	defer server.Close()
+	if err := webVerify.register("demo", "127.0.0.1", "cf_clearance=media", "MediaUA/1.0"); err != nil {
+		t.Fatalf("登记失败: %v", err)
+	}
+	downloader := &Downloader{client: &http.Client{}}
+	ctx := mediaSourceContext(context.Background(), "demo")
+	playlist, _, err := downloader.fetchMediaPlaylist(ctx, server.URL+"/index.m3u8", server.URL+"/")
+	if err != nil {
+		t.Fatalf("播放列表请求失败: %v", err)
+	}
+	if !strings.HasPrefix(playlist, "#EXTM3U") {
+		t.Fatalf("播放列表内容异常: %q", playlist)
+	}
+	if cookie, _ := webVerify.credentials("demo", server.URL+"/index.m3u8"); cookie != "cf_clearance=media" {
+		t.Fatalf("正常响应不该清除凭证: %q", cookie)
+	}
+}
+
+func TestFetchMediaPlaylistChallengeInvalidatesCredential(t *testing.T) {
+	resetWebVerify(t)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+		_, _ = writer.Write([]byte("<title>Just a moment...</title>"))
+	}))
+	defer server.Close()
+	if err := webVerify.register("demo", "127.0.0.1", "cf_clearance=media", "MediaUA/1.0"); err != nil {
+		t.Fatalf("登记失败: %v", err)
+	}
+	downloader := &Downloader{client: &http.Client{}}
+	ctx := mediaSourceContext(context.Background(), "demo")
+	if _, _, err := downloader.fetchMediaPlaylist(ctx, server.URL+"/index.m3u8", server.URL+"/"); err == nil {
+		t.Fatal("验证页响应应报错")
+	}
+	if cookie, _ := webVerify.credentials("demo", server.URL+"/index.m3u8"); cookie != "" {
+		t.Fatalf("带验证 Cookie 仍拿到验证页时应清除凭证: %q", cookie)
 	}
 }
 

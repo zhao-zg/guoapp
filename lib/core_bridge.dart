@@ -41,6 +41,7 @@ part 'core/bridge/native_repository_catalog.dart';
 part 'core/bridge/native_repository_cover.dart';
 part 'core/bridge/native_repository_reading.dart';
 part 'core/bridge/native_repository_modules.dart';
+part 'core/bridge/native_repository_web_verify.dart';
 part 'core/bridge/native_repository_live.dart';
 part 'core/bridge/native_repository_downloads.dart';
 part 'core/bridge/native_repository_source_account.dart';
@@ -54,6 +55,7 @@ class NativeRepository extends _NativeRepositoryBase
         _CoverRepository,
         _ReadingRepository,
         _ModulesRepository,
+        _WebVerifyRepository,
         _LiveRepository,
         _DownloadsRepository,
         _SourceAccountRepository {

@@ -240,6 +240,9 @@ func providerRequest(ctx context.Context, input HTTPRequest) (*http.Request, err
 	for name, value := range input.Header {
 		request.Header.Set(name, value)
 	}
+	if request.Header.Get("User-Agent") == "" {
+		request.Header.Set("User-Agent", UserAgent)
+	}
 	return request, nil
 }
 

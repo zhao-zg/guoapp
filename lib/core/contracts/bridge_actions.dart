@@ -74,6 +74,7 @@ abstract final class BridgeAction {
   static const String webVerifyClear = 'webVerifyClear';
   static const String webVerifyRegister = 'webVerifyRegister';
   static const String webVerifyStatus = 'webVerifyStatus';
+  static const String webVerifyUserAgent = 'webVerifyUserAgent';
   static const String workLease = 'workLease';
 }
 

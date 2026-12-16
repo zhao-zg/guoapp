@@ -268,9 +268,8 @@ func TestStreamForegroundWaitsForPrefetch(t *testing.T) {
 }
 
 func TestStreamCacheEvictsOldestSegment(t *testing.T) {
-	previous := nativeStreamCacheLimit
-	nativeStreamCacheLimit = 3 << 20
-	t.Cleanup(func() { nativeStreamCacheLimit = previous })
+	previous := nativeStreamCacheLimit.Swap(3 << 20)
+	t.Cleanup(func() { nativeStreamCacheLimit.Store(previous) })
 
 	stream := &nativeStreamServer{}
 	session := &nativeStreamSession{assets: map[string]nativeStreamAsset{}, orders: map[string][]string{}, fetching: map[string]*nativeStreamPrefetch{}}
@@ -295,8 +294,8 @@ func TestStreamCacheEvictsOldestSegment(t *testing.T) {
 	if len(newest.data) != 1<<20 {
 		t.Fatal("刚写入的分片被淘汰了")
 	}
-	if total > nativeStreamCacheLimit {
-		t.Fatalf("淘汰后缓存 %d 仍超过上限 %d", total, nativeStreamCacheLimit)
+	if total > nativeStreamCacheLimit.Load() {
+		t.Fatalf("淘汰后缓存 %d 仍超过上限 %d", total, nativeStreamCacheLimit.Load())
 	}
 }
 

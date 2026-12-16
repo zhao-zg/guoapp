@@ -131,8 +131,11 @@ func init() {
 	registerAction("webVerifyStatus", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, _ emptyRequest) (map[string]any, error) {
 		return engine.webVerifyStatus(), nil
 	})
-	registerAction("webVerifyRegister", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request webVerifyRegisterRequest) (map[string]any, error) {
-		return engine.webVerifyRegister(request)
+	registerAction("webVerifyRegister", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request webVerifyRegisterRequest) (map[string]any, error) {
+		return engine.webVerifyRegister(ctx, request)
+	})
+	registerAction("webVerifyUserAgent", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request sourceRequest) (map[string]any, error) {
+		return engine.webVerifyUserAgent(request.Source), nil
 	})
 	registerAction("webVerifyClear", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request sourceRequest) (map[string]any, error) {
 		webVerify.clear(request.Source)

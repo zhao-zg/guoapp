@@ -40,75 +40,6 @@ extension _SessionHealthMethods on PlaybackSession {
     );
   }
 
-  Future<void> _logVideoOutput(VideoParams parameters) async {
-    final platform = player.platform;
-    if (!player.state.playing ||
-        player.state.buffering ||
-        player.state.position < const Duration(seconds: 2)) {
-      return;
-    }
-    final session = _plan?.session ?? '';
-    if (session.isEmpty || session == _videoOutputSession) return;
-    if (platform is SeamlessQueuePlayer && platform is! NativePlayer) {
-      final queue = platform as SeamlessQueuePlayer;
-      _videoOutputSession = session;
-      final info = await queue.videoDiagnostics().catchError(
-        (Object _) => null,
-      );
-      if (_closed || _plan?.session != session || player.platform != platform) {
-        return;
-      }
-      if (info != null) {
-        final plan = _plan;
-        await _recordVideoDiagnostic(
-          'backend=${info['backend']} software=${info['software']} '
-          'low_memory=${info['lowMemory']} session=$session '
-          'decrypt=${plan?.decryptedUrl.isNotEmpty ?? false} '
-          'local=${plan?.local ?? false} '
-          'video=${info['videoCodec']} audio=${info['audioCodec']} '
-          'fps=${info['fps']} size=${info['width']}x${info['height']} '
-          'rendered=${info['renderedFrames']} '
-          'dropped=${info['droppedFrames']} '
-          'colorTransfer=${info['colorTransfer']} colorSpace=${info['colorSpace']} '
-          'isHdr=${info['isHdr']} dolbyVisionType=${info['dolbyVisionType']} '
-          'dolbyVisionPolicy=${info['dolbyVisionPolicy']} '
-          'dolbyVisionApplied=${info['dolbyVisionApplied']} '
-          'audioPassthroughPolicy=${info['audioPassthroughPolicy']} '
-          'audioMode=${info['audioMode']} tunnel=${info['tunnelActive']}',
-        );
-      }
-      return;
-    }
-    if (platform is! NativePlayer) return;
-    _videoOutputSession = session;
-    final decoder = store.playbackPreferences.televisionDecoder.name;
-    final values = <String, String>{};
-    for (final name in [
-      'hwdec',
-      'hwdec-current',
-      'current-vo',
-      'video-codec',
-      'container-fps',
-    ]) {
-      try {
-        final value = await platform.getProperty(name);
-        values[name] = value.isEmpty ? 'unavailable' : value;
-      } catch (error) {
-        values[name] = tr('读取失败({0})', [error.runtimeType]);
-      }
-      if (_closed || _plan?.session != session || player.platform != platform) {
-        return;
-      }
-    }
-    await _recordVideoDiagnostic(
-      'decoder=$decoder session=$session hwdec=${values['hwdec-current']} '
-      'hwdec_option=${values['hwdec']} '
-      'vo=${values['current-vo']} codec=${values['video-codec']} '
-      'fps=${values['container-fps']} format=${parameters.pixelformat} '
-      'hw_format=${parameters.hwPixelformat} size=${parameters.w}x${parameters.h}',
-    );
-  }
-
   void _buffering(bool buffering) {
     _stallTimer?.cancel();
     if (buffering) {
@@ -329,6 +260,8 @@ extension _SessionHealthMethods on PlaybackSession {
         ).catchError((Object _) {}),
       );
     }
+    _flushTrace('switch');
+    _trace.beginSwitch();
     _commitQueuedTransition(
       index: _queuedIndex,
       playWhenReady: _playIntent,

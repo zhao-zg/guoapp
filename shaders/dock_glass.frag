@@ -34,20 +34,21 @@ vec3 substrate(vec2 p, vec2 bend, float depth, float glow) {
   float curve = 1.0 - min(1.0, depth / dockBand);
   vec2 q = p - local * vec2(0.028 + 0.068 * curve * curve, 0.075) + bend * 9.5;
   vec3 scene = sampleScene(q);
-  if (legibility > 0.0) {
-    vec2 a = vec2(1.6, 1.6);
-    vec2 b = vec2(-1.6, 1.6);
-    vec3 soft = sampleScene(q - a) + sampleScene(q + a)
-              + sampleScene(q - b) + sampleScene(q + b);
-    scene = mix(scene, soft * 0.25, 0.72 * legibility);
-  }
+  vec2 a = vec2(2.4, 2.4);
+  vec2 b = vec2(-2.4, 2.4);
+  vec3 soft = sampleScene(q - a) + sampleScene(q + a)
+            + sampleScene(q - b) + sampleScene(q + b);
+  scene = mix(scene, soft * 0.25, 0.42 + 0.46 * legibility);
   float brightness = dot(scene, luma);
-  vec3 color = mix(vec3(brightness), scene, 1.12);
+  vec3 color = mix(vec3(brightness), scene, 1.04);
   if (uDark > 0.5) {
-    float density = mix(0.06, 0.30 + 0.48 * brightness, legibility);
+    float density = mix(0.56, 0.66 + 0.16 * brightness, legibility);
     color = mix(color, vec3(0.105, 0.115, 0.135), density);
+  } else {
+    float density = mix(0.48, 0.62 + 0.12 * (1.0 - brightness), legibility);
+    color = mix(color, vec3(0.965, 0.970, 0.975), density);
   }
-  return mix(color, vec3(1.0), glow * 0.09);
+  return mix(color, vec3(1.0), glow * 0.07);
 }
 
 void main() {

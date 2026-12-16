@@ -18,7 +18,7 @@ Dart 会话汇总（`video.decoder`，`reason=dispose|pause|switch|completed`）
 
 - `phase=resolve`：`strategy=local|provider`、`ms`、`status`
 - `phase=preload`：`ms`、`bytes`、`local`、`status`
-- `phase=module`：`function`、`acquire_ms`、`invoke_ms`、`status`
+- `phase=module`：`function`、`acquire_ms`、`invoke_ms`、`fetch_count`、`fetch_ms`、`status`
 - `phase=stream`：`kind=segment`、`ms`、`bytes`
 
 ## 采集与对比

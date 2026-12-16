@@ -161,6 +161,7 @@ extension _SessionPlaybackMethods on PlaybackSession {
   }
 
   Future<void> _swap(int index, bool playWhenReady) async {
+    _trace.beginOpen();
     final plan = _standbyPlan!;
     final next = _standby!;
     final introSeconds = _standbyIntroSeconds;
@@ -212,6 +213,9 @@ extension _SessionPlaybackMethods on PlaybackSession {
       if (_current(ticket) && _foreground && _playIntent) await next.play();
     } catch (_) {
       if (_current(ticket)) _queueRecovery('open_exception');
+    } finally {
+      _trace.endOpen();
+      _trace.endSwitch();
     }
   }
 
@@ -304,6 +308,8 @@ extension _SessionPlaybackMethods on PlaybackSession {
   }) {
     final plan = _queuedPlan;
     if (plan == null || _closed) return;
+    _trace.preloadHit();
+    _trace.beginOpen();
     final introSeconds = _queuedIntroSeconds;
     _queueRetryAt = DateTime(2000);
     final previousPlan = _plan;
@@ -345,6 +351,8 @@ extension _SessionPlaybackMethods on PlaybackSession {
     danmaku.setPlan(plan);
     _notify();
     _syncDanmaku();
+    _trace.endOpen();
+    _trace.endSwitch();
   }
 
   Future<void> _open(

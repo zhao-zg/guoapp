@@ -223,7 +223,7 @@ func (p *jsProvider) ComicImage(ctx context.Context, address, referer string) ([
 	if err != nil {
 		return nil, err
 	}
-	header := webVerifyHeaders(p.module.manifest.ID, address, map[string]string{
+	header, injected := webVerifyHeaders(p.module.manifest.ID, address, map[string]string{
 		"Accept":          "image/avif,image/webp,image/*,*/*;q=0.8",
 		"Accept-Language": "zh-CN,zh;q=0.9",
 	})
@@ -246,7 +246,7 @@ func (p *jsProvider) ComicImage(ctx context.Context, address, referer string) ([
 		return nil, err
 	}
 	if webVerifyChallengeResponse(response) {
-		webVerify.recordChallenge(p.module.manifest.ID, address)
+		webVerify.recordChallengeFrom(p.module.manifest.ID, address, injected)
 		return nil, errors.New("站源需要人机验证，请先在「站源人机验证」里完成验证")
 	}
 	if response.Status < 200 || response.Status >= 300 {
@@ -256,7 +256,7 @@ func (p *jsProvider) ComicImage(ctx context.Context, address, referer string) ([
 		return nil, errors.New("图片内容为空")
 	}
 	if looksLikeHTML(response.Body) {
-		webVerify.recordChallenge(p.module.manifest.ID, address)
+		webVerify.recordChallengeFrom(p.module.manifest.ID, address, injected)
 		return nil, errors.New("图片地址返回了网页，可能需要在「站源人机验证」里完成验证")
 	}
 	return response.Body, nil
