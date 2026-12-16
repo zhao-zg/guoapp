@@ -76,7 +76,7 @@
 - `moduleAPIVersion` 2 → 3。`parseModuleIndex` 用 `usable()` 过滤（`module_index.go:90`），
   **老 App 的商店直接看不到 api 3 模块**，不会装坏；手工安装会报「模块接口版本为 3，当前应用支持 1~2」。
 - 普通影视模块**不要**升 api 3，保持 1/2。
-- 需要同步：`guoapp-modules/.github` 里 `check_module.py` 的 `API_VERSIONS` 改成 `(1, 2, 3)`。
+- 已同步：`zhao-zg/.github` 里 `check_module.py` 的 `API_VERSIONS` 包含 `(1, 2, 3)`。
 - 升级路径：已装 zhibo 1.1.3 的用户收到 2.0 时是普通模块更新。索引比较走 `prefersIndexEntry`
   （先比 api 再比版本，`module_index.go:69`），云更新走 `newerModuleVersion`（只比版本，
   `module_bundled.go:133`）。两条路都会选到 2.0。
@@ -494,4 +494,3 @@ if (_session.live) return;   // 直播依赖会话的换线 / 换台 / 无进度
 
 入口也统一了：手机 / 平板 / 桌面在一级页面顶栏点「电视直播」小按钮进入，不切换当前站源，
 返回回到点进去时的页面与站源；发现页原来只在直播站源下出现的大入口条已移除，电视继续用头部按钮。
-

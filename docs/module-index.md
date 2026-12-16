@@ -96,7 +96,7 @@ modules/bar/main.js
   "id": "foo",
   "name": "Foo",
   "version": "1.2.0",
-  "repo": "guoapp-modules/pack",
+  "repo": "zhao-zg/pack",
   "tag": "v2.0.0",
   "path": "modules/foo",
   "sha256": { "manifest.json": "…", "main.js": "…" }
