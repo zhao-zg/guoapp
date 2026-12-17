@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+
 import '../system/app_build.dart';
 import '../../core/app_language.dart';
 import '../catalog/catalog_sort.dart';

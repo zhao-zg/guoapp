@@ -84,7 +84,7 @@ extension _LocalStorePersistence on LocalStore {
     _liveRecent = List.unmodifiable(recent);
     _liveDeletedAt = Map.unmodifiable(deleted);
     _notify();
-    _notifySync(immediate: false);
+    _notifySync(SyncChange.deferred);
   }
 
   bool _backupFlag(String key) => switch (_settings[key]) {
@@ -229,6 +229,14 @@ extension _LocalStorePersistence on LocalStore {
           'blurCoversLaunch': mode
         else if (data['blurCoversOnLaunch'] case final bool launch)
           'blurCoversLaunch': launch ? 'all' : 'off',
+        if (data['dock'] case final Map dock)
+          'dock': DockPreferences.fromJson(
+            Map<String, dynamic>.from(dock),
+          ).toJson(),
+        if (data['header'] case final Map header)
+          'header': HeaderPreferences.fromJson(
+            Map<String, dynamic>.from(header),
+          ).toJson(),
       },
       _usersFile: {
         'profiles': [for (final profile in profiles) profile.toJson()],

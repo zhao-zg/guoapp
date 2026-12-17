@@ -176,6 +176,9 @@ class SyncSnapshot {
   static SyncSnapshot empty() =>
       const SyncSnapshot(history: [], favorites: [], followStates: {});
 
+  String get fingerprint =>
+      sha256.convert(utf8.encode(_canonicalPayload(this))).toString();
+
   String encode() {
     final favoriteIds = {for (final drama in favorites) drama.id};
     final sortedStateKeys = [

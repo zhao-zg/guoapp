@@ -68,20 +68,23 @@ class _PhoneBottomBar extends StatelessWidget {
     required this.foreground,
     required this.covered,
     required this.store,
-    required this.dock,
+    required this.preferences,
+    required this.dockBuilder,
   });
 
   final bool foreground;
   final bool covered;
   final LocalStore store;
-  final NavigationDock dock;
+  final DockPreferences preferences;
+  final Widget Function(double bottomInset) dockBuilder;
 
   @override
   Widget build(BuildContext context) {
-    final hidden = context
-        .dependOnInheritedWidgetOfExactType<ShellBars>()!
-        .hidden;
-    final extent = NavigationDock.extentOf(context);
+    final classic = preferences.style == DockStyle.classic;
+    final hidden = preferences.autoHide
+        ? context.dependOnInheritedWidgetOfExactType<ShellBars>()!.hidden
+        : const AlwaysStoppedAnimation<double>(0.0);
+    final extent = NavigationDock.extentOf(context, style: preferences.style);
     final animate = PageAnimationScope.of(context) != PageAnimation.none;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final reserveDock = !covered && !keyboardOpen;
@@ -90,57 +93,60 @@ class _PhoneBottomBar extends StatelessWidget {
     final bottomInset = keyboardOpen
         ? MediaQuery.paddingOf(context).bottom
         : MediaQuery.viewPaddingOf(context).bottom;
-    return ClipRect(
-      child: SafeArea(
-        top: false,
-        left: false,
-        right: false,
-        maintainBottomViewPadding: !keyboardOpen,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: visible ? 1 : 0),
-          duration: animate
-              ? Motion.of(context, visible ? Motion.long : Motion.short)
-              : Duration.zero,
-          curve: Motion.standard,
-          child: dock,
-          builder: (context, shown, child) => AnimatedBuilder(
-            animation: hidden,
-            child: child,
-            builder: (context, child) {
-              final active = visible && hidden.value < 1;
-              final scrolled = shown * hidden.value;
-              final dockHidden = (1 - shown) + scrolled;
-              final shift = extent * (reserveDock ? dockHidden : scrolled);
-              return Transform.translate(
-                offset: Offset(0, shift),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    playback,
-                    Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: reserveDock ? 1 : shown,
-                      child: Transform.translate(
-                        offset: Offset(0, bottomInset * dockHidden),
-                        child: TickerMode(
-                          enabled: active && shown == 1,
-                          child: ExcludeFocus(
-                            excluding: !active,
-                            child: IgnorePointer(
-                              ignoring: !active,
-                              child: child,
-                            ),
-                          ),
-                        ),
+    final dock = dockBuilder(classic ? bottomInset : 0.0);
+    final content = TweenAnimationBuilder<double>(
+      tween: Tween(end: visible ? 1 : 0),
+      duration: animate
+          ? Motion.of(context, visible ? Motion.long : Motion.short)
+          : Duration.zero,
+      curve: Motion.standard,
+      child: dock,
+      builder: (context, shown, child) => AnimatedBuilder(
+        animation: hidden,
+        child: child,
+        builder: (context, child) {
+          final active = visible && hidden.value < 1;
+          final scrolled = shown * hidden.value;
+          final dockHidden = (1 - shown) + scrolled;
+          final shift = extent * (reserveDock ? dockHidden : scrolled);
+          return Transform.translate(
+            offset: Offset(0, shift),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                playback,
+                Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: reserveDock ? 1 : shown,
+                  child: Transform.translate(
+                    offset: Offset(0, bottomInset * dockHidden),
+                    child: TickerMode(
+                      enabled: active && shown == 1,
+                      child: ExcludeFocus(
+                        excluding: !active,
+                        child: IgnorePointer(ignoring: !active, child: child),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              );
-            },
-          ),
-        ),
+                if (classic && !reserveDock && bottomInset > 0)
+                  SizedBox(height: bottomInset * (1 - shown)),
+              ],
+            ),
+          );
+        },
       ),
+    );
+    return ClipRect(
+      child: classic
+          ? content
+          : SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              maintainBottomViewPadding: !keyboardOpen,
+              child: content,
+            ),
     );
   }
 }

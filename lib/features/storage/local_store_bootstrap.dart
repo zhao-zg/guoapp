@@ -286,10 +286,10 @@ extension _LocalStoreBootstrap on LocalStore {
     _invalidateCaches();
   }
 
-  void _notifySync({required bool immediate}) {
+  void _notifySync([SyncChange change = SyncChange.edit]) {
     if (_disposed) return;
     for (final listener in List.of(_syncListeners)) {
-      listener(immediate);
+      listener(change);
     }
   }
 }

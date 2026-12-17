@@ -1,8 +1,10 @@
 part of 'local_store.dart';
 
 extension LocalStoreSync on LocalStore {
+  Future<void> waitForPendingWrites() => _writes.catchError((Object _) {});
+
   Future<SyncSnapshot> exportSyncSnapshot() async {
-    await _writes.catchError((Object _) {});
+    await waitForPendingWrites();
     await _flushPendingWrites();
     if (locked) throw StateError(tr('当前用户已锁定，无法同步'));
     final history = _history.values.toList()
@@ -23,10 +25,11 @@ extension LocalStoreSync on LocalStore {
   Future<bool> applySyncSnapshot(
     SyncSnapshot snapshot, {
     required int epoch,
+    bool Function()? stillCurrent,
   }) async {
     var applied = false;
     await _queue(() async {
-      if (locked || epoch != _epoch) return;
+      if (locked || epoch != _epoch || stillCurrent?.call() == false) return;
       final favorites = {
         for (final drama in snapshot.favorites) drama.id: drama,
       };

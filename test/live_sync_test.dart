@@ -173,15 +173,15 @@ void main() {
     test('收藏与最近观看变更会通知界面并触发同步', () async {
       final store = await openStore();
       var notices = 0;
-      final immediates = <bool>[];
+      final changes = <SyncChange>[];
       store.addListener(() => notices++);
-      store.addSyncListener(immediates.add);
+      store.addSyncListener(changes.add);
 
       await store.toggleLiveFavorite(_mark('n'));
       await store.recordLiveRecent(_mark('n'));
 
       expect(notices, 2);
-      expect(immediates, [false, false]);
+      expect(changes, [SyncChange.deferred, SyncChange.deferred]);
     });
 
     test('applySyncSnapshot 写入直播收藏与最近', () async {

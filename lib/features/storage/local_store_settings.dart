@@ -91,6 +91,10 @@ extension LocalStoreSettings on LocalStore {
   bool get historyTab => _backupFlag('historyTab');
   bool get exploreBanner => _backupFlag('exploreBanner');
   bool get pureBlack => _backupFlag('pureBlack');
+  DockPreferences get dockPreferences =>
+      _cachedDock ??= DockPreferences.fromJson(_map(_settings['dock']));
+  HeaderPreferences get headerPreferences =>
+      _cachedHeader ??= HeaderPreferences.fromJson(_map(_settings['header']));
   bool get translateContent => _backupFlag('translateContent');
   bool get adultContent => _backupFlag('adultContent');
   bool get blurCoversButton => _backupFlag('blurCoversButton');
@@ -255,7 +259,7 @@ extension LocalStoreSettings on LocalStore {
         ),
       );
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -280,7 +284,7 @@ extension LocalStoreSettings on LocalStore {
         ),
       );
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -313,7 +317,7 @@ extension LocalStoreSettings on LocalStore {
         );
       }
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -431,6 +435,10 @@ extension LocalStoreSettings on LocalStore {
   Future<void> setHistoryTab(bool value) => _setting('historyTab', value);
   Future<void> setExploreBanner(bool value) => _setting('exploreBanner', value);
   Future<void> setPureBlack(bool value) => _setting('pureBlack', value);
+  Future<void> setDockPreferences(DockPreferences value) =>
+      _setting('dock', value.toJson());
+  Future<void> setHeaderPreferences(HeaderPreferences value) =>
+      _setting('header', value.toJson());
   Future<void> setTranslateContent(bool value) =>
       _setting('translateContent', value);
   Future<void> setAdultContent(bool value) => _setting('adultContent', value);

@@ -141,7 +141,7 @@ extension LocalStoreLibrary on LocalStore {
         ),
       );
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -269,7 +269,7 @@ extension LocalStoreLibrary on LocalStore {
         ),
       );
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -300,7 +300,7 @@ extension LocalStoreLibrary on LocalStore {
       if (!changed) return;
       await _saveFavorites(_favorites, states);
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -356,7 +356,7 @@ extension LocalStoreLibrary on LocalStore {
       if (!changed) return;
       await _saveFavorites(_favorites, states);
       _notify();
-      _notifySync(immediate: false);
+      _notifySync(SyncChange.deferred);
     });
   }
 
@@ -426,7 +426,7 @@ extension LocalStoreLibrary on LocalStore {
         changed = true;
       }
       if (changed) _notify();
-      _notifySync(immediate: !quiet);
+      _notifySync(SyncChange.progress);
     });
   }
 
@@ -446,7 +446,7 @@ extension LocalStoreLibrary on LocalStore {
         ),
       );
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -471,7 +471,7 @@ extension LocalStoreLibrary on LocalStore {
       );
       await _saveSyncMeta(_syncMeta.copyWith(historyDeletedAt: historyDeleted));
       _notify();
-      _notifySync(immediate: true);
+      _notifySync();
     });
   }
 
@@ -518,7 +518,7 @@ extension LocalStoreLibrary on LocalStore {
       }
       if (history != null) await _saveHistory(history.values);
       _notify();
-      _notifySync(immediate: false);
+      _notifySync(SyncChange.deferred);
     });
   }
 }

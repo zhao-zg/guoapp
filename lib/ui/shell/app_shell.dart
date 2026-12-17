@@ -10,6 +10,7 @@ import '../../core/page_animation.dart';
 import '../theme/app_theme.dart';
 import 'page_transition.dart';
 import '../../core/app_language.dart';
+import '../../storage/dock_preferences.dart';
 import '../settings/settings_page.dart';
 import '../../features/downloads/download_converter.dart';
 import '../../features/downloads/merge_queue.dart';
@@ -326,35 +327,41 @@ class AppShellState extends State<AppShell>
         if (!didPop) _back();
       },
       child: switch (AppScope.formFactorOf(context)) {
-        FormFactor.phone => ShellBars(
-          hidden: _bars,
-          child: Scaffold(
-            extendBody: true,
-            body: NotificationListener<ScrollNotification>(
-              onNotification: foreground && !covered ? _scrolled : null,
-              child: pages,
-            ),
-            bottomNavigationBar: _PhoneBottomBar(
-              foreground: foreground,
-              covered: covered,
-              store: widget.store,
-              dock: NavigationDock(
-                translation: _bars,
-                selectedIndex: tabs.indexOf(_tab),
-                onSelected: (index) => _tap(tabs[index]),
-                destinations: [
-                  for (final tab in tabs)
-                    NavigationDestination(
-                      key: ValueKey('nav-${tab.name}'),
-                      icon: _badged(tab, Icon(tab.icon)),
-                      selectedIcon: _badged(tab, Icon(tab.selectedIcon)),
-                      label: tab.label,
-                    ),
-                ],
+        FormFactor.phone => () {
+          final dockPrefs = widget.store.dockPreferences;
+          return ShellBars(
+            hidden: _bars,
+            child: Scaffold(
+              extendBody: true,
+              body: NotificationListener<ScrollNotification>(
+                onNotification: foreground && !covered ? _scrolled : null,
+                child: pages,
+              ),
+              bottomNavigationBar: _PhoneBottomBar(
+                foreground: foreground,
+                covered: covered,
+                store: widget.store,
+                preferences: dockPrefs,
+                dockBuilder: (bottomInset) => NavigationDock(
+                  translation: dockPrefs.autoHide ? _bars : null,
+                  preferences: dockPrefs,
+                  bottomInset: bottomInset,
+                  selectedIndex: tabs.indexOf(_tab),
+                  onSelected: (index) => _tap(tabs[index]),
+                  destinations: [
+                    for (final tab in tabs)
+                      NavigationDestination(
+                        key: ValueKey('nav-${tab.name}'),
+                        icon: _badged(tab, Icon(tab.icon)),
+                        selectedIcon: _badged(tab, Icon(tab.selectedIcon)),
+                        label: tab.label,
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        }(),
         FormFactor.window when !widget.store.desktopSidebar => _desktop(pages),
         FormFactor.pad || FormFactor.window => _wide(pages),
         FormFactor.television => Scaffold(

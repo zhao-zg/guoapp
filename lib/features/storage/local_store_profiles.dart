@@ -140,6 +140,8 @@ extension LocalStoreProfiles on LocalStore {
       'language': language,
       'themeColor': themeColor.name,
       'blurCoversLaunch': blurCoversLaunch,
+      'dock': dockPreferences.toJson(),
+      'header': headerPreferences.toJson(),
       'forceLogin': forceLogin,
       'sourceSwitches': _map(_settings['sourceSwitches']),
       'sourceOrder': sourceOrder,
@@ -179,6 +181,14 @@ extension LocalStoreProfiles on LocalStore {
     if (data.containsKey('blurCoversLaunch') &&
         !coverBlurLaunchModes.containsKey(data['blurCoversLaunch'])) {
       throw FormatException(tr('备份封面模糊设置无效'));
+    }
+    if (data.containsKey('dock') &&
+        !DockPreferences.isValidBackupJson(data['dock'])) {
+      throw FormatException(tr('备份底栏设置无效'));
+    }
+    if (data.containsKey('header') &&
+        !HeaderPreferences.isValidBackupJson(data['header'])) {
+      throw FormatException(tr('备份顶栏设置无效'));
     }
     if (data.containsKey('forceLogin') && data['forceLogin'] is! bool) {
       throw FormatException(tr('备份登录设置无效'));

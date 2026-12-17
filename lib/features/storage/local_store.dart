@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_language.dart';
 import '../../core/diary_service.dart';
+import '../../storage/dock_preferences.dart';
 import '../../storage/download_preferences.dart';
+import '../../storage/header_preferences.dart';
 import '../player/drama_skip_range.dart';
 import '../follow/follow_state.dart';
 import '../../storage/local_files.dart';
@@ -25,6 +27,8 @@ part 'local_store_settings.dart';
 part 'local_store_library.dart';
 part 'local_store_sync.dart';
 part 'local_store_profiles.dart';
+
+enum SyncChange { deferred, progress, edit }
 
 const _usersFile = LocalFiles.marker;
 const _settingsFile = 'settings.json';
@@ -172,7 +176,7 @@ class LocalStore extends ChangeNotifier {
   Map<String, FollowState> _followStates = {};
   Map<String, FollowCheck> _followChecks = {};
   SyncMeta _syncMeta = const SyncMeta();
-  final List<void Function(bool immediate)> _syncListeners = [];
+  final List<void Function(SyncChange change)> _syncListeners = [];
   Map<String, Object?> _settings = {};
   Map<String, Object?> _userSettings = {};
   Future<void> _writes = Future<void>.value();
@@ -201,6 +205,8 @@ class LocalStore extends ChangeNotifier {
   List<Drama>? _cachedFavorites;
   PlaybackPreferences? _cachedPlayback;
   DownloadPreferences? _cachedDownload;
+  DockPreferences? _cachedDock;
+  HeaderPreferences? _cachedHeader;
   LocalProfile? _cachedProfile;
   List<SourceSite>? _cachedSources;
   List<SourceSite>? _cachedSourceValues;
@@ -216,6 +222,8 @@ class LocalStore extends ChangeNotifier {
     _cachedFavorites = null;
     _cachedPlayback = null;
     _cachedDownload = null;
+    _cachedDock = null;
+    _cachedHeader = null;
     _cachedProfile = null;
     _cachedSources = null;
     _cachedSourceValues = null;
@@ -242,6 +250,8 @@ class LocalStore extends ChangeNotifier {
     sideBarExpanded,
     desktopSidebar,
     pageAnimation,
+    dockPreferences,
+    headerPreferences,
     source,
     SourceSite.values,
   );
@@ -272,11 +282,11 @@ class LocalStore extends ChangeNotifier {
     if (configChanged) _appConfig.emit();
   }
 
-  void addSyncListener(void Function(bool immediate) listener) {
+  void addSyncListener(void Function(SyncChange change) listener) {
     _syncListeners.add(listener);
   }
 
-  void removeSyncListener(void Function(bool immediate) listener) {
+  void removeSyncListener(void Function(SyncChange change) listener) {
     _syncListeners.remove(listener);
   }
 
