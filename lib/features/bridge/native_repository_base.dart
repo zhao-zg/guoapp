@@ -21,14 +21,17 @@ abstract class _NativeRepositoryBase extends AppRepository {
     String scope,
     Map<String, dynamic> input,
   ) async {
-    final sequence = ++_readSequence;
+    var sequence = ++_readSequence;
     _activeReads[scope] = sequence;
     try {
-      return await _call({
-        ...input,
-        'session': '$_readOwner:$scope',
-        'sequence': sequence,
-      });
+      return await _call(
+        {...input, 'session': '$_readOwner:$scope', 'sequence': sequence},
+        renewSequence: () {
+          sequence = ++_readSequence;
+          _activeReads[scope] = sequence;
+          return sequence;
+        },
+      );
     } finally {
       if (_activeReads[scope] == sequence) _activeReads.remove(scope);
     }
@@ -86,7 +89,11 @@ abstract class _NativeRepositoryBase extends AppRepository {
     return false;
   }
 
-  Future<Map<String, dynamic>> _call(Map<String, dynamic> input) async {
+  Future<Map<String, dynamic>> _call(
+    Map<String, dynamic> input, {
+    int? Function()? renewSequence,
+    bool retried = false,
+  }) async {
     try {
       final action = input['action'] as String;
       final unrestricted =
@@ -155,8 +162,20 @@ abstract class _NativeRepositoryBase extends AppRepository {
             input['source'] as String? ??
             (drama is Map ? drama['source'] as String? : null) ??
             '';
-        if (source.isNotEmpty && needsSourceVerify(failure.message)) {
-          SourceVerifyGate.report(this, source, failure.message);
+        if (!retried &&
+            source.isNotEmpty &&
+            needsSourceVerify(failure.message)) {
+          final verified = await SourceVerifyGate.verify(
+            this,
+            source,
+            failure.message,
+          );
+          if (verified) {
+            final retryInput = Map<String, dynamic>.of(input);
+            final nextSequence = renewSequence?.call();
+            if (nextSequence != null) retryInput['sequence'] = nextSequence;
+            return await _call(retryInput, retried: true);
+          }
         }
         throw failure;
       }

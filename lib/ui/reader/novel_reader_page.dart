@@ -39,7 +39,6 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
   static const _lineHeight = 1.8;
   final _scroll = ScrollController();
   final _prefetching = <int>{};
-  bool _verifyPrompted = false;
 
   Episode get _episode => widget.episodes[_chapter];
 
@@ -102,11 +101,9 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
         _error = '$failure';
         _loading = false;
       });
-      _autoVerify('$failure');
       return;
     }
     if (!mounted) return;
-    _verifyPrompted = false;
     setState(() {
       _content = content;
       _cached = cached != null && cached.paragraphs.isNotEmpty;
@@ -237,21 +234,6 @@ class _NovelReaderPageState extends State<NovelReaderPage> {
     final velocity = details.primaryVelocity ?? 0;
     if (velocity.abs() < 250) return;
     _openChapter(velocity < 0 ? _chapter + 1 : _chapter - 1);
-  }
-
-  void _autoVerify(String message) {
-    if (_verifyPrompted || !message.contains('人机验证')) return;
-    _verifyPrompted = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final verified = await promptReaderVerify(
-        context,
-        widget.drama.source,
-        message,
-      );
-      if (!verified || !mounted) return;
-      unawaited(_load());
-    });
   }
 
   Widget _body() {

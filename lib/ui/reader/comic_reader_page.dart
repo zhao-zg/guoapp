@@ -40,7 +40,6 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   String? _error;
   final _controller = PageController();
   final _images = <String, Future<String?>>{};
-  bool _verifyPrompted = false;
 
   Episode get _episode => widget.episodes[_chapter];
 
@@ -100,10 +99,8 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
         _error = '$failure';
         _loading = false;
       });
-      _autoVerify('$failure');
       return;
     }
-    _verifyPrompted = false;
     if (!mounted) return;
     setState(() {
       _pages = pages;
@@ -234,7 +231,6 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
       );
 
   Widget _imageError(ComicPage page, String message) {
-    _autoVerify(message);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -270,21 +266,6 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
         ),
       ],
     );
-  }
-
-  void _autoVerify(String message) {
-    if (_verifyPrompted || !message.contains('人机验证')) return;
-    _verifyPrompted = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final verified = await promptReaderVerify(
-        context,
-        widget.drama.source,
-        message,
-      );
-      if (!verified || !mounted) return;
-      unawaited(_load());
-    });
   }
 
   Widget _placeholder(String text) => Padding(

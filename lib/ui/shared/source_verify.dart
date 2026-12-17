@@ -22,68 +22,74 @@ bool needsSourceVerify(String message) =>
 
 class SourceVerifyGate {
   static GlobalKey<NavigatorState>? _navigatorKey;
-  static String _pending = '';
-  static DateTime? _pendingAt;
+  static final _pending = <String, Future<bool>>{};
 
   static void bind(GlobalKey<NavigatorState>? navigatorKey) {
     _navigatorKey = navigatorKey;
   }
 
-  static void report(AppRepository repository, String source, String message) {
-    if (source.isEmpty || !needsSourceVerify(message)) return;
-    final key = '$source\u0000$message';
-    final at = _pendingAt;
-    if (key == _pending &&
-        at != null &&
-        DateTime.now().difference(at) < const Duration(seconds: 20)) {
-      return;
+  static Future<bool> verify(
+    AppRepository repository,
+    String source,
+    String message,
+  ) {
+    if (source.isEmpty || !needsSourceVerify(message)) {
+      return Future.value(false);
     }
-    _pending = key;
-    _pendingAt = DateTime.now();
-    unawaited(_show(repository, source, message));
+    final pending = _pending[source];
+    if (pending != null) return pending;
+    final future = _show(repository, source, message);
+    _pending[source] = future;
+    unawaited(
+      future.whenComplete(() {
+        if (identical(_pending[source], future)) _pending.remove(source);
+      }),
+    );
+    return future;
   }
 
-  static Future<void> _show(
+  static Future<bool> _show(
     AppRepository repository,
     String source,
     String message,
   ) async {
-    final context = _navigatorKey?.currentState?.overlay?.context;
-    if (context == null) return;
-    final host = await readerVerifyHost(repository, source, message);
-    if (!context.mounted) return;
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(tr('需要人机验证')),
-        content: Text(
-          host.isEmpty
-              ? tr('该站源要求完成人机验证后才能继续读取内容。')
-              : tr('{0} 要求完成人机验证后才能继续读取内容。', [host]),
+    try {
+      final context = _navigatorKey?.currentState?.overlay?.context;
+      if (context == null) return false;
+      final host = await readerVerifyHost(repository, source, message);
+      if (!context.mounted) return false;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(tr('需要人机验证')),
+          content: Text(
+            host.isEmpty
+                ? tr('该站源要求完成人机验证后才能继续读取内容。')
+                : tr('{0} 要求完成人机验证后才能继续读取内容。', [host]),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(false),
+              child: Text(tr('稍后')),
+            ),
+            FilledButton(
+              onPressed: host.isEmpty
+                  ? null
+                  : () => Navigator.of(dialog).pop(true),
+              child: Text(tr('去验证')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(tr('稍后')),
-          ),
-          FilledButton(
-            onPressed: host.isEmpty
-                ? null
-                : () => Navigator.of(dialog).pop(true),
-            child: Text(tr('去验证')),
-          ),
-        ],
-      ),
-    );
-    if (go != true || !context.mounted) return;
-    final verified = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => WebVerifyPage(source: source, host: host),
-      ),
-    );
-    if (verified != true || !context.mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(tr('验证完成，请重试'))));
+      );
+      if (go != true || !context.mounted) return false;
+      final verified = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => WebVerifyPage(source: source, host: host),
+        ),
+      );
+      return verified == true && context.mounted;
+    } catch (_) {
+      return false;
+    }
   }
 }

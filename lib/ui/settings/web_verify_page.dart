@@ -68,7 +68,12 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
-            if (mounted) setState(() => _loading = true);
+            if (mounted) {
+              setState(() {
+                _loading = true;
+                _error = '';
+              });
+            }
           },
           onPageFinished: (_) {
             if (!mounted) return;
@@ -76,7 +81,7 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
             _detectBlock();
           },
           onWebResourceError: (error) {
-            if (!mounted) return;
+            if (!mounted || error.isForMainFrame != true) return;
             setState(() {
               _loading = false;
               _error = error.description;
