@@ -17,6 +17,68 @@ extension _SessionHealthMethods on PlaybackSession {
     );
   }
 
+  void _logOpenFailure(
+    String stage,
+    Object error,
+    StackTrace stack,
+    PlaybackPlan? plan,
+  ) {
+    if (incognito) return;
+    final platform = player.platform;
+    final target = plan?.local == true
+        ? 'local_file'
+        : _diagnosticPlaybackTarget(
+            plan == null ? null : _mediaUrl(player, plan),
+          );
+    final frames = stack.toString().split('\n').take(10).join('\n');
+    final context = [
+      'stage=$stage',
+      'target=$target',
+      if (plan != null) '线路=${plan.routeIndex + 1}/${plan.routeCount}',
+      if (platform != null) 'backend=${platform.runtimeType}',
+      if (platform is NativePlayer) ...[
+        'player_init_done=${platform.completer.isCompleted}',
+        'video_attached=${platform.isVideoControllerAttached}',
+        'video_init_done=${platform.videoControllerCompleter.isCompleted}',
+        'texture=${_hasVideoTexture?.call(player) ?? 'unknown'}',
+      ],
+    ];
+    _diary(
+      '[Play] 无法播放：${context.join(' ')} '
+      '${error.runtimeType}: ${_diagnostic(error, plan: plan)}\n'
+      '${_diagnostic(frames, limit: 1500)}',
+    );
+    if (Platform.isWindows && stage == 'player.open' && !_tempChecked) {
+      _tempChecked = true;
+      unawaited(_checkTempDirectory());
+    }
+  }
+
+  Future<void> _checkTempDirectory() async {
+    var step = 'create';
+    try {
+      final directory = await Directory.systemTemp.createTemp('guoapp-');
+      try {
+        final file = File.fromUri(directory.uri.resolve('probe'));
+        step = 'write';
+        await file.writeAsString('ok');
+        step = 'read';
+        if (await file.readAsString() != 'ok') throw StateError('mismatch');
+        step = 'delete';
+      } finally {
+        await directory.delete(recursive: true);
+      }
+      if (_usable) _diary('[Play] Windows 临时目录读写正常');
+    } catch (error) {
+      if (_usable) {
+        _diary(
+          '[Play] Windows 临时目录检查失败 step=$step '
+          '${error.runtimeType}: ${_diagnostic(error)}',
+        );
+      }
+    }
+  }
+
   Future<void> _recordVideoDiagnostic(String message) {
     if (incognito) return Future<void>.value();
     return repository.recordVideoDiagnostic(
@@ -347,9 +409,10 @@ extension _SessionHealthMethods on PlaybackSession {
         danmaku.setPlan(plan);
         _syncDanmaku();
       }
-    } catch (_) {
+    } catch (error, stack) {
       failed = true;
       if (_current(ticket)) {
+        _logOpenFailure('engine_fallback', error, stack, plan);
         _acceptErrors = true;
         _syncHealthTimer();
         _queueRecovery('engine_fallback');

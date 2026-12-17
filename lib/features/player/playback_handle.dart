@@ -140,6 +140,7 @@ class PlaybackHandle {
       detail: detail,
       player: main,
       standby: standby,
+      hasVideoTexture: (player) => _videos[player]?.id.value != null,
       nativeFallback: useExoPlayer
           ? () => _mpv(decoder, bufferLevel, passthrough: passthrough)
           : null,

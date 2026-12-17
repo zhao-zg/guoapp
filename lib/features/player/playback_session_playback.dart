@@ -211,8 +211,11 @@ extension _SessionPlaybackMethods on PlaybackSession {
       await stopping;
       await _selectAudio(next, true);
       if (_current(ticket) && _foreground && _playIntent) await next.play();
-    } catch (_) {
-      if (_current(ticket)) _queueRecovery('open_exception');
+    } catch (error, stack) {
+      if (_current(ticket)) {
+        _logOpenFailure('swap', error, stack, plan);
+        _queueRecovery('open_exception');
+      }
     } finally {
       _trace.endOpen();
       _trace.endSwitch();

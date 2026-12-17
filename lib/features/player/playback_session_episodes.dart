@@ -99,6 +99,7 @@ extension PlaybackSessionEpisodes on PlaybackSession {
     PlaybackPlan? prepared;
     PlaybackPlan? retained;
     var installed = false;
+    var stage = 'player.stop';
     try {
       await _serialize(() async {
         if (!_current(ticket)) return;
@@ -114,6 +115,7 @@ extension PlaybackSessionEpisodes on PlaybackSession {
         }
       });
       if (!_current(ticket)) return;
+      stage = 'prepare';
       _trace.beginResolve();
       prepared = retained != null
           ? await _loader.fallback(retained!)
@@ -134,9 +136,12 @@ extension PlaybackSessionEpisodes on PlaybackSession {
           return;
         }
         if (plan.url.isEmpty) throw AppFailure(tr('站源未返回播放地址，请重试'));
+        stage = 'configure';
         _trace.beginOpen();
         await _configure(player, plan);
+        stage = 'cache';
         await _limitCache(player, !_engaged);
+        stage = 'audio';
         await _selectAudio(player, true);
         _plan = plan;
         installed = true;
@@ -146,20 +151,21 @@ extension PlaybackSessionEpisodes on PlaybackSession {
           _notify();
         }
         final startPlaying = _foreground && _playIntent;
-        await player.open(
-          Media(
-            _mediaUrl(player, plan),
-            httpHeaders: plan.headers,
-            start: effectivePosition > 0
-                ? Duration(milliseconds: (effectivePosition * 1000).round())
-                : null,
-            extras: {'tag': 'ep:$index:${++_queueSequence}'},
-          ),
-          play: startPlaying,
+        stage = 'media';
+        final media = Media(
+          _mediaUrl(player, plan),
+          httpHeaders: plan.headers,
+          start: effectivePosition > 0
+              ? Duration(milliseconds: (effectivePosition * 1000).round())
+              : null,
+          extras: {'tag': 'ep:$index:${++_queueSequence}'},
         );
+        stage = 'player.open';
+        await player.open(media, play: startPlaying);
         _trace.endOpen();
         if (switched) _trace.endSwitch();
         if (!_current(ticket)) return;
+        stage = 'after_open';
         _openedIndex = index;
         _health.reset();
         await _setRate(_rate);
@@ -175,8 +181,9 @@ extension PlaybackSessionEpisodes on PlaybackSession {
         danmaku.setPlan(plan);
         _syncDanmaku();
       });
-    } catch (error) {
+    } catch (error, stack) {
       if (_current(ticket)) {
+        _logOpenFailure(stage, error, stack, prepared);
         if (prepared != null && identical(_plan, prepared)) {
           _acceptErrors = true;
           if (_canFallbackEngine) {
@@ -188,7 +195,6 @@ extension PlaybackSessionEpisodes on PlaybackSession {
           if (prepared != null) await _release(prepared.session);
           if (_current(ticket)) {
             _outroAdvancing = false;
-            _diary('[Play] 无法播放：${_diagnostic(error)}');
             _loading = false;
             _localFailure = error is AppFailure && error.code == 'local_media';
             _loginRequired =

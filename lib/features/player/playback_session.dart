@@ -67,9 +67,28 @@ bool audioOnly(Tracks tracks) {
 
 final _diagnosticAddress = RegExp(r'[a-z]+://\S+', caseSensitive: false);
 
-String _diagnostic(Object error) {
-  final text = error.toString().replaceAll(_diagnosticAddress, '[地址]');
-  return text.length > 300 ? text.substring(0, 300) : text;
+final _diagnosticSecret = RegExp(
+  r'''\b(?:authorization|cookie|token|decryption[_-]?key|key)["']?\s*[:=].*''',
+  caseSensitive: false,
+);
+final _diagnosticPath = RegExp(
+  r'''(?:[a-zA-Z]:[\\/]|\\\\|(?:^|[\s'"(=])/)[^'"\r\n]*''',
+);
+
+String _diagnostic(Object error, {PlaybackPlan? plan, int limit = 300}) {
+  var text = error is FileSystemException
+      ? '${error.message} ${error.osError ?? ''}'.trim()
+      : error.toString();
+  text = text
+      .replaceAll(_diagnosticAddress, '[地址]')
+      .replaceAll(_diagnosticSecret, '[已隐藏]')
+      .replaceAll(_diagnosticPath, '[路径]');
+  if (plan != null) {
+    for (final value in [plan.decryptionKey, ...plan.headers.values]) {
+      if (value.isNotEmpty) text = text.replaceAll(value, '[已隐藏]');
+    }
+  }
+  return text.length > limit ? text.substring(0, limit) : text;
 }
 
 String _diagnosticPlaybackTarget(String? address) {
@@ -97,6 +116,7 @@ class PlaybackSession extends ChangeNotifier
     required this.detail,
     required this._player,
     this._standby,
+    this._hasVideoTexture,
     this._nativeFallback,
     required int index,
     double position = 0,
@@ -321,6 +341,8 @@ class PlaybackSession extends ChangeNotifier
   Player _player;
   Player? _standby;
   final Player Function()? _nativeFallback;
+  final bool Function(Player)? _hasVideoTexture;
+  bool _tempChecked = false;
   bool _engineFellBack = false;
   late final DanmakuController danmaku;
   late final PlaybackLoader _loader;
