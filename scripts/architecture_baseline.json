@@ -84,7 +84,7 @@
     "lib/features/player/playback_trace.dart": 136,
     "lib/features/reader/reader_progress.dart": 67,
     "lib/features/reader/reading_downloads.dart": 105,
-    "lib/features/reader/reading_offline.dart": 133,
+    "lib/features/reader/reading_offline.dart": 134,
     "lib/features/reader/reading_offline_novel.dart": 132,
     "lib/features/settings/content_translation.dart": 190,
     "lib/features/settings/resource_settings.dart": 193,
