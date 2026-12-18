@@ -47,17 +47,18 @@ class OfflineChapter {
       dramaId: dramaId,
       chapterId: chapterId,
       title: json['title'] as String? ?? '',
-      pages: [
-        for (final row in json['pages'] as List? ?? const [])
-          if (row is Map)
-            ComicPage(
-              url: row['url'] as String? ?? '',
-              referer: row['referer'] as String? ?? '',
-              text: row['text'] as String? ?? '',
-            ),
-      ].where((page) => page.url.isNotEmpty || page.hasText).toList(
-        growable: false,
-      ),
+      pages:
+          [
+                for (final row in json['pages'] as List? ?? const [])
+                  if (row is Map)
+                    ComicPage(
+                      url: row['url'] as String? ?? '',
+                      referer: row['referer'] as String? ?? '',
+                      text: row['text'] as String? ?? '',
+                    ),
+              ]
+              .where((page) => page.url.isNotEmpty || page.hasText)
+              .toList(growable: false),
     );
   }
 }
