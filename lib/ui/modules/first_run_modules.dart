@@ -8,6 +8,7 @@ import '../../features/sources/module_category.dart';
 import '../../features/sources/source_modules.dart';
 import '../app_scope.dart';
 import '../widgets/category_filter.dart';
+import '../widgets/content_rating_badge.dart';
 import '../widgets/focus_ring.dart';
 import 'module_install.dart';
 
@@ -319,6 +320,8 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
                             ),
                           ),
                         ],
+                        const SizedBox(width: 6),
+                        ContentRatingBadge(adult: entry.adult, compact: true),
                       ],
                     ),
                     if (entry.description.isNotEmpty)

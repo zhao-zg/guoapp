@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 import '../../core/models.dart';
 import '../../features/sources/source_switch.dart';
+import 'content_rating_badge.dart';
 import 'focus_ring.dart';
 
 /// 换源列表：逐条列出其它站源里的候选，点哪一条就换到哪一条。
@@ -160,7 +161,13 @@ class _SourceAlternativesViewState extends State<SourceAlternativesView> {
         focusNode: focusNode,
         enabled: _busy == null,
         leading: const Icon(Icons.swap_horiz_rounded),
-        title: Text(alternative.site.name),
+        title: Row(
+          spacing: 6,
+          children: [
+            Flexible(child: Text(alternative.site.name)),
+            ContentRatingBadge(adult: alternative.site.adult, compact: true),
+          ],
+        ),
         subtitle: subtitle.isEmpty
             ? null
             : Text(

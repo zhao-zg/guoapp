@@ -42,6 +42,7 @@ class _SourceVerifyPageState extends State<SourceVerifyPage> {
               site.id,
               site.name,
               group: moduleCategoryLabel(category),
+              adult: site.adult,
             ),
       ],
       selected: _source.isEmpty ? null : _source,

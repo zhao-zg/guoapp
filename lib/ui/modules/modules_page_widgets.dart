@@ -282,31 +282,13 @@ class _ModuleTitle extends StatelessWidget {
   final bool adult;
 
   @override
-  Widget build(BuildContext context) {
-    if (!adult) return Text(text);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Row(
-      spacing: 8,
-      children: [
-        Flexible(child: Text(text)),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: colors.errorContainer,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            tr('限制级'),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.onErrorContainer,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: [
+      Flexible(child: Text(text)),
+      ContentRatingBadge(adult: adult),
+    ],
+  );
 }
 
 List<(String, String, int, bool, bool)> _moduleFacts(

@@ -6,6 +6,7 @@ import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
 import '../../features/sources/source_modules.dart';
 import '../app_scope.dart';
+import '../widgets/content_rating_badge.dart';
 import '../widgets/focus_ring.dart';
 
 Future<({String message, Map<String, String> failures})> applyModulePackInstall(
@@ -236,8 +237,7 @@ class BatchInstallDialog extends StatelessWidget {
                 spacing: 8,
                 children: [
                   Expanded(child: Text('${entry.name} · ${entry.version}')),
-                  if (entry.adult)
-                    Text(tr('限制级'), style: TextStyle(color: colors.error)),
+                  ContentRatingBadge(adult: entry.adult, compact: true),
                 ],
               ),
             if (adult > 0)

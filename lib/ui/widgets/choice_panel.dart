@@ -12,11 +12,18 @@ import 'focus_ring.dart';
 import 'translated_text.dart';
 
 class ChoiceOption<T> {
-  const ChoiceOption(this.value, this.label, {this.translate, this.group});
+  const ChoiceOption(
+    this.value,
+    this.label, {
+    this.translate,
+    this.group,
+    this.adult,
+  });
   final T value;
   final String label;
   final String? translate;
   final String? group;
+  final bool? adult;
 }
 
 class ChoiceGrid {
@@ -385,6 +392,7 @@ class _ChoiceCell<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final adult = option.adult ?? false;
     final radius = switch (form) {
       FormFactor.phone => 12.0,
       FormFactor.pad || FormFactor.window => 10.0,
@@ -393,12 +401,20 @@ class _ChoiceCell<T> extends StatelessWidget {
     return FocusRing(
       radius: radius,
       child: Material(
-        color: selected ? colors.secondaryContainer : Colors.transparent,
+        color: selected
+            ? adult
+                  ? colors.errorContainer
+                  : colors.secondaryContainer
+            : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
           side: selected
               ? BorderSide.none
-              : BorderSide(color: colors.outlineVariant),
+              : BorderSide(
+                  color: adult
+                      ? colors.error.withValues(alpha: 0.45)
+                      : colors.outlineVariant,
+                ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -413,19 +429,42 @@ class _ChoiceCell<T> extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      option.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: form == FormFactor.television ? 15 : 14,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected
-                            ? colors.onSecondaryContainer
-                            : colors.onSurface,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (adult)
+                          Container(
+                            width: 6,
+                            height: 6,
+                            margin: const EdgeInsets.only(right: 4),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? colors.onErrorContainer
+                                  : colors.error,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        Flexible(
+                          child: Text(
+                            option.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: form == FormFactor.television ? 15 : 14,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected
+                                  ? adult
+                                        ? colors.onErrorContainer
+                                        : colors.onSecondaryContainer
+                                  : adult
+                                  ? colors.error
+                                  : colors.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     if (option.translate case final source?)
                       TranslatedText(

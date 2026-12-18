@@ -180,12 +180,20 @@ class _ModuleDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(
-      !install
-          ? module.name
-          : module.installed
-          ? tr('更新 {0}？', [module.name])
-          : tr('安装 {0}？', [module.name]),
+    title: Row(
+      spacing: 8,
+      children: [
+        Flexible(
+          child: Text(
+            !install
+                ? module.name
+                : module.installed
+                ? tr('更新 {0}？', [module.name])
+                : tr('安装 {0}？', [module.name]),
+          ),
+        ),
+        ContentRatingBadge(adult: module.adult, compact: true),
+      ],
     ),
     content: _ModuleDetails(module: module, install: install),
     actions: [
@@ -241,7 +249,13 @@ class _ModuleMenu extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final toggle = onToggle;
     return AlertDialog(
-      title: Text(module.name),
+      title: Row(
+        spacing: 8,
+        children: [
+          Flexible(child: Text(module.name)),
+          ContentRatingBadge(adult: module.adult, compact: true),
+        ],
+      ),
       content: _ModuleDetails(
         module: module,
         install: false,

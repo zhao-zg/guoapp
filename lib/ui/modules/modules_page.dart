@@ -24,6 +24,7 @@ import 'module_repository_page.dart';
 import '../settings/source_account_view.dart';
 import '../widgets/bar_button.dart';
 import '../widgets/category_filter.dart';
+import '../widgets/content_rating_badge.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
 import '../widgets/group_card.dart';

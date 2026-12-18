@@ -6,6 +6,7 @@ import '../../features/sources/module_category.dart';
 import '../../features/sources/module_updates.dart';
 import '../app_scope.dart';
 import '../widgets/category_filter.dart';
+import '../widgets/content_rating_badge.dart';
 import '../widgets/focus_ring.dart';
 import 'module_install.dart';
 
@@ -82,10 +83,21 @@ Future<void> checkModuleUpdatesAtStartup(
                       count: group.length,
                     ),
                   for (final update in group)
-                    Text(
-                      update.module.version.isEmpty
-                          ? '${update.module.name}  → ${update.latest.version}'
-                          : '${update.module.name}  ${update.module.version} → ${update.latest.version}',
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            update.module.version.isEmpty
+                                ? '${update.module.name}  → ${update.latest.version}'
+                                : '${update.module.name}  ${update.module.version} → ${update.latest.version}',
+                          ),
+                        ),
+                        ContentRatingBadge(
+                          adult: update.latest.adult,
+                          compact: true,
+                        ),
+                      ],
                     ),
                 ],
               ),

@@ -23,6 +23,7 @@ Future<void> pickSource(BuildContext anchor, LocalStore store) async {
             source.id,
             source.name,
             group: moduleCategoryLabel(category),
+            adult: source.adult,
           ),
     ],
     selected: store.source,
