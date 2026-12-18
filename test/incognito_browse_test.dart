@@ -60,139 +60,120 @@ void main() {
     installSourceFixture();
   });
 
-  test(
-    'adult incognito blocks adult persistence and keeps source',
-    () async {
-      final files = MemoryFiles();
-      final store = await openStore(const {}, null, files);
-      await store.setAdultContent(true);
-      var syncCalls = 0;
-      store.addSyncListener((_) => syncCalls++);
+  test('adult incognito blocks adult persistence and keeps source', () async {
+    final files = MemoryFiles();
+    final store = await openStore(const {}, null, files);
+    await store.setAdultContent(true);
+    var syncCalls = 0;
+    store.addSyncListener((_) => syncCalls++);
 
-      final oldAdult = drama(
-        'a0',
-        source: 'adult1',
-        title: '已有记录',
-        episodes: 10,
-      );
-      await store.saveWatch(watching(oldAdult, episode: 2, position: 30));
-      await store.rememberSearch('旧搜索', source: 'adult1');
-      await store.toggleFavorite(oldAdult);
-      await store.setSource('normal2');
-      syncCalls = 0;
+    final oldAdult = drama('a0', source: 'adult1', title: '已有记录', episodes: 10);
+    await store.saveWatch(watching(oldAdult, episode: 2, position: 30));
+    await store.rememberSearch('旧搜索', source: 'adult1');
+    await store.toggleFavorite(oldAdult);
+    await store.setSource('normal2');
+    syncCalls = 0;
 
-      await store.setIncognitoBrowse('adult');
-      expect(store.incognitoBrowse, 'adult');
-      expect(store.isIncognito('adult1'), isTrue);
-      expect(store.isIncognito('normal2'), isFalse);
+    await store.setIncognitoBrowse('adult');
+    expect(store.incognitoBrowse, 'adult');
+    expect(store.isIncognito('adult1'), isTrue);
+    expect(store.isIncognito('normal2'), isFalse);
 
-      expect(store.watched(oldAdult.id)?.episode, 2);
-      expect(store.recentSearches, ['旧搜索']);
+    expect(store.watched(oldAdult.id)?.episode, 2);
+    expect(store.recentSearches, ['旧搜索']);
 
-      final newAdult = drama(
-        'a1',
-        source: 'adult1',
-        title: '新限制级',
-        episodes: 12,
-      );
-      await store.saveWatch(watching(newAdult, episode: 1, position: 15));
-      await store.saveWatch(watching(oldAdult, episode: 5, position: 45));
-      await store.rememberSearch('秘密关键词', source: 'adult1');
-      await store.refreshDrama(
-        Drama(id: oldAdult.id, source: 'adult1', title: '改名后', episodes: 20),
-      );
-      await store.observeFollowSeasons(oldAdult.id, [
-        DramaSeason(number: 1, drama: oldAdult),
-        DramaSeason(number: 2, drama: newAdult),
-      ]);
+    final newAdult = drama('a1', source: 'adult1', title: '新限制级', episodes: 12);
+    await store.saveWatch(watching(newAdult, episode: 1, position: 15));
+    await store.saveWatch(watching(oldAdult, episode: 5, position: 45));
+    await store.rememberSearch('秘密关键词', source: 'adult1');
+    await store.refreshDrama(
+      Drama(id: oldAdult.id, source: 'adult1', title: '改名后', episodes: 20),
+    );
+    await store.observeFollowSeasons(oldAdult.id, [
+      DramaSeason(number: 1, drama: oldAdult),
+      DramaSeason(number: 2, drama: newAdult),
+    ]);
 
-      expect(store.watched(newAdult.id), isNull);
-      expect(store.watched(oldAdult.id)?.episode, 2);
-      expect(store.favorites.first.title, '已有记录');
-      expect(store.recentSearches, ['旧搜索']);
-      expect(syncCalls, 0);
+    expect(store.watched(newAdult.id), isNull);
+    expect(store.watched(oldAdult.id)?.episode, 2);
+    expect(store.favorites.first.title, '已有记录');
+    expect(store.recentSearches, ['旧搜索']);
+    expect(syncCalls, 0);
 
-      final normalDrama = drama('n1', source: 'normal2', title: '正常剧');
-      await store.saveWatch(watching(normalDrama, episode: 3, position: 20));
-      await store.rememberSearch('普通搜索', source: 'normal2');
-      expect(store.watched(normalDrama.id)?.episode, 3);
-      expect(store.recentSearches.first, '普通搜索');
+    final normalDrama = drama('n1', source: 'normal2', title: '正常剧');
+    await store.saveWatch(watching(normalDrama, episode: 3, position: 20));
+    await store.rememberSearch('普通搜索', source: 'normal2');
+    expect(store.watched(normalDrama.id)?.episode, 3);
+    expect(store.recentSearches.first, '普通搜索');
 
-      await store.setSource('adult1');
-      expect(store.source, 'adult1');
-      final rawSettings =
-          jsonDecode(files.contents['users/default/settings.json']!)
-              as Map<String, dynamic>;
-      expect(rawSettings['source'], 'adult1');
+    await store.setSource('adult1');
+    expect(store.source, 'adult1');
+    final rawSettings =
+        jsonDecode(files.contents['users/default/settings.json']!)
+            as Map<String, dynamic>;
+    expect(rawSettings['source'], 'adult1');
 
-      final reopened = await openStore(const {}, null, files);
-      expect(reopened.incognitoBrowse, 'adult');
-      expect(reopened.source, 'adult1');
+    final reopened = await openStore(const {}, null, files);
+    expect(reopened.incognitoBrowse, 'adult');
+    expect(reopened.source, 'adult1');
 
-      await store.setIncognitoBrowse('off');
-      expect(store.source, 'adult1');
-    },
-  );
+    await store.setIncognitoBrowse('off');
+    expect(store.source, 'adult1');
+  });
 
-  test(
-    'enabling adult incognito while on adult source keeps source',
-    () async {
-      final files = MemoryFiles();
-      final store = await openStore(const {}, null, files);
-      await store.setAdultContent(true);
-      await store.setSource('normal2');
-      await store.setSource('adult1');
-      expect(store.source, 'adult1');
+  test('enabling adult incognito while on adult source keeps source', () async {
+    final files = MemoryFiles();
+    final store = await openStore(const {}, null, files);
+    await store.setAdultContent(true);
+    await store.setSource('normal2');
+    await store.setSource('adult1');
+    expect(store.source, 'adult1');
 
-      await store.setIncognitoBrowse('adult');
-      expect(store.source, 'adult1');
-      final rawSettings =
-          jsonDecode(files.contents['users/default/settings.json']!)
-              as Map<String, dynamic>;
-      expect(rawSettings['source'], 'adult1');
+    await store.setIncognitoBrowse('adult');
+    expect(store.source, 'adult1');
+    final rawSettings =
+        jsonDecode(files.contents['users/default/settings.json']!)
+            as Map<String, dynamic>;
+    expect(rawSettings['source'], 'adult1');
 
-      final reopened = await openStore(const {}, null, files);
-      expect(reopened.source, 'adult1');
+    final reopened = await openStore(const {}, null, files);
+    expect(reopened.source, 'adult1');
 
-      await store.setIncognitoBrowse('off');
-      expect(store.source, 'adult1');
-    },
-  );
+    await store.setIncognitoBrowse('off');
+    expect(store.source, 'adult1');
+  });
 
-  test(
-    'all incognito blocks all writes and keeps source',
-    () async {
-      final files = MemoryFiles();
-      final store = await openStore(const {}, null, files);
-      await store.setAdultContent(true);
-      await store.setSource('normal2');
+  test('all incognito blocks all writes and keeps source', () async {
+    final files = MemoryFiles();
+    final store = await openStore(const {}, null, files);
+    await store.setAdultContent(true);
+    await store.setSource('normal2');
 
-      await store.setIncognitoBrowse('all');
-      await store.setSource('hongguo');
-      expect(store.source, 'hongguo');
-      await store.saveWatch(watching(drama('n2', source: 'hongguo')));
-      await store.rememberSearch('全部无痕搜索', source: 'hongguo');
-      await store.rememberSearch('无站源搜索');
+    await store.setIncognitoBrowse('all');
+    await store.setSource('hongguo');
+    expect(store.source, 'hongguo');
+    await store.saveWatch(watching(drama('n2', source: 'hongguo')));
+    await store.rememberSearch('全部无痕搜索', source: 'hongguo');
+    await store.rememberSearch('无站源搜索');
 
-      expect(store.history, isEmpty);
-      expect(store.recentSearches, isEmpty);
-      final rawSettings =
-          jsonDecode(files.contents['users/default/settings.json']!)
-              as Map<String, dynamic>;
-      expect(rawSettings['source'], 'hongguo');
+    expect(store.history, isEmpty);
+    expect(store.recentSearches, isEmpty);
+    final rawSettings =
+        jsonDecode(files.contents['users/default/settings.json']!)
+            as Map<String, dynamic>;
+    expect(rawSettings['source'], 'hongguo');
 
-      final reopened = await openStore(const {}, null, files);
-      expect(reopened.source, 'hongguo');
+    final reopened = await openStore(const {}, null, files);
+    expect(reopened.source, 'hongguo');
 
-      await store.setIncognitoBrowse('adult');
-      expect(store.source, 'hongguo');
+    await store.setIncognitoBrowse('adult');
+    expect(store.source, 'hongguo');
 
-      await store.setSource('adult1');
-      expect(store.source, 'adult1');
-      await store.setIncognitoBrowse('off');
-      expect(store.source, 'adult1');
-    },
-  );
+    await store.setSource('adult1');
+    expect(store.source, 'adult1');
+    await store.setIncognitoBrowse('off');
+    expect(store.source, 'adult1');
+  });
 
   test('incognito setting is per-user and preserved across backup', () async {
     final files = MemoryFiles();
