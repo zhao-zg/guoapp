@@ -1380,8 +1380,7 @@ const englishTexts = <String, String>{
   '最多 {0} 个用户': 'Up to {0} users',
   '启动时需要登录': 'Require sign-in on launch',
   '无痕浏览': 'Incognito browsing',
-  '不记录观看、搜索与缓存，退出后回到原站源':
-      'Does not record watch history, searches or cache; returns to previous source on exit',
+  '不记录观看、搜索与缓存': 'Does not record watch history, searches or cache',
   '限制级内容': 'Restricted content',
   '关闭后隐藏所有限制级模块与站源':
       'When off, restricted modules and sources are hidden everywhere',

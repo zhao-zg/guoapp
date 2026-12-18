@@ -21,8 +21,6 @@ extension LocalStoreProfiles on LocalStore {
   void lock() {
     if (!profile.protected) return;
     _locked = true;
-    _incognitoSource = null;
-    _lastNonAdultSource = null;
     _epoch++;
     _notify();
   }

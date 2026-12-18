@@ -180,8 +180,6 @@ extension _LocalStoreBootstrap on LocalStore {
     _followChecks = {};
     _syncMeta = const SyncMeta();
     _userSettings = {};
-    _incognitoSource = null;
-    _lastNonAdultSource = null;
     _invalidateCaches();
     if (_configurationError != null) return;
     final id = _current;
@@ -201,12 +199,6 @@ extension _LocalStoreBootstrap on LocalStore {
     final rawSyncMeta = loaded[4];
     final rawLive = loaded[5];
     _userSettings = userSettings;
-    final savedSource = _userSettings['source'];
-    if (savedSource is String &&
-        allowsSource(savedSource) &&
-        !SourceSite.isAdult(savedSource)) {
-      _lastNonAdultSource = savedSource;
-    }
     for (final row in _rows(rawHistory)) {
       try {
         final entry = WatchEntry.fromJson(row);
@@ -279,8 +271,6 @@ extension _LocalStoreBootstrap on LocalStore {
     _followChecks = {};
     _syncMeta = const SyncMeta();
     _userSettings = {};
-    _incognitoSource = null;
-    _lastNonAdultSource = null;
     SourceSite.setShowAdult(false);
     _epoch++;
     _invalidateCaches();

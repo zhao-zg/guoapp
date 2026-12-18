@@ -138,18 +138,9 @@ extension LocalStoreSettings on LocalStore {
 
   String get source {
     if (locked) return '';
-    final transient = _incognitoSource;
-    if (transient != null && allowsBrowsing(transient)) return transient;
     final value = _userSettings['source'];
     final saved = value is String && allowsBrowsing(value) ? value : null;
-    if (saved != null &&
-        !(incognitoBrowse == 'adult' && SourceSite.isAdult(saved))) {
-      return saved;
-    }
-    if (incognitoBrowse == 'adult') {
-      final safe = browseSources.where((site) => !site.adult).firstOrNull?.id;
-      if (safe != null) return safe;
-    }
+    if (saved != null) return saved;
     return browseSources.firstOrNull?.id ?? '';
   }
 
@@ -336,16 +327,9 @@ extension LocalStoreSettings on LocalStore {
     return _queue(() async {
       if (locked || epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
       if (!allowsSource(value)) throw StateError(tr('当前用户没有此站源权限'));
-      if (isIncognito(value)) {
-        _incognitoSource = value;
-        _notify();
-        return;
-      }
       final settings = {..._userSettings, 'source': value};
       await _write(_userFile(_current, 'settings'), settings);
       _userSettings = settings;
-      _incognitoSource = null;
-      if (!SourceSite.isAdult(value)) _lastNonAdultSource = value;
       _notify();
     });
   }
@@ -356,32 +340,8 @@ extension LocalStoreSettings on LocalStore {
     return _queue(() async {
       if (locked || epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
       final settings = {..._userSettings, 'incognitoBrowse': value};
-      var nextTransient = _incognitoSource;
-      if (value == 'adult') {
-        final saved = _userSettings['source'];
-        if (saved is String && SourceSite.isAdult(saved)) {
-          final fallback =
-              _lastNonAdultSource != null &&
-                  allowsSource(_lastNonAdultSource!) &&
-                  !SourceSite.isAdult(_lastNonAdultSource!)
-              ? _lastNonAdultSource
-              : sources.where((site) => !site.adult).firstOrNull?.id;
-          if (fallback != null) {
-            settings['source'] = fallback;
-            if (nextTransient == null && allowsSource(saved)) {
-              nextTransient = saved;
-            }
-          }
-        }
-      }
       await _write(_userFile(_current, 'settings'), settings);
       _userSettings = settings;
-      _incognitoSource =
-          nextTransient != null &&
-              allowsSource(nextTransient) &&
-              isIncognito(nextTransient)
-          ? nextTransient
-          : null;
       _notify();
     });
   }

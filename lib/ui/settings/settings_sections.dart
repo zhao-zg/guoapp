@@ -544,7 +544,7 @@ class SettingsSection extends StatelessWidget {
         children: [
           ValueTile<String>(
             title: tr('无痕浏览'),
-            subtitle: tr('不记录观看、搜索与缓存，退出后回到原站源'),
+            subtitle: tr('不记录观看、搜索与缓存'),
             options: incognitoBrowseModes,
             value: store.incognitoBrowse,
             onChanged: (value) =>

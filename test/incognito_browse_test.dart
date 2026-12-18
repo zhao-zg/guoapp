@@ -61,7 +61,7 @@ void main() {
   });
 
   test(
-    'adult incognito blocks adult persistence and restores source',
+    'adult incognito blocks adult persistence and keeps source',
     () async {
       final files = MemoryFiles();
       final store = await openStore(const {}, null, files);
@@ -123,19 +123,19 @@ void main() {
       final rawSettings =
           jsonDecode(files.contents['users/default/settings.json']!)
               as Map<String, dynamic>;
-      expect(rawSettings['source'], 'normal2');
+      expect(rawSettings['source'], 'adult1');
 
       final reopened = await openStore(const {}, null, files);
       expect(reopened.incognitoBrowse, 'adult');
-      expect(reopened.source, 'normal2');
+      expect(reopened.source, 'adult1');
 
       await store.setIncognitoBrowse('off');
-      expect(store.source, 'normal2');
+      expect(store.source, 'adult1');
     },
   );
 
   test(
-    'enabling adult incognito while on adult source falls back safely',
+    'enabling adult incognito while on adult source keeps source',
     () async {
       final files = MemoryFiles();
       final store = await openStore(const {}, null, files);
@@ -149,18 +149,18 @@ void main() {
       final rawSettings =
           jsonDecode(files.contents['users/default/settings.json']!)
               as Map<String, dynamic>;
-      expect(rawSettings['source'], 'normal2');
+      expect(rawSettings['source'], 'adult1');
 
       final reopened = await openStore(const {}, null, files);
-      expect(reopened.source, 'normal2');
+      expect(reopened.source, 'adult1');
 
       await store.setIncognitoBrowse('off');
-      expect(store.source, 'normal2');
+      expect(store.source, 'adult1');
     },
   );
 
   test(
-    'all incognito blocks all writes and returns to previous source',
+    'all incognito blocks all writes and keeps source',
     () async {
       final files = MemoryFiles();
       final store = await openStore(const {}, null, files);
@@ -179,18 +179,18 @@ void main() {
       final rawSettings =
           jsonDecode(files.contents['users/default/settings.json']!)
               as Map<String, dynamic>;
-      expect(rawSettings['source'], 'normal2');
+      expect(rawSettings['source'], 'hongguo');
 
       final reopened = await openStore(const {}, null, files);
-      expect(reopened.source, 'normal2');
+      expect(reopened.source, 'hongguo');
 
       await store.setIncognitoBrowse('adult');
-      expect(store.source, 'normal2');
+      expect(store.source, 'hongguo');
 
       await store.setSource('adult1');
       expect(store.source, 'adult1');
       await store.setIncognitoBrowse('off');
-      expect(store.source, 'normal2');
+      expect(store.source, 'adult1');
     },
   );
 

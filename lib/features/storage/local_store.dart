@@ -196,8 +196,6 @@ class LocalStore extends ChangeNotifier {
   bool _erased = false;
   bool _freshInstall = false;
   String? _configurationError;
-  String? _incognitoSource;
-  String? _lastNonAdultSource;
   int _epoch = 0;
   int _failures = 0;
   DateTime _retryAfter = DateTime(2000);
@@ -291,13 +289,6 @@ class LocalStore extends ChangeNotifier {
   }
 
   void sourcesChanged() {
-    final savedSource = _userSettings['source'];
-    if (_lastNonAdultSource == null &&
-        savedSource is String &&
-        allowsSource(savedSource) &&
-        !SourceSite.isAdult(savedSource)) {
-      _lastNonAdultSource = savedSource;
-    }
     _notify();
   }
 
