@@ -120,13 +120,14 @@ func (engine *nativeEngine) readingComicPages(ctx context.Context, input reading
 	for _, page := range pages.Pages {
 		page.URL = strings.TrimSpace(page.URL)
 		page.Referer = strings.TrimSpace(page.Referer)
-		if page.URL == "" {
+		page.Text = strings.TrimSpace(page.Text)
+		if page.URL == "" && page.Text == "" {
 			continue
 		}
 		filtered = append(filtered, page)
 	}
 	if len(filtered) == 0 {
-		return ComicPages{}, errors.New("本章没有可阅读的图片")
+		return ComicPages{}, errors.New("本章没有可阅读的内容")
 	}
 	return ComicPages{Pages: filtered}, nil
 }

@@ -18,7 +18,7 @@ mixin _ReadingRepository on _NativeRepositoryBase {
     return [
       for (final row in result['pages'] as List? ?? const [])
         if (row is Map) ComicPage.fromJson(Map<String, dynamic>.from(row)),
-    ].where((page) => page.url.isNotEmpty).toList();
+    ].where((page) => page.url.isNotEmpty || page.hasText).toList();
   }
 
   @override

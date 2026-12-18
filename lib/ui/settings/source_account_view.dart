@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_language.dart';
 import '../../features/bridge/core_bridge.dart';
@@ -12,6 +11,7 @@ import '../../features/sources/source_account.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/form_text_field.dart';
+import 'source_register.dart';
 
 String _resolveSourceName(String source, String? sourceName) {
   final given = sourceName?.trim() ?? '';
@@ -42,12 +42,14 @@ class SourceAccountButton extends StatefulWidget {
     required this.admin,
     this.revision = 0,
     this.style,
+    this.onChanged,
   });
   final String source;
   final String? sourceName;
   final bool admin;
   final int revision;
   final ButtonStyle? style;
+  final VoidCallback? onChanged;
 
   @override
   State<SourceAccountButton> createState() => _SourceAccountButtonState();
@@ -94,6 +96,7 @@ class _SourceAccountButtonState extends State<SourceAccountButton> {
     );
     if (account != null && mounted && widget.source == source) {
       setState(() => _account = account);
+      widget.onChanged?.call();
     }
   }
 
@@ -104,6 +107,7 @@ class _SourceAccountButtonState extends State<SourceAccountButton> {
       final account = await _repository.sourceAccountLogout(source);
       if (mounted && widget.source == source) {
         setState(() => _account = account);
+        widget.onChanged?.call();
       }
     } catch (failure) {
       if (mounted) {
@@ -358,18 +362,12 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
     }
   }
 
-  Future<void> _register(String url) async {
-    final opened = await launchUrl(
-      Uri.parse(url),
-      mode: LaunchMode.externalApplication,
-    ).catchError((_) => false);
-    if (opened) return;
-    await Clipboard.setData(ClipboardData(text: url));
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(tr('无法打开浏览器，链接已复制'))));
+  String _registerUrl(SourceAccount config) {
+    if (validAccountRegisterUrl(config.registerUrl)) {
+      return config.registerUrl;
     }
+    final sourceUrl = SourceSite.byId(widget.source).registerUrl;
+    return validAccountRegisterUrl(sourceUrl) ? sourceUrl : '';
   }
 
   Widget _loadingBody() {
@@ -387,9 +385,7 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
 
   Widget _form(SourceAccount config) {
     final colors = Theme.of(context).colorScheme;
-    final registerUrl = validAccountRegisterUrl(config.registerUrl)
-        ? config.registerUrl
-        : '';
+    final registerUrl = _registerUrl(config);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -434,7 +430,9 @@ class _SourceLoginDialogState extends State<_SourceLoginDialog> {
             child: FocusRing(
               radius: 20,
               child: TextButton(
-                onPressed: _busy ? null : () => _register(registerUrl),
+                onPressed: _busy
+                    ? null
+                    : () => openSourceRegisterUrl(context, registerUrl),
                 child: Text(tr('没有账号？在浏览器中注册')),
               ),
             ),

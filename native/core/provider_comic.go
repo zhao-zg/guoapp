@@ -5,6 +5,7 @@ import "context"
 type ComicPage struct {
 	URL     string `json:"url"`
 	Referer string `json:"referer,omitempty"`
+	Text    string `json:"text,omitempty"`
 }
 
 type ComicPages struct {

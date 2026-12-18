@@ -29,7 +29,11 @@ class OfflineChapter {
     'chapterId': chapterId,
     'title': title,
     'pages': [
-      for (final page in pages) {'url': page.url, 'referer': page.referer},
+      for (final page in pages)
+        if (page.hasText)
+          {'text': page.text}
+        else
+          {'url': page.url, 'referer': page.referer},
     ],
   };
 
@@ -49,8 +53,11 @@ class OfflineChapter {
             ComicPage(
               url: row['url'] as String? ?? '',
               referer: row['referer'] as String? ?? '',
+              text: row['text'] as String? ?? '',
             ),
-      ].where((page) => page.url.isNotEmpty).toList(growable: false),
+      ].where((page) => page.url.isNotEmpty || page.hasText).toList(
+        growable: false,
+      ),
     );
   }
 }

@@ -150,6 +150,7 @@ void main() {
         'id': 'emby',
         'name': 'Emby/Jellyfin',
         'available': true,
+        'registerUrl': 'https://emby.example/register',
         'loginFields': [
           {'id': 'server', 'label': '服务器地址', 'type': 'url'},
           {
@@ -180,6 +181,7 @@ void main() {
     expect(fields.map((field) => field.key), ['server', 'password']);
     expect(fields.last.required, isFalse);
     final site = SourceSite.byId('emby');
+    expect(site.registerUrl, 'https://emby.example/register');
     expect(site.settingSchema.first.title, '服务器地址');
     expect(site.settingSchema.first.type, 'url');
     expect(site.settingSchema.last.toggle, isTrue);

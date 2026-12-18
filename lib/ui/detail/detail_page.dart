@@ -11,6 +11,7 @@ import '../../storage/local_profiles.dart';
 import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
 import '../../features/sources/source_switch.dart';
+import '../../features/sources/source_account.dart';
 import '../app_scope.dart';
 import '../downloads/download_picker_page.dart';
 import '../player/docked_playback_bar.dart';
@@ -32,6 +33,7 @@ import '../widgets/pull_refresh.dart';
 import '../widgets/source_picker.dart';
 import '../widgets/status_view.dart';
 import '../widgets/translated_text.dart';
+import '../settings/source_account_view.dart';
 import 'season_strip.dart';
 import 'television_detail.dart';
 
@@ -178,6 +180,14 @@ class _DetailPageState extends State<DetailPage> {
             : Colors.transparent,
       ),
       actions: [
+        if (sourceAccountAvailable(widget.drama.source)) ...[
+          SourceAccountButton(
+            source: widget.drama.source,
+            admin: true,
+            onChanged: () => unawaited(_refresh()),
+          ),
+          const SizedBox(width: 4),
+        ],
         IconButton(
           tooltip: tr('更新剧集信息'),
           onPressed: details.loading ? null : _refresh,

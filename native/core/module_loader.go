@@ -70,11 +70,12 @@ type ModuleAuthField struct {
 }
 
 type ModuleAuth struct {
-	Bridge   bool              `json:"bridge"`
-	Fields   []ModuleAuthField `json:"fields,omitempty"`
-	SaveMode string            `json:"saveMode"`
-	Type     string            `json:"type"`
-	URL      string            `json:"url"`
+	Bridge      bool              `json:"bridge"`
+	Fields      []ModuleAuthField `json:"fields,omitempty"`
+	RegisterURL string            `json:"registerUrl,omitempty"`
+	SaveMode    string            `json:"saveMode"`
+	Type        string            `json:"type"`
+	URL         string            `json:"url"`
 }
 
 type ModuleManifest struct {
@@ -479,10 +480,10 @@ func (module *jsModule) descriptor() SourceDescriptor {
 		matchesHost = module.allowsDynamicHost
 	}
 	kind := module.contentKind()
-	loginURL, loginSaveMode := "", ""
+	loginURL, loginSaveMode, registerURL := "", "", ""
 	var loginFields []ModuleAuthField
 	if auth := module.manifest.Auth; auth != nil {
-		loginURL, loginSaveMode = auth.URL, auth.SaveMode
+		loginURL, loginSaveMode, registerURL = auth.URL, auth.SaveMode, auth.RegisterURL
 		loginFields = append([]ModuleAuthField(nil), auth.Fields...)
 	}
 	return SourceDescriptor{
@@ -493,6 +494,7 @@ func (module *jsModule) descriptor() SourceDescriptor {
 		LoginFields:       loginFields,
 		LoginURL:          loginURL,
 		LoginSaveMode:     loginSaveMode,
+		RegisterURL:       registerURL,
 		BrowserFetch:      module.manifest.BrowserFetch,
 		Rankings:          rankings,
 		SearchCategories:  append([]Category(nil), module.manifest.SearchCategories...),

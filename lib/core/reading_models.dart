@@ -16,13 +16,16 @@ class LibraryKind {
 }
 
 class ComicPage {
-  const ComicPage({required this.url, this.referer = ''});
+  const ComicPage({this.url = '', this.referer = '', this.text = ''});
   factory ComicPage.fromJson(Map<String, dynamic> json) => ComicPage(
     url: json['url'] as String? ?? '',
     referer: json['referer'] as String? ?? '',
+    text: json['text'] as String? ?? '',
   );
   final String url;
   final String referer;
+  final String text;
+  bool get hasText => text.trim().isNotEmpty;
 }
 
 class NovelChapter {

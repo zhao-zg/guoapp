@@ -131,6 +131,13 @@ func (engine *nativeEngine) webVerifyRegister(ctx context.Context, input webVeri
 	if err := webVerify.register(input.Source, host, input.Cookie, input.UserAgent); err != nil {
 		return nil, err
 	}
+	if engine.downloader != nil && engine.downloader.limiter != nil {
+		source := canonicalProviderSource(strings.TrimSpace(input.Source))
+		if source == "" {
+			source = ProviderSourceForURL("https://" + host)
+		}
+		engine.downloader.limiter.clearSource(source)
+	}
 	engine.syncModuleLoginCookies(ctx, input)
 	return engine.webVerifyStatus(), nil
 }

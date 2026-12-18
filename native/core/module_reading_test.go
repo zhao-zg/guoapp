@@ -48,7 +48,7 @@ module.exports = {
   catalogPage() { return { items: [{ id: host.dramaId("c1"), title: "漫画" }], hasMore: false }; },
   detail() { return { drama: { id: host.dramaId("c1"), title: "漫画" }, chapters: [{ id: "1", title: "第1话", pageUrl: "https://example.com/comic/1" }] }; },
   resolveMedia() { const e = new Error("漫画模组不支援播放"); e.notImplemented = true; throw e; },
-  comicPages(task) { return { pages: [{ url: "https://example.com/1.jpg", referer: task.chapter.pageUrl }, { url: "" }] }; },
+  comicPages(task) { return { pages: [{ url: "https://example.com/1.jpg", referer: task.chapter.pageUrl }, { url: "" }, { text: "文字页" }] }; },
 };
 `
 
@@ -133,7 +133,7 @@ func TestModuleComicProviderDispatch(t *testing.T) {
 		Chapter: Chapter{ID: "1", PageURL: "https://example.com/comic/1"},
 		Index:   1,
 	})
-	if err != nil || len(pages.Pages) != 1 || pages.Pages[0].Referer != "https://example.com/comic/1" {
+	if err != nil || len(pages.Pages) != 2 || pages.Pages[0].Referer != "https://example.com/comic/1" || pages.Pages[1].Text != "文字页" {
 		t.Fatalf("comicPages = %+v, %v", pages, err)
 	}
 	if _, err := engine.readingNovelText(ctx, readingContentRequest{Source: "comictest", Drama: LibraryDrama{ID: "comictest:c1"}}); err == nil {

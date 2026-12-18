@@ -9,19 +9,19 @@ import (
 func TestModuleSettingsManifest(t *testing.T) {
 	raw := []byte(`{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],` +
 		`"capabilities":["search"],"settings":{"region":"0","quality":1200},` +
-		`"auth":{"bridge":true,"saveMode":"manual","type":"browser","url":"https://demo.example/login"},"browserFetch":true}`)
+		`"auth":{"bridge":true,"saveMode":"manual","type":"browser","url":"https://demo.example/login","registerUrl":"https://demo.example/register"},"browserFetch":true}`)
 	module, err := parseModule(raw, []byte(""))
 	if err != nil {
 		t.Fatalf("合法清单被拒绝: %v", err)
 	}
-	if module.manifest.Auth == nil || module.manifest.Auth.URL != "https://demo.example/login" {
+	if module.manifest.Auth == nil || module.manifest.Auth.URL != "https://demo.example/login" || module.manifest.Auth.RegisterURL != "https://demo.example/register" {
 		t.Fatalf("登录地址未归一化: %+v", module.manifest.Auth)
 	}
 	if quality, ok := module.manifest.Settings.Defaults["quality"].(float64); !ok || quality != 1200 {
 		t.Fatalf("设置默认值类型不对: %v", module.manifest.Settings.Defaults["quality"])
 	}
 	descriptor := module.descriptor()
-	if descriptor.LoginURL != "https://demo.example/login" || descriptor.LoginSaveMode != "manual" || !descriptor.BrowserFetch {
+	if descriptor.LoginURL != "https://demo.example/login" || descriptor.LoginSaveMode != "manual" || descriptor.RegisterURL != "https://demo.example/register" || !descriptor.BrowserFetch {
 		t.Fatalf("描述符未带登录信息: %+v", descriptor)
 	}
 	if descriptor.Settings["region"] != "0" {
@@ -33,6 +33,8 @@ func TestModuleSettingsManifest(t *testing.T) {
 		{"登录保存方式非法", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"saveMode":"cookie","url":"https://demo.example/login"}}`},
 		{"登录方式非法", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"type":"api","url":"https://demo.example/login"}}`},
 		{"登录地址非 http", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"url":"ftp://demo.example/login"}}`},
+		{"注册地址越界", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"url":"https://demo.example/login","registerUrl":"https://evil.example/register"}}`},
+		{"注册地址非 http", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"auth":{"url":"https://demo.example/login","registerUrl":"ftp://demo.example/register"}}`},
 		{"设置值非标量", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"settings":{"region":{"nested":true}}}`},
 		{"设置项名非法", `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["demo.example"],"capabilities":[],"settings":{"1region":"0"}}`},
 	}
@@ -81,7 +83,7 @@ func TestModuleManifestHopeCompatibility(t *testing.T) {
 func TestModuleAuthFieldsManifest(t *testing.T) {
 	const base = `{"id":"demo","name":"Demo","runtime":"js","api":1,"adult":false,"hosts":["*"],"capabilities":["account"]`
 	raw := []byte(base + `,"settings":[{"id":"startPath","label":"起始路径","type":"path","default":"/"}],` +
-		`"auth":{"type":"form","fields":[{"id":"server","label":"服务器地址","type":"url","required":true,"hint":"http://192.168.1.10:8096"},` +
+		`"auth":{"type":"form","registerUrl":"https://demo.example/register","fields":[{"id":"server","label":"服务器地址","type":"url","required":true,"hint":"http://192.168.1.10:8096"},` +
 		`{"id":"password","label":"密码","type":"password","required":false,"hint":"没有密码可留空"}]}}`)
 	module, err := parseModule(raw, []byte(""))
 	if err != nil {
@@ -104,6 +106,9 @@ func TestModuleAuthFieldsManifest(t *testing.T) {
 	}
 	if len(descriptor.SettingsSchema) != 1 || descriptor.SettingsSchema[0].Type != "path" {
 		t.Fatalf("描述符未带设置描述: %+v", descriptor.SettingsSchema)
+	}
+	if descriptor.RegisterURL != "https://demo.example/register" {
+		t.Fatalf("描述符未带注册地址: %+v", descriptor)
 	}
 
 	cases := []struct{ name, manifest string }{

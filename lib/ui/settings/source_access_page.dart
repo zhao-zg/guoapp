@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 import '../../features/bridge/core_bridge.dart';
 import '../../features/sources/module_category.dart';
+import '../../features/sources/source_account.dart';
 import '../../core/models.dart';
 import '../../features/sources/web_verify.dart';
 import '../app_scope.dart';
 import '../widgets/category_filter.dart';
 import '../widgets/form_text_field.dart';
+import 'source_register.dart';
 import 'web_verify_page.dart';
 
 class SourceAccessPage extends StatefulWidget {
@@ -250,6 +252,19 @@ class _SourceAccessPageState extends State<SourceAccessPage> {
                                             ? () => _openLogin(site)
                                             : null,
                                         child: Text(tr('登录')),
+                                      ),
+                                    ),
+                                  if (validAccountRegisterUrl(site.registerUrl))
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(tr('没有账号？在浏览器中注册')),
+                                      subtitle: Text(site.registerUrl),
+                                      trailing: const Icon(
+                                        Icons.open_in_new_rounded,
+                                      ),
+                                      onTap: () => openSourceRegisterUrl(
+                                        context,
+                                        site.registerUrl,
                                       ),
                                     ),
                                   for (final setting in _settings(site))

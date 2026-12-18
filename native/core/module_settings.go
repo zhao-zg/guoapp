@@ -354,28 +354,44 @@ func validateModuleAuth(manifest *ModuleManifest) error {
 	case "browser":
 	case "form", "captcha":
 		auth.URL, auth.SaveMode = "", ""
-		manifest.Auth = &auth
-		return nil
 	default:
 		return fmt.Errorf("不支持的登录方式 %q", auth.Type)
 	}
-	auth.SaveMode = strings.ToLower(strings.TrimSpace(auth.SaveMode))
-	if auth.SaveMode == "" {
-		auth.SaveMode = "manual"
+	if auth.Type == "browser" {
+		auth.SaveMode = strings.ToLower(strings.TrimSpace(auth.SaveMode))
+		if auth.SaveMode == "" {
+			auth.SaveMode = "manual"
+		}
+		if auth.SaveMode != "manual" && auth.SaveMode != "auto" {
+			return fmt.Errorf("不支持的登录保存方式 %q", auth.SaveMode)
+		}
+		var err error
+		auth.URL, err = validateModuleAuthURL(manifest.Hosts, auth.URL, "登录地址")
+		if err != nil {
+			return err
+		}
 	}
-	if auth.SaveMode != "manual" && auth.SaveMode != "auto" {
-		return fmt.Errorf("不支持的登录保存方式 %q", auth.SaveMode)
+	auth.RegisterURL = strings.TrimSpace(auth.RegisterURL)
+	if auth.RegisterURL != "" {
+		var err error
+		auth.RegisterURL, err = validateModuleAuthURL(manifest.Hosts, auth.RegisterURL, "注册地址")
+		if err != nil {
+			return err
+		}
 	}
-	address, err := url.Parse(strings.TrimSpace(auth.URL))
-	if err != nil || address.Hostname() == "" || (address.Scheme != "https" && address.Scheme != "http") {
-		return errors.New("登录地址必须是 http(s) 链接")
-	}
-	if !staticHostsAllow(manifest.Hosts, address.Hostname()) {
-		return errors.New("登录地址须位于模块 hosts 内")
-	}
-	auth.URL = address.String()
 	manifest.Auth = &auth
 	return nil
+}
+
+func validateModuleAuthURL(hosts []string, raw, label string) (string, error) {
+	address, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || address.Hostname() == "" || (address.Scheme != "https" && address.Scheme != "http") {
+		return "", fmt.Errorf("%s必须是 http(s) 链接", label)
+	}
+	if !staticHostsAllow(hosts, address.Hostname()) {
+		return "", fmt.Errorf("%s须位于模块 hosts 内", label)
+	}
+	return address.String(), nil
 }
 
 func normalizeModuleAuthFields(auth *ModuleAuth) error {

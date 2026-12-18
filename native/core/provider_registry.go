@@ -87,6 +87,7 @@ type SourceDescriptor struct {
 	LoginFields        []ModuleAuthField
 	LoginURL           string
 	LoginSaveMode      string
+	RegisterURL        string
 	BrowserFetch       bool
 }
 

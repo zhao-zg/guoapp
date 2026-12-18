@@ -278,6 +278,29 @@ func (limiter *requestLimiter) observeBlock(request *http.Request, response *htt
 	limiter.mu.Unlock()
 }
 
+func (limiter *requestLimiter) clearSource(source string) {
+	source = canonicalProviderSource(source)
+	if limiter == nil || source == "" {
+		return
+	}
+	limiter.mu.Lock()
+	changed := false
+	for _, backoffs := range []map[string]*RequestBackoff{limiter.backoffs, limiter.backgroundBackoffs} {
+		for host := range backoffs {
+			if canonicalProviderSource(ProviderSourceForURL("https://"+host)) != source {
+				continue
+			}
+			delete(backoffs, host)
+			delete(limiter.forbiddenStreaks, host)
+			changed = true
+		}
+	}
+	if changed {
+		limiter.notifyLocked()
+	}
+	limiter.mu.Unlock()
+}
+
 type limitedResponseBody struct {
 	io.ReadCloser
 	release func()

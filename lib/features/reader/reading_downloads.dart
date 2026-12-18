@@ -85,11 +85,13 @@ class ReadingDownloads extends ChangeNotifier {
     for (var attempt = 1; ; attempt++) {
       try {
         for (final page in task.pages) {
-          await task.repository.comicImage(
-            task.source,
-            page.url,
-            referer: page.referer,
-          );
+          if (page.url.isNotEmpty) {
+            await task.repository.comicImage(
+              task.source,
+              page.url,
+              referer: page.referer,
+            );
+          }
           _done++;
           notifyListeners();
         }

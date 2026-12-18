@@ -77,6 +77,7 @@ class SourceSite {
     this.novel = false,
     this.libraryKinds = const [],
     this.loginUrl = '',
+    this.registerUrl = '',
     this.loginSaveMode = '',
     this.browserFetch = false,
     this.settings = const {},
@@ -120,6 +121,7 @@ class SourceSite {
       ].where((kind) => kind.id.isNotEmpty),
     ),
     loginUrl: json['loginUrl'] as String? ?? '',
+    registerUrl: json['registerUrl'] as String? ?? '',
     loginSaveMode: json['loginSaveMode'] as String? ?? '',
     browserFetch: json['browserFetch'] == true,
     settings: Map.unmodifiable(<String, Object?>{
@@ -165,6 +167,7 @@ class SourceSite {
   bool get isReading =>
       comic || novel || _readingKinds.contains(kind.trim().toLowerCase());
   final String loginUrl;
+  final String registerUrl;
   final String loginSaveMode;
   final bool browserFetch;
   final Map<String, Object?> settings;

@@ -28,6 +28,7 @@ type nativeSourceInfo struct {
 	LoginFields      []ModuleAuthField `json:"loginFields,omitempty"`
 	LoginURL         string            `json:"loginUrl,omitempty"`
 	LoginSaveMode    string            `json:"loginSaveMode,omitempty"`
+	RegisterURL      string            `json:"registerUrl,omitempty"`
 	BrowserFetch     bool              `json:"browserFetch"`
 	Adult            bool              `json:"adult"`
 	Bundled          bool              `json:"bundled"`
@@ -76,6 +77,7 @@ func (engine *nativeEngine) sourceList() []nativeSourceInfo {
 		info.LoginFields = append([]ModuleAuthField(nil), descriptor.LoginFields...)
 		info.LoginURL = descriptor.LoginURL
 		info.LoginSaveMode = descriptor.LoginSaveMode
+		info.RegisterURL = descriptor.RegisterURL
 		info.BrowserFetch = descriptor.BrowserFetch
 		list = append(list, info)
 	}

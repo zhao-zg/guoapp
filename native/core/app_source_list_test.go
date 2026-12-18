@@ -80,7 +80,7 @@ func TestSourceListExposesSettingSchemaAndLoginFields(t *testing.T) {
 	manifest := []byte(`{"id":"formdemo","name":"表单演示","version":"1.0.0","runtime":"js","api":1,"adult":false,` +
 		`"hosts":["*"],"capabilities":["search"],` +
 		`"settings":[{"id":"startPath","label":"起始路径","type":"path","default":"/"}],` +
-		`"auth":{"type":"form","fields":[{"id":"server","label":"服务器地址","type":"url","required":true,"hint":"http://192.168.1.10:8096"}]}}`)
+		`"auth":{"type":"form","fields":[{"id":"server","label":"服务器地址","type":"url","required":true,"hint":"http://192.168.1.10:8096"}],"registerUrl":"https://demo.example/register"}}`)
 	loadedModules.Lock()
 	err = downloader.writeModuleLocked("formdemo", manifest, code)
 	loadedModules.Unlock()
@@ -105,11 +105,14 @@ func TestSourceListExposesSettingSchemaAndLoginFields(t *testing.T) {
 	if len(info.LoginFields) != 1 || info.LoginFields[0].ID != "server" || info.LoginFields[0].Type != "url" {
 		t.Fatalf("登录字段未暴露: %+v", info.LoginFields)
 	}
+	if info.RegisterURL != "https://demo.example/register" {
+		t.Fatalf("注册地址未暴露: %+v", info)
+	}
 	raw, err := json.Marshal(info)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(raw, []byte(`"settingSchema"`)) || !bytes.Contains(raw, []byte(`"loginFields"`)) {
+	if !bytes.Contains(raw, []byte(`"settingSchema"`)) || !bytes.Contains(raw, []byte(`"loginFields"`)) || !bytes.Contains(raw, []byte(`"registerUrl"`)) {
 		t.Fatalf("JSON 未带新字段: %s", raw)
 	}
 }
