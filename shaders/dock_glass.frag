@@ -50,9 +50,10 @@ vec3 substrate(vec2 p, vec2 bend, float depth, float glow) {
   float brightness = dot(scene, luma);
   vec3 color = mix(vec3(brightness), scene, 1.12);
   vec3 tint = mix(vec3(0.97, 0.98, 0.99), vec3(0.105, 0.115, 0.135), uDark);
-  float density = uDark > 0.5
-      ? mix(0.06, 0.30 + 0.48 * brightness, legibility)
-      : mix(0.02, 0.16, legibility);
+  float density = mix(
+      0.06,
+      0.30 + 0.48 * mix(1.0 - brightness, brightness, uDark),
+      legibility);
   color = mix(color, tint, mix(density * mix(0.25, 1.0, low), 1.0, high));
   return mix(color, vec3(1.0), glow * 0.09);
 }
