@@ -37,10 +37,10 @@
 
 ## 应用内更新直装
 
-- 检查更新走网页端点与 releases.atom（不吃 API 配额），应用内下载并直接安装。
+- 检查更新优先通过 gh-proxy 等镜像并发查询 releases.atom 与 GitHub API，镜像不可用时回退网页端点与 releases.atom（不吃 API 配额）；应用内下载并直接安装。
 - 文件：`lib/features/update/app_update_install.dart`、`lib/ui/update_prompt.dart`、
   `android/.../ApkInstaller.kt`、`android/.../res/xml/file_paths.xml`、
-  `native/core/app_update.go`、`native/core/app_update_test.go`
+  `native/core/app_update.go`、`native/core/app_update_query.go`、`native/core/app_update_test.go`
 
 ## 首启装源与模块索引
 

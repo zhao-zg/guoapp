@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -150,11 +151,12 @@ func TestResolveUpdateDownloadRejectsForeignURL(t *testing.T) {
 }
 
 func TestFetchGitHubLatestPrefersWebRedirect(t *testing.T) {
-	originalProject, originalWeb, originalAPI := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase
+	originalProject, originalWeb, originalAPI, originalMirrors := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes
 	t.Cleanup(func() {
-		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase = originalProject, originalWeb, originalAPI
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes = originalProject, originalWeb, originalAPI, originalMirrors
 	})
 	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+	releaseQueryMirrorPrefixes = nil
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/zhao-zg/guoapp/releases/latest" {
@@ -182,11 +184,12 @@ func TestFetchGitHubLatestPrefersWebRedirect(t *testing.T) {
 }
 
 func TestFetchGitHubLatestFallsBackToAtom(t *testing.T) {
-	originalProject, originalWeb, originalAPI := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase
+	originalProject, originalWeb, originalAPI, originalMirrors := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes
 	t.Cleanup(func() {
-		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase = originalProject, originalWeb, originalAPI
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes = originalProject, originalWeb, originalAPI, originalMirrors
 	})
 	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+	releaseQueryMirrorPrefixes = nil
 
 	feed := `<?xml version="1.0" encoding="UTF-8"?>
 <feed>
@@ -304,12 +307,13 @@ func prereleaseAssets(version string) []string {
 }
 
 func TestCheckUpdatePrereleaseOption(t *testing.T) {
-	originalProject, originalWeb, originalAPI, originalServer := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer
+	originalProject, originalWeb, originalAPI, originalServer, originalMirrors := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer, releaseQueryMirrorPrefixes
 	t.Cleanup(func() {
-		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer = originalProject, originalWeb, originalAPI, originalServer
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer, releaseQueryMirrorPrefixes = originalProject, originalWeb, originalAPI, originalServer, originalMirrors
 	})
 	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
 	nativeUpdateServer = ""
+	releaseQueryMirrorPrefixes = nil
 	project := nativeProjectURL
 	const stableVersion = "2.0.17+157"
 	const preVersion = "2.0.18+158-pre.20261216.abcdef0"
@@ -423,12 +427,13 @@ func TestCheckUpdatePrereleaseOption(t *testing.T) {
 }
 
 func TestCheckUpdatePrereleaseFallsBackToAPI(t *testing.T) {
-	originalProject, originalWeb, originalAPI, originalServer := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer
+	originalProject, originalWeb, originalAPI, originalServer, originalMirrors := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer, releaseQueryMirrorPrefixes
 	t.Cleanup(func() {
-		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer = originalProject, originalWeb, originalAPI, originalServer
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, nativeUpdateServer, releaseQueryMirrorPrefixes = originalProject, originalWeb, originalAPI, originalServer, originalMirrors
 	})
 	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
 	nativeUpdateServer = ""
+	releaseQueryMirrorPrefixes = nil
 	const preVersion = "2.0.18+158-pre.20261216.abcdef0"
 	mux := http.NewServeMux()
 	mux.HandleFunc("/zhao-zg/guoapp/releases/latest", func(w http.ResponseWriter, r *http.Request) {
@@ -463,5 +468,155 @@ func TestCheckUpdatePrereleaseFallsBackToAPI(t *testing.T) {
 	}
 	if latest.Version != preVersion {
 		t.Fatalf("prerelease version = %q, want %q", latest.Version, preVersion)
+	}
+}
+
+func TestFetchGitHubLatestPrefersMirror(t *testing.T) {
+	originalProject, originalWeb, originalAPI, originalMirrors := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes
+	t.Cleanup(func() {
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes = originalProject, originalWeb, originalAPI, originalMirrors
+	})
+	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+
+	feed := `<?xml version="1.0" encoding="UTF-8"?>
+<feed>
+  <entry><id>tag:github.com,2008:Repository/11/app-pre-release</id></entry>
+  <entry><id>tag:github.com,2008:Repository/11/app-v2.0.8-121</id></entry>
+</feed>`
+
+	var directHits atomic.Int32
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		directHits.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer direct.Close()
+	nativeGitHubWebBase = direct.URL
+	nativeGitHubAPIBase = direct.URL
+
+	var mirrorHits atomic.Int32
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mirrorHits.Add(1)
+		if strings.HasSuffix(r.URL.Path, "/zhao-zg/guoapp/releases.atom") {
+			w.Header().Set("Content-Type", "application/atom+xml")
+			_, _ = w.Write([]byte(feed))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer mirror.Close()
+	releaseQueryMirrorPrefixes = []string{mirror.URL + "/"}
+
+	engine := &nativeEngine{downloader: &Downloader{client: mirror.Client()}}
+	latest, err := engine.fetchGitHubLatest(context.Background())
+	if err != nil {
+		t.Fatalf("fetchGitHubLatest via mirror failed: %v", err)
+	}
+	if latest.Version != "2.0.8+121" {
+		t.Fatalf("version = %q, want 2.0.8+121", latest.Version)
+	}
+	if latest.URL != "https://github.com/zhao-zg/guoapp/releases/tag/app-v2.0.8-121" {
+		t.Fatalf("url = %q", latest.URL)
+	}
+	if mirrorHits.Load() == 0 {
+		t.Fatal("mirror was not queried")
+	}
+	if got := directHits.Load(); got != 0 {
+		t.Fatalf("direct GitHub got %d requests, want 0", got)
+	}
+}
+
+func TestFetchGitHubLatestFallsBackWhenMirrorsFail(t *testing.T) {
+	originalProject, originalWeb, originalAPI, originalMirrors := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes
+	t.Cleanup(func() {
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes = originalProject, originalWeb, originalAPI, originalMirrors
+	})
+	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/zhao-zg/guoapp/releases/latest" {
+			w.Header().Set("Location", "/zhao-zg/guoapp/releases/tag/app-v2.0.8-121")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer direct.Close()
+	nativeGitHubWebBase = direct.URL
+	nativeGitHubAPIBase = direct.URL
+
+	var mirrorHits atomic.Int32
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mirrorHits.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer mirror.Close()
+	releaseQueryMirrorPrefixes = []string{mirror.URL + "/"}
+
+	engine := &nativeEngine{downloader: &Downloader{client: direct.Client()}}
+	latest, err := engine.fetchGitHubLatest(context.Background())
+	if err != nil {
+		t.Fatalf("fetchGitHubLatest fallback failed: %v", err)
+	}
+	if latest.Version != "2.0.8+121" {
+		t.Fatalf("version = %q, want 2.0.8+121", latest.Version)
+	}
+	if mirrorHits.Load() == 0 {
+		t.Fatal("mirror was not queried")
+	}
+}
+
+func TestFetchGitHubPrereleasePrefersMirror(t *testing.T) {
+	originalProject, originalWeb, originalAPI, originalMirrors := nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes
+	t.Cleanup(func() {
+		nativeProjectURL, nativeGitHubWebBase, nativeGitHubAPIBase, releaseQueryMirrorPrefixes = originalProject, originalWeb, originalAPI, originalMirrors
+	})
+	nativeProjectURL = "https://github.com/zhao-zg/guoapp"
+
+	const preVersion = "2.0.18+158-pre.20261216.abcdef0"
+	type assetJSON struct {
+		Name string `json:"name"`
+	}
+	payload := struct {
+		TagName string      `json:"tag_name"`
+		Assets  []assetJSON `json:"assets"`
+	}{TagName: "app-pre-release"}
+	for _, asset := range prereleaseAssets(preVersion) {
+		payload.Assets = append(payload.Assets, assetJSON{Name: asset})
+	}
+
+	var directHits atomic.Int32
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		directHits.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer direct.Close()
+	nativeGitHubWebBase = direct.URL
+	nativeGitHubAPIBase = direct.URL
+
+	var mirrorHits atomic.Int32
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mirrorHits.Add(1)
+		if strings.HasSuffix(r.URL.Path, "/repos/zhao-zg/guoapp/releases/tags/app-pre-release") {
+			_ = json.NewEncoder(w).Encode(payload)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer mirror.Close()
+	releaseQueryMirrorPrefixes = []string{mirror.URL + "/"}
+
+	engine := &nativeEngine{downloader: &Downloader{client: mirror.Client()}}
+	latest, err := engine.fetchGitHubPrerelease(context.Background())
+	if err != nil {
+		t.Fatalf("fetchGitHubPrerelease via mirror failed: %v", err)
+	}
+	if latest.Version != preVersion {
+		t.Fatalf("prerelease version = %q, want %q", latest.Version, preVersion)
+	}
+	if mirrorHits.Load() == 0 {
+		t.Fatal("mirror was not queried")
+	}
+	if got := directHits.Load(); got != 0 {
+		t.Fatalf("direct GitHub got %d requests, want 0", got)
 	}
 }
