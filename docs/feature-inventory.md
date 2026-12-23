@@ -48,8 +48,12 @@
 - 站源整包导入：本地 .zip、下载地址与局域网传输支持包含多个站源的安装包，读包后列出清单，
   确认后逐个安装并启用，无法识别的条目跳过；单站源安装包仍走原来的更新确认。
 - 文件：`lib/ui/modules/first_run_modules.dart`、`lib/ui/modules/module_install.dart`、
-  `lib/features/sources/source_modules.dart`、`native/core/module_index.go`、`native/core/module_install.go`、
-  `native/core/module_cloud_update_test.go`、`test/first_run_modules_test.dart`
+  `lib/features/sources/source_modules.dart`、`lib/features/sources/module_probe.dart`、
+  `lib/features/sources/module_health_runner.dart`、`lib/ui/modules/module_health_views.dart`、
+  `native/core/module_index.go`、`native/core/module_probe.go`、`native/core/module_install.go`、
+  `native/core/module_cloud_update_test.go`、`test/first_run_modules_test.dart`、`test/module_probe_test.dart`
+- 站源可用性：在线仓库与首次启动列表按索引条目的 `requirements` 标注「需登录」「需配置」；
+  已安装模块在模块页后台低并发探测（先首页目录再试分类）并缓存状态与时间，失败只提示不阻断启用。
 
 ## 直播
 
@@ -121,3 +125,5 @@
 3. `flutter test` 全绿（UI 类问题按仓库约定直接开界面看）。
 4. `python scripts/upstream_status.py` 重新生成后，本清单每一条的功能入口都还在。
 5. `pubspec.yaml` 版本号与 `CHANGELOG.md` 按仓库规则更新；未实机验证的改动标开发快照。
+
+> AI生成

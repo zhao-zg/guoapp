@@ -50,19 +50,21 @@ var (
 )
 
 type moduleIndexEntry struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Version     string            `json:"version"`
-	Description string            `json:"description"`
-	Category    string            `json:"category,omitempty"`
-	Kind        string            `json:"kind,omitempty"`
-	API         int               `json:"api"`
-	Adult       bool              `json:"adult"`
-	Repo        string            `json:"repo"`
-	Tag         string            `json:"tag"`
-	Path        string            `json:"path,omitempty"`
-	SHA256      map[string]string `json:"sha256"`
-	Bundled     bool              `json:"bundled,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	Category    string `json:"category,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	// Requirements 是安装前就能确定的静态依赖（login、settings），供选择列表提示。
+	Requirements moduleRequirements `json:"requirements,omitempty"`
+	API          int                `json:"api"`
+	Adult        bool               `json:"adult"`
+	Repo         string             `json:"repo"`
+	Tag          string             `json:"tag"`
+	Path         string             `json:"path,omitempty"`
+	SHA256       map[string]string  `json:"sha256"`
+	Bundled      bool               `json:"bundled,omitempty"`
 }
 
 func (entry moduleIndexEntry) usable() bool {
@@ -109,6 +111,7 @@ func parseModuleIndex(raw []byte) ([]moduleIndexEntry, error) {
 		}
 		entry.Category = normalizeModuleCategory(entry.Category)
 		entry.Kind = normalizeModuleKind(entry.Kind)
+		entry.Requirements = normalizeModuleRequirements(entry.Requirements)
 		if pos, exists := positions[entry.ID]; exists {
 			if prefersIndexEntry(entry, entries[pos]) {
 				entries[pos] = entry

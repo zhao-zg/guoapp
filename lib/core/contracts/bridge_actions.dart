@@ -41,6 +41,7 @@ abstract final class BridgeAction {
   static const String localPlayback = 'localPlayback';
   static const String metadata = 'metadata';
   static const String moduleIndex = 'moduleIndex';
+  static const String moduleProbe = 'moduleProbe';
   static const String moduleRepository = 'moduleRepository';
   static const String moduleSettings = 'moduleSettings';
   static const String modules = 'modules';

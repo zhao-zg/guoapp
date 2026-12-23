@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -11,6 +12,8 @@ import '../../features/bridge/core_bridge.dart';
 import '../../features/sync/lan_module_server.dart';
 import '../../features/storage/local_store.dart';
 import '../../features/sources/module_category.dart';
+import '../../features/sources/module_health_runner.dart';
+import '../../features/sources/module_probe.dart';
 import '../../core/models.dart';
 import '../../features/sources/source_account.dart';
 import '../../features/sources/source_modules.dart';
@@ -19,6 +22,7 @@ import '../settings/settings_rows.dart';
 import '../settings/source_access_page.dart';
 import '../settings/source_verify_page.dart';
 import 'lan_transfer_dialog.dart';
+import 'module_health_views.dart';
 import 'module_install.dart';
 import 'module_repository_page.dart';
 import '../settings/source_account_view.dart';
@@ -98,6 +102,7 @@ class _ModulesPageState extends State<ModulesPage>
   final _groupFocus = [for (final _ in _tabLabels) FocusNode()];
   var _detailFocused = false;
   ModuleCategory? _categoryFilter;
+  ModuleHealthRunner? _health;
 
   LocalStore get _store => widget.store;
 
@@ -105,10 +110,25 @@ class _ModulesPageState extends State<ModulesPage>
 
   bool get _canInstall => _store.profile.admin && !_store.locked && !_busy;
 
+  bool get _healthRunning => _health?.running ?? false;
+
+  ModuleHealthRunner _ensureHealth() {
+    final existing = _health;
+    if (existing != null) return existing;
+    final runner = ModuleHealthRunner(repository: _repository, store: _store)
+      ..addListener(_healthChanged);
+    return _health = runner;
+  }
+
+  void _healthChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensureHealth();
       _refresh();
       _loadIndex();
     });
@@ -116,6 +136,8 @@ class _ModulesPageState extends State<ModulesPage>
 
   @override
   void dispose() {
+    _health?.removeListener(_healthChanged);
+    _health?.dispose();
     _tabs.dispose();
     _groupsScope.dispose();
     _detailScope.dispose();
@@ -147,6 +169,9 @@ class _ModulesPageState extends State<ModulesPage>
       module: module,
       update: _updateFor(module, latest[module.id]),
       enabled: _store.sourceEnabled(module.id),
+      health: _store.moduleHealth[module.id],
+      probing: _health?.isProbing(module.id) ?? false,
+      requirements: moduleSiteRequirements(SourceSite.byId(module.id)),
       onToggle: _toggleFor(module),
       admin: _store.profile.admin,
       revision: _revision,
@@ -295,6 +320,7 @@ class _ModulesPageState extends State<ModulesPage>
                   _IndexCard(
                     entry: entry,
                     records: missing[entry.id],
+                    requirements: entry.requirements,
                     onInstall: enabled ? () => _installIndexed(entry) : null,
                   ),
               ],
@@ -348,6 +374,12 @@ class _ModulesPageState extends State<ModulesPage>
     onPressed: _openSourceAccess,
   );
 
+  Widget _probeButton() => BarButton(
+    icon: Icons.network_check_rounded,
+    tooltip: tr('检测站源可用性'),
+    onPressed: _canProbe ? _probeAll : null,
+  );
+
   Widget _verifyButton() => BarButton(
     icon: Icons.verified_user_outlined,
     tooltip: tr('站源人机验证'),
@@ -392,7 +424,7 @@ class _ModulesPageState extends State<ModulesPage>
 
   Widget _body() => Column(
     children: [
-      if (_busy) const LinearProgressIndicator(),
+      if (_busy || _healthRunning) const LinearProgressIndicator(),
       Expanded(
         child: TabBarView(
           controller: _tabs,
@@ -521,12 +553,13 @@ class _ModulesPageState extends State<ModulesPage>
               ),
               _verifyButton(),
               _accessButton(),
+              _probeButton(),
               ?_refreshButton(),
             ],
           ),
         ),
       ),
-      if (_busy) const LinearProgressIndicator(),
+      if (_busy || _healthRunning) const LinearProgressIndicator(),
       Expanded(
         child: KeyedSubtree(key: ValueKey(_tabs.index), child: _content()),
       ),
@@ -579,6 +612,7 @@ class _ModulesPageState extends State<ModulesPage>
               actions: [
                 _verifyButton(),
                 _accessButton(),
+                _probeButton(),
                 ?_refreshButton(),
                 const SizedBox(width: 8),
               ],

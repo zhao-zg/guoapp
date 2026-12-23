@@ -10,6 +10,7 @@ import '../app_scope.dart';
 import '../widgets/category_filter.dart';
 import '../widgets/content_rating_badge.dart';
 import '../widgets/focus_ring.dart';
+import 'module_health_views.dart';
 import 'module_install.dart';
 
 var _offered = false;
@@ -324,6 +325,13 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
                         ContentRatingBadge(adult: entry.adult, compact: true),
                       ],
                     ),
+                    if (entry.requirements.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: ModuleRequirementBadges(
+                          requirements: entry.requirements,
+                        ),
+                      ),
                     if (entry.description.isNotEmpty)
                       Text(
                         entry.description,

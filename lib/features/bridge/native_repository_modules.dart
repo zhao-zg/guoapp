@@ -30,6 +30,18 @@ mixin _ModulesRepository on _NativeRepositoryBase {
   }
 
   @override
+  Future<ModuleProbeResult> probeModule(String source) async {
+    final result = await _call({
+      'action': BridgeAction.moduleProbe,
+      'source': source,
+    });
+    return ModuleProbeResult.fromJson({
+      ...result,
+      if ((result['source'] as String? ?? '').isEmpty) 'source': source,
+    });
+  }
+
+  @override
   Future<ModulePreparation> prepareModule({
     String file = '',
     String url = '',

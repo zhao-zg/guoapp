@@ -18,12 +18,14 @@ import '../../storage/local_snapshot.dart';
 import '../../core/models.dart';
 import '../../core/page_animation.dart';
 import '../player/playback_preferences.dart';
+import '../sources/module_probe.dart';
 import '../../core/theme_color.dart';
 import '../sync/webdav_sync_data.dart';
 
 part 'local_store_bootstrap.dart';
 part 'local_store_persistence.dart';
 part 'local_store_settings.dart';
+part 'local_store_module_health.dart';
 part 'local_store_library.dart';
 part 'local_store_sync.dart';
 part 'local_store_profiles.dart';

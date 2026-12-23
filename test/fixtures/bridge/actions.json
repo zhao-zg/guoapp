@@ -169,6 +169,10 @@
       "timeoutMs": 60000,
       "read": "readNone"
     },
+    "moduleProbe": {
+      "timeoutMs": 45000,
+      "read": "readNone"
+    },
     "moduleRepository": {
       "timeoutMs": 60000,
       "read": "readNone"

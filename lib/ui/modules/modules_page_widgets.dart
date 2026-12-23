@@ -143,6 +143,9 @@ class _InstalledCard extends StatelessWidget {
     required this.module,
     required this.update,
     required this.enabled,
+    required this.health,
+    required this.probing,
+    required this.requirements,
     required this.onToggle,
     required this.admin,
     required this.revision,
@@ -153,6 +156,9 @@ class _InstalledCard extends StatelessWidget {
   final SourceModule module;
   final ModuleIndexEntry? update;
   final bool enabled;
+  final ModuleHealth? health;
+  final bool probing;
+  final List<String> requirements;
   final ValueChanged<bool>? onToggle;
   final bool admin;
   final int revision;
@@ -173,7 +179,13 @@ class _InstalledCard extends StatelessWidget {
         if (module.error.isNotEmpty)
           Text(module.error, style: TextStyle(color: colors.error))
         else ...[
+          if (requirements.isNotEmpty) ...[
+            ModuleRequirementBadges(requirements: requirements),
+            const SizedBox(height: 4),
+          ],
           if (module.description.isNotEmpty) Text(module.description),
+          const SizedBox(height: 4),
+          ModuleHealthStatus(health: health, probing: probing),
           if (update case final update?)
             Text(
               tr('可更新到 {0}', [update.version]),
@@ -241,10 +253,12 @@ class _IndexCard extends StatelessWidget {
   const _IndexCard({
     required this.entry,
     required this.records,
+    required this.requirements,
     required this.onInstall,
   });
   final ModuleIndexEntry entry;
   final String? records;
+  final List<String> requirements;
   final VoidCallback? onInstall;
 
   @override
@@ -256,6 +270,10 @@ class _IndexCard extends StatelessWidget {
       version: entry.version,
       id: entry.id,
       body: [
+        if (requirements.isNotEmpty) ...[
+          ModuleRequirementBadges(requirements: requirements),
+          const SizedBox(height: 4),
+        ],
         if (entry.description.isNotEmpty) Text(entry.description),
         if (records != null)
           Text(

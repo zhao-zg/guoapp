@@ -157,7 +157,8 @@ func bundledIndexEntries() []moduleIndexEntry {
 		catalog := moduleCatalogForManifest(module.manifest)
 		entries = append(entries, moduleIndexEntry{ID: module.manifest.ID, Name: module.manifest.Name, Version: module.manifest.Version,
 			Description: module.manifest.Description, Category: catalog.Category, Kind: catalog.Kind,
-			API: module.manifest.API, Adult: *module.manifest.Adult, Bundled: true})
+			Requirements: moduleManifestRequirements(module.manifest),
+			API:          module.manifest.API, Adult: *module.manifest.Adult, Bundled: true})
 	}
 	sort.Slice(entries, func(a, b int) bool { return entries[a].ID < entries[b].ID })
 	return entries

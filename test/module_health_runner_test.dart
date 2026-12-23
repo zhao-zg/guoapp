@@ -1,0 +1,98 @@
+import 'package:buliao_app/core/app_language.dart';
+import 'package:buliao_app/features/bridge/core_bridge.dart';
+import 'package:buliao_app/features/sources/module_health_runner.dart';
+import 'package:buliao_app/features/sources/module_probe.dart';
+import 'package:buliao_app/features/storage/local_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fakes.dart';
+
+class _ProbeRepository extends FakeRepository {
+  final calls = <String>[];
+  final responses = <String, Future<ModuleProbeResult> Function()>{};
+
+  @override
+  Future<ModuleProbeResult> probeModule(String source) {
+    calls.add(source);
+    final handler = responses[source];
+    if (handler == null) {
+      return Future.value(
+        ModuleProbeResult(source: source, state: ModuleProbeState.ok, items: 3),
+      );
+    }
+    return handler();
+  }
+}
+
+void main() {
+  setUp(() => applyLanguage('zh'));
+  tearDown(() => applyLanguage('zh'));
+
+  test('自动检测只测缺失或过期的记录，强制检测全部重测', () async {
+    final store = await openStore();
+    final repository = _ProbeRepository();
+    final now = DateTime(2026, 12, 23, 12);
+    await store.setModuleHealth(
+      'fresh',
+      ModuleHealth(
+        state: ModuleProbeState.ok,
+        checkedAt: now.subtract(const Duration(hours: 1)),
+        items: 1,
+      ),
+    );
+    final runner = ModuleHealthRunner(
+      repository: repository,
+      store: store,
+      now: () => now,
+    );
+    addTearDown(runner.dispose);
+
+    final probed = await runner.run(['fresh', 'missing', 'missing']);
+    expect(probed, 1);
+    expect(repository.calls, ['missing']);
+    expect(store.moduleHealth['missing']!.state, ModuleProbeState.ok);
+    expect(store.moduleHealth['missing']!.items, 3);
+
+    repository.calls.clear();
+    final forced = await runner.run(['fresh', 'missing'], force: true);
+    expect(forced, 2);
+    expect(repository.calls.toSet(), {'fresh', 'missing'});
+  });
+
+  test('自动检测有数量上限，探测失败会记录原因', () async {
+    final store = await openStore();
+    final repository = _ProbeRepository();
+    repository.responses['boom'] = () async => throw AppFailure('站点维护中');
+    final runner = ModuleHealthRunner(
+      repository: repository,
+      store: store,
+      now: () => DateTime(2026, 12, 23),
+    );
+    addTearDown(runner.dispose);
+
+    final probed = await runner.run(['a', 'boom', 'c', 'd'], limit: 2);
+    expect(probed, 2);
+    expect(repository.calls, ['a', 'boom']);
+    final health = store.moduleHealth['boom']!;
+    expect(health.state, ModuleProbeState.failed);
+    expect(health.error, '站点维护中');
+    expect(store.moduleHealth['c'], isNull);
+  });
+
+  test('检测记录在本地用户重新打开后仍保留', () async {
+    final store = await openStore();
+    await store.setModuleHealth(
+      'demo',
+      ModuleHealth(
+        state: ModuleProbeState.ok,
+        checkedAt: DateTime(2026, 12, 23),
+        items: 4,
+      ),
+    );
+    final restarted = await restartStore(store);
+    final health = restarted.moduleHealth['demo'];
+    expect(health, isNotNull);
+    expect(health!.state, ModuleProbeState.ok);
+    expect(health.items, 4);
+  });
+}

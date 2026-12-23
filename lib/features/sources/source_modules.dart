@@ -1,4 +1,5 @@
 import '../../core/app_language.dart';
+import 'module_probe.dart';
 
 class DynamicHostPolicy {
   const DynamicHostPolicy({
@@ -206,6 +207,7 @@ class ModuleIndexEntry {
     this.repo = '',
     this.adult = false,
     this.bundled = false,
+    this.requirements = const [],
   });
   factory ModuleIndexEntry.fromJson(Map<String, dynamic> json) =>
       ModuleIndexEntry(
@@ -218,6 +220,12 @@ class ModuleIndexEntry {
         repo: json['repo'] as String? ?? '',
         adult: json['adult'] == true,
         bundled: json['bundled'] == true,
+        requirements: normalizeModuleRequirements(
+          switch (json['requirements']) {
+            final List<Object?> list => list,
+            _ => const [],
+          },
+        ),
       );
   final String id;
   final String name;
@@ -228,6 +236,9 @@ class ModuleIndexEntry {
   final String repo;
   final bool adult;
   final bool bundled;
+
+  /// 安装前就能确定的静态依赖：login（需登录）、settings（需配置）。
+  final List<String> requirements;
 }
 
 class ModuleRepositoryRecord {

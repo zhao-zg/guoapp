@@ -123,8 +123,16 @@ https://raw.githubusercontent.com/<repo>/<tag>/modules/foo/main.js
 
 `category`、`kind` 是格式 1 的可选追加字段，旧版应用会忽略它们，不需要提升格式版本。
 
+`requirements` 同样是可选追加字段，由 `update_index.py` 从 `manifest.json` 推导，供应用在选择列表里提示「需登录」（清单声明了 `auth.url`）或「需配置」（清单声明了设置项）；缺失或空数组表示没有已知依赖。应用会忽略未知值，旧版应用忽略整个字段。
+
+## 可用性检测
+
+模块列表里的 `requirements` 只说明静态依赖；站点能否真正返回内容只能在安装后探测。应用在模块页后台低并发调用 `moduleProbe`（先看首页目录，没有内容再看分类）把结果缓存在本地设置里，失败只作为提示、不影响选择和启用。
+
 ## 生成
 
 索引仓库的 `scripts/update_index.py` 按 `modules.json` 里列出的仓库拉取最新 Release：根目录有 `manifest.json` 时按单模块处理，否则扫描第一层子目录，逐个校验并写成带 `path` 的条目。
 
 `modules.json` 的 `repos` 列出仓库，`categories` 为旧模块提供集中分类映射。生成器为每个条目写入 `category` 与推导出的 `kind`，并在写出 `index.json` 前校验所有条目的字段。
+
+> AI生成

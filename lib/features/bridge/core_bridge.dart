@@ -26,6 +26,7 @@ import '../update/app_update.dart';
 import '../sources/source_account.dart';
 import '../sources/slider_captcha_solver.dart';
 import '../sources/source_modules.dart';
+import '../sources/module_probe.dart';
 import '../sources/web_verify.dart';
 import '../../core/contracts/bridge_actions.dart';
 

@@ -5,6 +5,36 @@ extension _ModulesPageActions on _ModulesPageState {
     if (!_tabs.indexIsChanging) _setState(() {});
   }
 
+  bool get _canProbe =>
+      _store.profile.admin &&
+      !_store.locked &&
+      !_healthRunning &&
+      (_modules?.any(_probeReady) ?? false);
+
+  static bool _probeReady(SourceModule module) =>
+      module.error.isEmpty && SourceSite.isAvailable(module.id);
+
+  List<String> _probeSources([List<SourceModule>? modules]) => [
+    for (final module in modules ?? _modules ?? const <SourceModule>[])
+      if (_probeReady(module)) module.id,
+  ];
+
+  /// 打开模块页或装完模块后自动补测缺失/过期的记录，数量有上限，不阻塞界面。
+  void _autoProbeHealth(List<SourceModule> modules) {
+    if (!mounted) return;
+    final sources = _probeSources(modules);
+    if (sources.isEmpty) return;
+    unawaited(_ensureHealth().run(sources, limit: 24));
+  }
+
+  Future<void> _probeAll() async {
+    final sources = _probeSources();
+    if (sources.isEmpty) return;
+    final probed = await _ensureHealth().run(sources, force: true);
+    if (!mounted || probed == 0) return;
+    _show(tr('已重新检测 {0} 个站源的可用性', [probed]));
+  }
+
   Future<void> _refresh() async {
     try {
       final modules = await _repository.modules();
@@ -14,6 +44,7 @@ extension _ModulesPageActions on _ModulesPageState {
           _error = null;
           _revision++;
         });
+        _autoProbeHealth(modules);
       }
     } catch (failure) {
       if (mounted) _setState(() => _error = '$failure');

@@ -119,6 +119,9 @@ func init() {
 	registerAction("moduleIndex", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, _ emptyRequest) (map[string]any, error) {
 		return engine.moduleStore(ctx)
 	})
+	registerAction("moduleProbe", 45*time.Second, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request moduleProbeRequest) (moduleProbeResult, error) {
+		return engine.probeModule(ctx, request.Source)
+	})
 	registerAction("moduleRepository", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, _ emptyRequest) (map[string]any, error) {
 		return engine.moduleRepositoryStatus(), nil
 	})
