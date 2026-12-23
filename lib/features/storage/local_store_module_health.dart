@@ -16,9 +16,17 @@ extension LocalStoreModuleHealth on LocalStore {
     return result;
   }
 
-  Future<void> setModuleHealth(String source, ModuleHealth health) {
+  Future<void> setModuleHealth(String source, ModuleHealth health) =>
+      setModuleHealthBatch({if (source.isNotEmpty) source: health});
+
+  /// 一次写入一批检测结果，少写几次设置文件。
+  Future<void> setModuleHealthBatch(Map<String, ModuleHealth> results) {
     return _queue(() async {
-      final next = {...moduleHealth, if (source.isNotEmpty) source: health};
+      final next = {
+        ...moduleHealth,
+        for (final entry in results.entries)
+          if (entry.key.isNotEmpty) entry.key: entry.value,
+      };
       final encoded = <String, Object?>{
         for (final entry in next.entries) entry.key: entry.value.toJson(),
       };

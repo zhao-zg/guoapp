@@ -8,7 +8,7 @@ import '../bridge/core_bridge.dart';
 import '../storage/local_store.dart';
 import 'module_probe.dart';
 
-/// 后台检测已安装模块能否返回内容：低并发、结果写入本地设置、过期后自动重测。
+/// 后台检测已安装模块能否返回内容：按批并发探测、结果写入本地设置、过期后自动重测。
 /// 检测放在原生侧执行，被关闭的站源也能检测；失败只作为提示，不影响选择和启用。
 class ModuleHealthRunner extends ChangeNotifier {
   ModuleHealthRunner({
@@ -16,8 +16,8 @@ class ModuleHealthRunner extends ChangeNotifier {
     required this.store,
     DateTime Function()? now,
     this.maxAge = moduleHealthMaxAge,
-    this.concurrency = 3,
-    this.probeTimeout = const Duration(seconds: 45),
+    this.concurrency = 6,
+    this.probeTimeout = const Duration(seconds: 10),
   }) : _now = now ?? DateTime.now;
 
   final AppRepository repository;
@@ -73,25 +73,27 @@ class ModuleHealthRunner extends ChangeNotifier {
     _total = pending.length;
     _done = 0;
     _notify();
-    var next = 0;
-    Future<void> worker() async {
-      while (generation == _generation && next < pending.length) {
-        final source = pending[next++];
-        _active.add(source);
-        _notify();
-        final health = await _probe(source);
-        _active.remove(source);
-        if (generation != _generation || _disposed) break;
-        try {
-          await store.setModuleHealth(source, health);
-        } catch (_) {}
-        _done += 1;
-        _notify();
-      }
+    final step = math.max(1, concurrency);
+    for (var start = 0; start < pending.length; start += step) {
+      if (generation != _generation || _disposed) break;
+      final batch = pending.sublist(
+        start,
+        math.min(start + step, pending.length),
+      );
+      _active.addAll(batch);
+      _notify();
+      final results = await Future.wait([for (final s in batch) _probe(s)]);
+      _active.removeAll(batch);
+      if (generation != _generation || _disposed) break;
+      try {
+        await store.setModuleHealthBatch({
+          for (var index = 0; index < batch.length; index++)
+            batch[index]: results[index],
+        });
+      } catch (_) {}
+      _done += batch.length;
+      _notify();
     }
-
-    final workers = math.min(concurrency, pending.length);
-    await Future.wait([for (var index = 0; index < workers; index++) worker()]);
     if (generation == _generation) {
       _running = false;
       _notify();

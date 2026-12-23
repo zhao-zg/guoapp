@@ -92,7 +92,8 @@ module.exports = {
 	if got := probeProvider(ctx, "probehome", home); got.State != moduleProbeOK || got.Items != 1 || got.Error != "" {
 		t.Fatalf("home probe = %+v", got)
 	}
-	fallback := probeTestProvider(t, "probefallback", `
+	// 简化后只探测首页：首页为空就记为未返回内容，不再额外拉分类。
+	empty := probeTestProvider(t, "probefallback", `
 module.exports = {
   categories() { return [{ id: "c1", name: "分类一" }, { id: "c2", name: "分类二" }]; },
   catalogPage(page, category) {
@@ -100,16 +101,8 @@ module.exports = {
     return { items: [], hasMore: false };
   },
 };`)
-	if got := probeProvider(ctx, "probefallback", fallback); got.State != moduleProbeOK || got.Items != 2 {
-		t.Fatalf("category probe = %+v", got)
-	}
-	empty := probeTestProvider(t, "probeempty", `
-module.exports = {
-  categories() { return [{ id: "c1", name: "分类" }]; },
-  catalogPage() { return { items: [], hasMore: false }; },
-};`)
-	if got := probeProvider(ctx, "probeempty", empty); got.State != moduleProbeEmpty || got.Error != "" {
-		t.Fatalf("empty probe = %+v", got)
+	if got := probeProvider(ctx, "probefallback", empty); got.State != moduleProbeEmpty || got.Error != "" {
+		t.Fatalf("home-empty probe = %+v", got)
 	}
 	failed := probeTestProvider(t, "probefailed", `
 module.exports = {

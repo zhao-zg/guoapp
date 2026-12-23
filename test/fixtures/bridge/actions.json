@@ -85,6 +85,10 @@
       "timeoutMs": 60000,
       "read": "readNone"
     },
+    "downloadUpdate": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
     "downloads": {
       "timeoutMs": 60000,
       "read": "readNone"
@@ -286,6 +290,10 @@
       "read": "readNone"
     },
     "updateBundledModules": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
+    "updateDownloadStatus": {
       "timeoutMs": 60000,
       "read": "readNone"
     },

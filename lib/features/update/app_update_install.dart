@@ -3,6 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../../core/app_language.dart';
+import '../bridge/core_bridge.dart';
+import 'app_update_download.dart';
+
+part 'desktop_update_install.dart';
+
 /// 应用内更新的下载进度。
 class UpdateInstallProgress {
   const UpdateInstallProgress({this.received = 0, this.total = 0});
@@ -43,7 +49,8 @@ class UpdateInstall {
 
   static const _channel = MethodChannel('duanju/update');
 
-  static bool get supported => Platform.isAndroid;
+  static bool get supported =>
+      Platform.isAndroid || DesktopUpdateInstall.supported;
 
   static final _progress = StreamController<UpdateInstallProgress>.broadcast();
   static final _status = StreamController<UpdateInstallOutcome>.broadcast();
@@ -96,8 +103,19 @@ class UpdateInstall {
   static Future<UpdateInstallResult> install({
     required String url,
     required String version,
+    String fallbackUrl = '',
+    AppRepository? repository,
   }) async {
-    if (!supported) {
+    if (DesktopUpdateInstall.supported && repository != null) {
+      return DesktopUpdateInstall.install(
+        repository: repository,
+        url: url,
+        fallbackUrl: fallbackUrl,
+        version: version,
+        onProgress: _progress.add,
+      );
+    }
+    if (!Platform.isAndroid) {
       return const UpdateInstallResult(
         UpdateInstallOutcome.failed,
         'unsupported',

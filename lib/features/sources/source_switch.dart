@@ -23,12 +23,20 @@ class SourceSwitcher {
   SourceSwitcher({
     required this.repository,
     required this.sites,
-    this.timeout = const Duration(seconds: 8),
+    this.timeout = const Duration(seconds: 5),
+    this.unavailable,
+    this.onUpdate,
   });
 
   final AppRepository repository;
   final List<SourceSite> sites;
   final Duration timeout;
+
+  /// 已知不可用的站源（模块健康检测结果）：换源查找时直接跳过，不白等超时。
+  final bool Function(String source)? unavailable;
+
+  /// 每有一个站源返回候选就回调一次当前合并结果，界面可以先展示先到的候选。
+  final void Function(List<SourceAlternative> items)? onUpdate;
 
   /// 找出其它站源里的同一部剧，按贴合度、站源顺序、集数接近程度排序。
   ///
@@ -38,38 +46,51 @@ class SourceSwitcher {
     if (key.isEmpty) return const [];
     final targets = [
       for (final site in sites)
-        if (site.available && site.id != drama.source) site,
+        if (site.available &&
+            site.id != drama.source &&
+            !(unavailable?.call(site.id) ?? false))
+          site,
     ];
     if (targets.isEmpty) return const [];
-    final found = await Future.wait([
-      for (final site in targets) _probe(site, drama, key),
-    ]);
-    final list = [for (final rows in found) ...rows];
     final order = {
       for (var index = 0; index < targets.length; index += 1)
         targets[index].id: index,
     };
-    // 先按站源排（站源之间按各自最贴的一条），再在站源内部按贴合度排，
-    // 这样列表读起来是「一个源一组」，而不是各源条目交叉出现。
-    final best = <String, int>{};
-    for (final item in list) {
-      final current = best[item.site.id];
-      if (current == null || item.rank < current) {
-        best[item.site.id] = item.rank;
+    final rows = <SourceAlternative>[];
+    List<SourceAlternative> sorted() {
+      final list = [...rows];
+      // 先按站源排（站源之间按各自最贴的一条），再在站源内部按贴合度排，
+      // 这样列表读起来是「一个源一组」，而不是各源条目交叉出现。
+      final best = <String, int>{};
+      for (final item in list) {
+        final current = best[item.site.id];
+        if (current == null || item.rank < current) {
+          best[item.site.id] = item.rank;
+        }
       }
+      list.sort((a, b) {
+        final byBest = (best[a.site.id] ?? 0).compareTo(best[b.site.id] ?? 0);
+        if (byBest != 0) return byBest;
+        final bySite = (order[a.site.id] ?? 0).compareTo(order[b.site.id] ?? 0);
+        if (bySite != 0) return bySite;
+        if (a.rank != b.rank) return a.rank.compareTo(b.rank);
+        final gapA = _episodeGap(a.drama, drama);
+        final gapB = _episodeGap(b.drama, drama);
+        if (gapA != gapB) return gapA.compareTo(gapB);
+        return a.drama.title.compareTo(b.drama.title);
+      });
+      return list.length > limit ? list.sublist(0, limit) : list;
     }
-    list.sort((a, b) {
-      final byBest = (best[a.site.id] ?? 0).compareTo(best[b.site.id] ?? 0);
-      if (byBest != 0) return byBest;
-      final bySite = (order[a.site.id] ?? 0).compareTo(order[b.site.id] ?? 0);
-      if (bySite != 0) return bySite;
-      if (a.rank != b.rank) return a.rank.compareTo(b.rank);
-      final gapA = _episodeGap(a.drama, drama);
-      final gapB = _episodeGap(b.drama, drama);
-      if (gapA != gapB) return gapA.compareTo(gapB);
-      return a.drama.title.compareTo(b.drama.title);
-    });
-    return list.length > limit ? list.sublist(0, limit) : list;
+
+    await Future.wait([
+      for (final site in targets)
+        _probe(site, drama, key).then((found) {
+          if (found.isEmpty) return;
+          rows.addAll(found);
+          onUpdate?.call(sorted());
+        }),
+    ]);
+    return sorted();
   }
 
   Future<List<SourceAlternative>> _probe(

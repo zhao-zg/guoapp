@@ -19,12 +19,12 @@ extension _ModulesPageActions on _ModulesPageState {
       if (_probeReady(module)) module.id,
   ];
 
-  /// 打开模块页或装完模块后自动补测缺失/过期的记录，数量有上限，不阻塞界面。
+  /// 打开模块页或装完模块后自动补测缺失/过期的记录，一次全部跑完，不阻塞界面。
   void _autoProbeHealth(List<SourceModule> modules) {
     if (!mounted) return;
     final sources = _probeSources(modules);
     if (sources.isEmpty) return;
-    unawaited(_ensureHealth().run(sources, limit: 24));
+    unawaited(_ensureHealth().run(sources));
   }
 
   Future<void> _probeAll() async {

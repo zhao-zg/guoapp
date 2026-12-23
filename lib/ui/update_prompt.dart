@@ -143,6 +143,7 @@ Future<_UpdateChoice?> _askUpdate(
   required bool manual,
 }) {
   final hasDirect = update.downloadUrl.isNotEmpty;
+  final television = AppScope.of(context).television;
   return showDialog<_UpdateChoice>(
     context: context,
     builder: (dialogContext) => AlertDialog(
@@ -157,7 +158,7 @@ Future<_UpdateChoice?> _askUpdate(
           if (!manual) (_UpdateChoice.mute, tr('不再提醒')),
           if (!manual) (_UpdateChoice.skip, tr('忽略此版本')),
           (_UpdateChoice.dismiss, tr('忽略')),
-          if (hasDirect) (_UpdateChoice.openPage, tr('打开发布页')),
+          if (hasDirect && !television) (_UpdateChoice.openPage, tr('打开发布页')),
         ])
           FocusRing(
             radius: 20,
@@ -172,7 +173,9 @@ Future<_UpdateChoice?> _askUpdate(
             autofocus: true,
             onPressed: () => Navigator.pop(
               dialogContext,
-              hasDirect ? _UpdateChoice.install : _UpdateChoice.openPage,
+              hasDirect || television
+                  ? _UpdateChoice.install
+                  : _UpdateChoice.openPage,
             ),
             child: Text(hasDirect ? tr('立即更新') : tr('更新')),
           ),
@@ -183,12 +186,18 @@ Future<_UpdateChoice?> _askUpdate(
 }
 
 Future<void> _startUpdate(BuildContext context, AppUpdate update) async {
-  if (!UpdateInstall.supported || update.downloadUrl.isEmpty) {
-    if (update.downloadUrl.isEmpty) {
-      await _openRelease(context, update.url);
+  if (update.downloadUrl.isEmpty) {
+    if (UpdateInstall.supported) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('下载安装包失败，请稍后重试'))));
     } else {
-      await _openMirrorDownload(context, update);
+      await _openRelease(context, update.url);
     }
+    return;
+  }
+  if (!UpdateInstall.supported) {
+    await _openMirrorDownload(context, update);
     return;
   }
   final repository = AppScope.of(context).repository;
@@ -214,25 +223,32 @@ Future<void> _startUpdate(BuildContext context, AppUpdate update) async {
           content: Text(
             outcome == UpdateInstallOutcome.installing
                 ? tr('已开始安装，请在系统弹窗里确认')
-                : tr('未获得安装权限，已改为打开发布页'),
+                : tr('未获得安装权限，请重新更新并允许安装未知应用'),
           ),
         ),
       );
-    if (outcome != UpdateInstallOutcome.installing) {
-      unawaited(_openRelease(context, update.url));
-    }
   });
   final result = await showDialog<UpdateInstallResult>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _UpdateDownloadDialog(url: url, version: update.version),
+    builder: (_) => _UpdateDownloadDialog(
+      url: url,
+      fallbackUrl: update.downloadUrl,
+      version: update.version,
+      repository: repository,
+    ),
   );
   if (!context.mounted) return;
   switch (result?.outcome ?? UpdateInstallOutcome.failed) {
     case UpdateInstallOutcome.installing:
+      final message = result?.message ?? '';
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(tr('已开始安装，请在系统弹窗里确认'))));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message.isEmpty ? tr('已开始安装，请在系统弹窗里确认') : message),
+          ),
+        );
     case UpdateInstallOutcome.permissionRequired:
       messenger
         ..hideCurrentSnackBar()
@@ -240,8 +256,7 @@ Future<void> _startUpdate(BuildContext context, AppUpdate update) async {
     case UpdateInstallOutcome.denied:
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(tr('未获得安装权限，已改为打开发布页'))));
-      await _openRelease(context, update.url);
+        ..showSnackBar(SnackBar(content: Text(tr('未获得安装权限，请重新更新并允许安装未知应用'))));
     case UpdateInstallOutcome.failed:
       final message = result?.message ?? '';
       messenger
@@ -250,20 +265,26 @@ Future<void> _startUpdate(BuildContext context, AppUpdate update) async {
           SnackBar(
             content: Text(
               message.isEmpty || message == 'unsupported'
-                  ? tr('下载安装包失败，已改为打开发布页')
+                  ? tr('下载安装包失败，请稍后重试')
                   : tr('下载安装包失败：{0}', [message]),
             ),
           ),
         );
-      await _openRelease(context, update.url);
   }
 }
 
 class _UpdateDownloadDialog extends StatefulWidget {
-  const _UpdateDownloadDialog({required this.url, required this.version});
+  const _UpdateDownloadDialog({
+    required this.url,
+    required this.fallbackUrl,
+    required this.version,
+    required this.repository,
+  });
 
   final String url;
+  final String fallbackUrl;
   final String version;
+  final AppRepository repository;
 
   @override
   State<_UpdateDownloadDialog> createState() => _UpdateDownloadDialogState();
@@ -292,7 +313,9 @@ class _UpdateDownloadDialogState extends State<_UpdateDownloadDialog> {
   Future<void> _run() async {
     final result = await UpdateInstall.install(
       url: widget.url,
+      fallbackUrl: widget.fallbackUrl,
       version: widget.version,
+      repository: widget.repository,
     );
     if (!mounted) return;
     Navigator.of(context).pop(result);

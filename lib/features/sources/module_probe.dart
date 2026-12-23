@@ -104,6 +104,10 @@ class ModuleHealth {
 
 const moduleHealthMaxAge = Duration(hours: 12);
 
+/// 已检测但没能确认可用：选择列表和卡片上统一标成「不可用」。
+bool moduleHealthUnavailable(ModuleHealth? health) =>
+    health != null && health.state != ModuleProbeState.ok;
+
 bool moduleHealthIsStale(
   ModuleHealth? health,
   DateTime now, {

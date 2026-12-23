@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:buliao_app/core/models.dart';
 import 'package:buliao_app/features/sources/source_switch.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,9 @@ class _SwitchRepository extends FakeRepository {
   /// 直接抛错的站源，验证换源候选不受单个源拖累。
   final String broken;
 
+  /// 实际发出搜索请求的站源，验证已不可用的站源被跳过。
+  final calls = <String>[];
+
   @override
   Future<CatalogPage> catalog(
     String source, {
@@ -22,9 +27,26 @@ class _SwitchRepository extends FakeRepository {
     String lane = '',
     bool force = false,
   }) async {
+    calls.add(source);
     if (source == broken) throw StateError('站点挂了');
     return CatalogPage(pages[source] ?? const []);
   }
+}
+
+class _PendingRepository extends FakeRepository {
+  _PendingRepository(this.responses);
+
+  final Map<String, Future<CatalogPage>> responses;
+
+  @override
+  Future<CatalogPage> catalog(
+    String source, {
+    int page = 1,
+    String query = '',
+    String category = '',
+    String lane = '',
+    bool force = false,
+  }) => responses[source] ?? Future.value(CatalogPage(const []));
 }
 
 void main() {
@@ -92,5 +114,46 @@ void main() {
       sites: const [jinying, SourceSite('hongguo', '红果', '')],
     );
     expect(await finder.find(current), isEmpty);
+  });
+
+  test('已知不可用的站源换源查找时直接跳过，不白等超时', () async {
+    final current = drama('now', source: 'hongguo', title: '庆余年');
+    final repository = _SwitchRepository({
+      'jinying': [drama('hit', source: 'jinying', title: '庆余年')],
+      'mdzy': [drama('other', source: 'mdzy', title: '庆余年')],
+    });
+    final finder = SourceSwitcher(
+      repository: repository,
+      sites: const [jinying, mdzy, SourceSite('hongguo', '红果', '')],
+      unavailable: (source) => source == 'jinying',
+    );
+    final found = await finder.find(current);
+    expect([for (final item in found) item.site.id], ['mdzy']);
+    expect(repository.calls, ['mdzy']);
+  });
+
+  test('先返回的站源候选立即回传，不用等最慢的站源', () async {
+    final current = drama('now', source: 'hongguo', title: '庆余年');
+    final slow = Completer<CatalogPage>();
+    final updates = <List<String>>[];
+    final finder = SourceSwitcher(
+      repository: _PendingRepository({
+        'mdzy': Future.value(
+          CatalogPage([drama('hit', source: 'mdzy', title: '庆余年')]),
+        ),
+        'jinying': slow.future,
+      }),
+      sites: const [jinying, mdzy, SourceSite('hongguo', '红果', '')],
+      onUpdate: (items) =>
+          updates.add([for (final item in items) item.drama.id]),
+    );
+    final future = finder.find(current);
+    await Future<void>.delayed(Duration.zero);
+    expect(updates, [
+      ['mdzy:hit'],
+    ]);
+    slow.complete(CatalogPage([]));
+    final found = await future;
+    expect([for (final item in found) item.drama.id], ['mdzy:hit']);
   });
 }

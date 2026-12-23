@@ -1093,6 +1093,7 @@ const englishTexts = <String, String>{
   '按住画面或方向键时的临时倍速': 'Temporary speed while holding screen or keys',
   '默认清晰度': 'Default quality',
   '默认画面比例': 'Default aspect ratio',
+  '不可用': 'Unavailable',
   '不可用时自动使用源站画质': 'Uses source quality if unavailable',
   '自动（优先高清）': 'Auto (prefer HD)',
   '缓冲强度': 'Buffering',
@@ -1324,6 +1325,21 @@ const englishTexts = <String, String>{
   '下载安装包失败，已改为打开发布页':
       'Package download failed. Opening the release page instead.',
   '下载安装包失败：{0}': 'Package download failed: {0}',
+  '下载安装包失败，请稍后重试': 'Package download failed. Try again later.',
+  '下载超时，请稍后重试': 'Download timed out. Try again later.',
+  '未获得安装权限，请重新更新并允许安装未知应用':
+      'Install permission denied. Update again and allow installing unknown apps.',
+  '安装程序已启动，请按提示完成更新':
+      'The installer has started. Follow the prompts to finish updating.',
+  '更新包已下载并在文件夹中选中，请关闭应用后解压覆盖':
+      'Update package downloaded and selected in its folder. Close the app, then extract and replace the files.',
+  '已打开下载的安装镜像，请拖入「应用程序」完成更新':
+      'The downloaded disk image is open. Drag the app into Applications to finish updating.',
+  '已下载并启动新版，确认无误后可替换旧文件':
+      'Downloaded and started the new version. Replace the old file after confirming it works.',
+  '更新包已下载，请手动安装': 'Update package downloaded. Install it manually.',
+  '启动安装程序失败：{0}': 'Failed to start the installer: {0}',
+  '当前环境不支持应用内更新': 'In-app updates are not supported in this environment.',
   '正在选择可用镜像…': 'Finding an available mirror…',
   '镜像暂不可用，已改为打开 GitHub 发布页':
       'Mirrors are temporarily unavailable; opening GitHub release instead',

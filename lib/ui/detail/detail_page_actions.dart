@@ -305,10 +305,13 @@ extension _DetailPageActions on _DetailPageState {
     if (details == null) return;
     final drama = details.drama;
     final repository = AppScope.of(context).repository;
+    bool unavailable(String source) =>
+        moduleHealthUnavailable(widget.store.moduleHealth[source]);
     final picked = await showSourcePickerSheet(
       context,
       drama: drama,
-      load: () async {
+      unavailable: unavailable,
+      load: (onUpdate) async {
         final known = [
           for (final item in _alternatives)
             if (item.drama.id != drama.id) item,
@@ -317,6 +320,8 @@ extension _DetailPageActions on _DetailPageState {
         return SourceSwitcher(
           repository: repository,
           sites: widget.store.sources,
+          unavailable: unavailable,
+          onUpdate: onUpdate,
         ).find(drama);
       },
     );

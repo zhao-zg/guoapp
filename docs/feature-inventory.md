@@ -10,7 +10,9 @@
 
 - 聚合搜索：搜索页默认搜全部站源，按源筛选，结果卡片可点来源行直接选源。
 - 联想词：本机聚合各站源联想词，轮流取以免单个源占满。
-- 换源：详情页「换源」按钮 + 播放失败面板，列出每个站源的全部匹配条目。
+- 换源：详情页「换源」按钮 + 播放失败面板，列出每个站源的全部匹配条目；
+  查找跳过已检测为不可用的站源，单源超时 5 秒，先返回的站源候选立即展示，
+  已知不可用的站源在选择列表里标出「不可用」。
 - 文件：`lib/features/sources/search_aggregate.dart`、`lib/features/sources/search_local.dart`、`lib/features/sources/source_switch.dart`、
   `lib/ui/search/search_page.dart`、`lib/ui/widgets/source_picker.dart`、
   `lib/ui/player/source_switch_sheet.dart`、`lib/ui/detail/detail_page.dart`、
@@ -37,10 +39,14 @@
 
 ## 应用内更新直装
 
-- 检查更新优先通过 gh-proxy 等镜像并发查询 releases.atom 与 GitHub API，镜像不可用时回退网页端点与 releases.atom（不吃 API 配额）；应用内下载并直接安装。
-- 文件：`lib/features/update/app_update_install.dart`、`lib/ui/update_prompt.dart`、
+- 检查更新优先通过 gh-proxy 等镜像并发查询 releases.atom 与 GitHub API，镜像不可用时回退网页端点与 releases.atom（不吃 API 配额）；应用内下载并直接安装，下载失败时不再自动打开浏览器。
+- Android 下载 APK 后拉起系统安装器；Windows / macOS / Linux 由原生核心下载安装包到本地并打开安装程序或镜像，桌面端不再依赖浏览器下载。
+- 电视端更新弹窗只保留应用内下载安装，不显示「打开发布页」；已支持应用内更新的平台缺少安装包地址时只提示失败，不跳转浏览器。
+- 文件：`lib/features/update/app_update_install.dart`、`lib/features/update/desktop_update_install.dart`、
+  `lib/features/update/app_update_download.dart`、`lib/ui/update_prompt.dart`、
   `android/.../ApkInstaller.kt`、`android/.../res/xml/file_paths.xml`、
-  `native/core/app_update.go`、`native/core/app_update_query.go`、`native/core/app_update_test.go`
+  `native/core/app_update.go`、`native/core/app_update_query.go`、`native/core/app_update_download.go`、
+  `native/core/app_update_test.go`、`native/core/app_update_download_test.go`
 
 ## 首启装源与模块索引
 
@@ -53,7 +59,9 @@
   `native/core/module_index.go`、`native/core/module_probe.go`、`native/core/module_install.go`、
   `native/core/module_cloud_update_test.go`、`test/first_run_modules_test.dart`、`test/module_probe_test.dart`
 - 站源可用性：在线仓库与首次启动列表按索引条目的 `requirements` 标注「需登录」「需配置」；
-  已安装模块在模块页后台低并发探测（先首页目录再试分类）并缓存状态与时间，失败只提示不阻断启用。
+  已安装模块在模块页后台按批并发（默认 6 个、单次 6 秒超时）探测首页目录一次并缓存状态与时间，
+  首页为空即记为未返回内容；检测为不可用的模块在选择列表与卡片标题旁标出「不可用」，失败只提示不阻断启用。
+- 站源切换面板（标题栏地球按钮）：按分类列出可切换站源，检测为不可用的模块在名称下标出「不可用」并排到分类末尾。
 
 ## 直播
 

@@ -18,12 +18,16 @@ class ChoiceOption<T> {
     this.translate,
     this.group,
     this.adult,
+    this.unavailable = false,
   });
   final T value;
   final String label;
   final String? translate;
   final String? group;
   final bool? adult;
+
+  /// 已知不可用的模块：单元格里在名称下方标出「不可用」。
+  final bool unavailable;
 }
 
 class ChoiceGrid {
@@ -67,7 +71,9 @@ Future<T?> showChoicePanel<T>({
   ChoiceAction? action,
 }) {
   final form = AppScope.formFactorOf(context);
-  final twoLine = options.any((option) => option.translate != null);
+  final twoLine = options.any(
+    (option) => option.translate != null || option.unavailable,
+  );
   final columns = switch (form) {
     FormFactor.phone => grid.phone,
     FormFactor.pad || FormFactor.window => grid.wide,
@@ -460,12 +466,30 @@ class _ChoiceCell<T> extends StatelessWidget {
                                         : colors.onSecondaryContainer
                                   : adult
                                   ? colors.error
+                                  : option.unavailable
+                                  ? colors.onSurfaceVariant
                                   : colors.onSurface,
                             ),
                           ),
                         ),
                       ],
                     ),
+                    if (option.unavailable)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Text(
+                          tr('不可用'),
+                          style: TextStyle(
+                            fontSize: form == FormFactor.television ? 12 : 10,
+                            fontWeight: FontWeight.w600,
+                            color: selected
+                                ? adult
+                                      ? colors.onErrorContainer
+                                      : colors.onSecondaryContainer
+                                : colors.error,
+                          ),
+                        ),
+                      ),
                     if (option.translate case final source?)
                       TranslatedText(
                         source,

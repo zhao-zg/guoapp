@@ -4,12 +4,14 @@ import '../../core/app_language.dart';
 import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
 import '../../features/sources/module_category.dart';
+import '../../features/sources/module_probe.dart';
 import '../search/search_page.dart';
 import '../modules/modules_page.dart';
 import '../shell/app_shell.dart';
 import '../widgets/choice_panel.dart';
 
 Future<void> pickSource(BuildContext anchor, LocalStore store) async {
+  final health = store.moduleHealth;
   final value = await showChoicePanel<String>(
     context: anchor,
     title: tr('全部站源'),
@@ -18,12 +20,17 @@ Future<void> pickSource(BuildContext anchor, LocalStore store) async {
         store.browseSources,
         moduleCategoryOfSite,
       ))
-        for (final source in group)
+        for (final source in [
+          // 不可用的站源排到分类末尾，可用的先选。
+          ...group.where((site) => !moduleHealthUnavailable(health[site.id])),
+          ...group.where((site) => moduleHealthUnavailable(health[site.id])),
+        ])
           ChoiceOption(
             source.id,
             source.name,
             group: moduleCategoryLabel(category),
             adult: source.adult,
+            unavailable: moduleHealthUnavailable(health[source.id]),
           ),
     ],
     selected: store.source,

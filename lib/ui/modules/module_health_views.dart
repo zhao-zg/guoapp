@@ -45,6 +45,36 @@ class ModuleRequirementBadges extends StatelessWidget {
   }
 }
 
+/// 不可用标记：检测结果为无内容或失败时，在选择列表与卡片标题旁醒目标出。
+class ModuleUnavailableBadge extends StatelessWidget {
+  const ModuleUnavailableBadge({super.key, this.compact = true});
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 5 : 7,
+        vertical: compact ? 1 : 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        tr('不可用'),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: colors.onErrorContainer,
+          fontWeight: FontWeight.w600,
+          fontSize: compact ? 10 : null,
+        ),
+      ),
+    );
+  }
+}
+
 /// 已安装模块的可用性状态行：检测中、尚未检测、可用、无内容、失败与检测时间。
 class ModuleHealthStatus extends StatelessWidget {
   const ModuleHealthStatus({

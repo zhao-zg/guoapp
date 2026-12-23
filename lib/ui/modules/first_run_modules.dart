@@ -5,6 +5,7 @@ import '../../features/bridge/core_bridge.dart';
 import '../../core/diary_service.dart';
 import '../../features/storage/local_store.dart';
 import '../../features/sources/module_category.dart';
+import '../../features/sources/module_probe.dart';
 import '../../features/sources/source_modules.dart';
 import '../app_scope.dart';
 import '../widgets/category_filter.dart';
@@ -322,6 +323,12 @@ class _FirstRunModulesDialogState extends State<_FirstRunModulesDialog> {
                           ),
                         ],
                         const SizedBox(width: 6),
+                        if (moduleHealthUnavailable(
+                          widget.store.moduleHealth[entry.id],
+                        )) ...[
+                          const ModuleUnavailableBadge(),
+                          const SizedBox(width: 6),
+                        ],
                         ContentRatingBadge(adult: entry.adult, compact: true),
                       ],
                     ),

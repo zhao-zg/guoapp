@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
 import '../../features/player/playback_session.dart';
+import '../../features/storage/local_store.dart';
+import '../../features/sources/module_probe.dart';
 import '../../features/sources/source_switch.dart';
 import '../widgets/source_picker.dart';
 import 'playback_sheets.dart';
@@ -43,10 +45,15 @@ class _SourceSwitchSheet extends StatelessWidget {
         ],
       ),
       SourceAlternativesView(
-        load: () => SourceSwitcher(
+        load: (onUpdate) => SourceSwitcher(
           repository: session.repository,
           sites: session.store.sources,
+          unavailable: (source) =>
+              moduleHealthUnavailable(session.store.moduleHealth[source]),
+          onUpdate: onUpdate,
         ).find(session.detail.drama),
+        unavailable: (source) =>
+            moduleHealthUnavailable(session.store.moduleHealth[source]),
         currentSourceId: session.detail.drama.source,
         referenceTitle: session.detail.drama.title,
         onPick: (alternative) async {

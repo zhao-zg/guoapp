@@ -20,6 +20,7 @@ abstract final class BridgeAction {
   static const String deleteAllData = 'deleteAllData';
   static const String detail = 'detail';
   static const String downloadDirectory = 'downloadDirectory';
+  static const String downloadUpdate = 'downloadUpdate';
   static const String downloads = 'downloads';
   static const String enqueueDownloads = 'enqueueDownloads';
   static const String fallback = 'fallback';
@@ -71,6 +72,7 @@ abstract final class BridgeAction {
   static const String switchModuleRepository = 'switchModuleRepository';
   static const String uninstallModule = 'uninstallModule';
   static const String updateBundledModules = 'updateBundledModules';
+  static const String updateDownloadStatus = 'updateDownloadStatus';
   static const String updateSystemProxy = 'updateSystemProxy';
   static const String webVerifyClear = 'webVerifyClear';
   static const String webVerifyRegister = 'webVerifyRegister';

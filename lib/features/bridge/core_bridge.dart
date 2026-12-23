@@ -23,6 +23,7 @@ import '../downloads/download_collections.dart';
 import '../settings/resource_settings.dart';
 import '../../core/diary_service.dart';
 import '../update/app_update.dart';
+import '../update/app_update_download.dart';
 import '../sources/source_account.dart';
 import '../sources/slider_captcha_solver.dart';
 import '../sources/source_modules.dart';

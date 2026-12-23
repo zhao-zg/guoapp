@@ -163,6 +163,7 @@ type nativeEngine struct {
 	repositoryMu          sync.Mutex
 	repositoryLoaded      bool
 	repository            moduleRepositoryConfig
+	updateDownload        nativeUpdateDownload
 }
 
 var nativeState struct {

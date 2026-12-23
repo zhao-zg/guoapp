@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 )
 
@@ -12,8 +11,7 @@ const (
 	moduleProbeEmpty  = "empty"
 	moduleProbeFailed = "failed"
 
-	moduleProbeCallTimeout = 10 * time.Second
-	moduleProbeCategories  = 2
+	moduleProbeCallTimeout = 6 * time.Second
 )
 
 type moduleProbeRequest struct {
@@ -42,8 +40,9 @@ func (engine *nativeEngine) probeModule(ctx context.Context, source string) (mod
 	return probeProvider(ctx, source, provider), nil
 }
 
-// probeProvider 先看首页目录，没有内容再依次试最多两个分类，避免部分模块首页为空
-// 但分类有内容时被误判。只要任何一处返回条目就算可用，保留首个错误用于失败说明。
+// probeProvider 简化探测：只请求一次首页目录，返回任一条目即视为可用。
+// 首页为空且没有报错记为未返回内容，报错记为检测失败。
+// 不再额外拉分类列表，单模块最多一次 6 秒的网络调用。
 func probeProvider(ctx context.Context, source string, provider Provider) moduleProbeResult {
 	result := moduleProbeResult{Source: source}
 	started := time.Now()
@@ -53,53 +52,16 @@ func probeProvider(ctx context.Context, source string, provider Provider) module
 		result.Error = "模块未能加载"
 		return result
 	}
-	var lastErr error
-	page := func(category string) []Drama {
-		pageCtx, cancel := context.WithTimeout(ctx, moduleProbeCallTimeout)
-		defer cancel()
-		items, _, err := provider.CatalogPage(pageCtx, 1, category)
-		if len(items) > 0 {
-			return items
-		}
-		if err != nil {
-			lastErr = err
-		}
-		return nil
-	}
-	if items := page(""); len(items) > 0 {
+	pageCtx, cancel := context.WithTimeout(ctx, moduleProbeCallTimeout)
+	defer cancel()
+	items, _, err := provider.CatalogPage(pageCtx, 1, "")
+	if len(items) > 0 {
 		result.State, result.Items = moduleProbeOK, len(items)
 		return result
 	}
-	var categoriesErr error
-	if ctx.Err() == nil {
-		categoriesCtx, cancel := context.WithTimeout(ctx, moduleProbeCallTimeout)
-		var categories []Category
-		categories, categoriesErr = provider.Categories(categoriesCtx, true)
-		cancel()
-		tried := 0
-		for _, category := range categories {
-			id := strings.TrimSpace(category.ID)
-			if id == "" || ctx.Err() != nil {
-				continue
-			}
-			if items := page(id); len(items) > 0 {
-				result.State, result.Items = moduleProbeOK, len(items)
-				return result
-			}
-			tried++
-			if tried >= moduleProbeCategories {
-				break
-			}
-		}
-	} else {
-		categoriesErr = ctx.Err()
-	}
-	if lastErr == nil && categoriesErr != nil {
-		lastErr = categoriesErr
-	}
-	if lastErr != nil {
+	if err != nil {
 		result.State = moduleProbeFailed
-		result.Error = Truncate(PublicError(lastErr).Error(), 200)
+		result.Error = Truncate(PublicError(err).Error(), 200)
 		return result
 	}
 	result.State = moduleProbeEmpty

@@ -321,6 +321,7 @@ class _ModulesPageState extends State<ModulesPage>
                     entry: entry,
                     records: missing[entry.id],
                     requirements: entry.requirements,
+                    health: _store.moduleHealth[entry.id],
                     onInstall: enabled ? () => _installIndexed(entry) : null,
                   ),
               ],

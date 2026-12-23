@@ -178,6 +178,13 @@ abstract class AppRepository {
     bool includePrerelease = false,
   }) async => null;
   Future<String> resolveUpdateDownload(String url) async => url;
+  Future<AppUpdateDownloadStatus> startUpdateDownload(
+    String url, {
+    String fallbackUrl = '',
+    String version = '',
+  }) async => throw AppFailure(tr('当前环境不支持应用内更新'));
+  Future<AppUpdateDownloadStatus> updateDownloadStatus() async =>
+      throw AppFailure(tr('当前环境不支持应用内更新'));
   Future<void> reportUsage(String version) async {}
   Future<bool> sourceDevices(String source, {bool register = false}) async =>
       true;

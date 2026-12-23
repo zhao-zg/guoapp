@@ -338,4 +338,10 @@ func init() {
 	registerAction("reportUsage", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request versionRequest) (bool, error) {
 		return true, engine.reportUsage(ctx, request.Version)
 	})
+	registerAction("downloadUpdate", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request updateDownloadRequest) (any, error) {
+		return engine.startUpdateDownload(request)
+	})
+	registerAction("updateDownloadStatus", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, _ emptyRequest) (any, error) {
+		return engine.updateDownloadSnapshot(), nil
+	})
 }

@@ -87,6 +87,14 @@ void main() {
       ),
       '检测失败：HTTP 403 · 刚刚',
     );
+    expect(moduleHealthUnavailable(null), isFalse);
+    expect(moduleHealthUnavailable(fresh), isFalse);
+    for (final state in [ModuleProbeState.empty, ModuleProbeState.failed]) {
+      expect(
+        moduleHealthUnavailable(ModuleHealth(state: state, checkedAt: now)),
+        isTrue,
+      );
+    }
   });
 
   test('站源静态依赖与错误压缩', () {

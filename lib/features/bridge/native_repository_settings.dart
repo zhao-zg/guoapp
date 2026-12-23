@@ -144,6 +144,27 @@ mixin _SettingsRepository on _NativeRepositoryBase {
   }
 
   @override
+  Future<AppUpdateDownloadStatus> startUpdateDownload(
+    String url, {
+    String fallbackUrl = '',
+    String version = '',
+  }) async {
+    final result = await _call({
+      'action': BridgeAction.downloadUpdate,
+      'url': url,
+      if (fallbackUrl.isNotEmpty) 'fallbackUrl': fallbackUrl,
+      'version': version,
+    });
+    return AppUpdateDownloadStatus.fromMap(result);
+  }
+
+  @override
+  Future<AppUpdateDownloadStatus> updateDownloadStatus() async {
+    final result = await _call({'action': BridgeAction.updateDownloadStatus});
+    return AppUpdateDownloadStatus.fromMap(result);
+  }
+
+  @override
   Future<void> reportUsage(String version) async {
     await _call({'action': BridgeAction.reportUsage, 'version': version});
   }
