@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:buliao_app/core/app_language.dart';
 import 'package:buliao_app/features/bridge/core_bridge.dart';
 import 'package:buliao_app/features/sources/module_health_runner.dart';
@@ -94,5 +96,42 @@ void main() {
     expect(health, isNotNull);
     expect(health!.state, ModuleProbeState.ok);
     expect(health.items, 4);
+  });
+
+  test('并发检测时完成一个立即补下一个，不用等最慢的', () async {
+    final store = await openStore();
+    final repository = _ProbeRepository();
+    // slow 挂起不放行：验证其它探测完成后会继续推进而不是空等。
+    final gate = Completer<void>();
+    addTearDown(() {
+      if (!gate.isCompleted) gate.complete();
+    });
+    repository.responses['slow'] = () async {
+      await gate.future;
+      return ModuleProbeResult(
+        source: 'slow',
+        state: ModuleProbeState.ok,
+        items: 1,
+      );
+    };
+    final runner = ModuleHealthRunner(
+      repository: repository,
+      store: store,
+      now: () => DateTime(2026, 12, 23, 12),
+      concurrency: 2,
+      flushInterval: Duration.zero,
+    );
+    addTearDown(runner.dispose);
+
+    final future = runner.run(['slow', 'a', 'b', 'c']);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    // slow 占住一个并发位，另一个应完成 a/b/c。
+    expect(store.moduleHealth['a'], isNotNull);
+    expect(store.moduleHealth['c'], isNotNull);
+    expect(store.moduleHealth['slow'], isNull);
+    gate.complete();
+    expect(await future, 4);
+    expect(store.moduleHealth['slow'], isNotNull);
   });
 }

@@ -8,7 +8,8 @@ import '../bridge/core_bridge.dart';
 import '../storage/local_store.dart';
 import 'module_probe.dart';
 
-/// 后台检测已安装模块能否返回内容：按批并发探测、结果写入本地设置、过期后自动重测。
+/// 后台检测已安装模块能否返回内容：每个探测完成一个就立即补上下一个（不按批等待最慢的），
+/// 结果攒一小会儿批量写入本地设置，过期后自动重测。
 /// 检测放在原生侧执行，被关闭的站源也能检测；失败只作为提示，不影响选择和启用。
 class ModuleHealthRunner extends ChangeNotifier {
   ModuleHealthRunner({
@@ -16,8 +17,9 @@ class ModuleHealthRunner extends ChangeNotifier {
     required this.store,
     DateTime Function()? now,
     this.maxAge = moduleHealthMaxAge,
-    this.concurrency = 6,
+    this.concurrency = 8,
     this.probeTimeout = const Duration(seconds: 10),
+    this.flushInterval = const Duration(milliseconds: 300),
   }) : _now = now ?? DateTime.now;
 
   final AppRepository repository;
@@ -25,6 +27,9 @@ class ModuleHealthRunner extends ChangeNotifier {
   final Duration maxAge;
   final int concurrency;
   final Duration probeTimeout;
+
+  /// 探测结果写入本地设置的最小间隔，避免每完成一个就写一次设置文件。
+  final Duration flushInterval;
   final DateTime Function() _now;
 
   int _generation = 0;
@@ -73,30 +78,60 @@ class ModuleHealthRunner extends ChangeNotifier {
     _total = pending.length;
     _done = 0;
     _notify();
-    final step = math.max(1, concurrency);
-    for (var start = 0; start < pending.length; start += step) {
-      if (generation != _generation || _disposed) break;
-      final batch = pending.sublist(
-        start,
-        math.min(start + step, pending.length),
-      );
-      _active.addAll(batch);
-      _notify();
-      final results = await Future.wait([for (final s in batch) _probe(s)]);
-      _active.removeAll(batch);
-      if (generation != _generation || _disposed) break;
+    var next = 0;
+    final buffered = <String, ModuleHealth>{};
+    Timer? flushTimer;
+    bool stale() => generation != _generation || _disposed;
+
+    Future<void> flush() async {
+      flushTimer?.cancel();
+      flushTimer = null;
+      if (buffered.isEmpty) return;
+      final batch = Map<String, ModuleHealth>.from(buffered);
+      buffered.clear();
       try {
-        await store.setModuleHealthBatch({
-          for (var index = 0; index < batch.length; index++)
-            batch[index]: results[index],
-        });
+        await store.setModuleHealthBatch(batch);
       } catch (_) {}
-      _done += batch.length;
-      _notify();
     }
-    if (generation == _generation) {
-      _running = false;
-      _notify();
+
+    void scheduleFlush() {
+      if (flushTimer != null) return;
+      flushTimer = Timer(flushInterval, () {
+        flushTimer = null;
+        if (!stale()) unawaited(flush());
+      });
+    }
+
+    Future<void> worker() async {
+      while (!stale() && next < pending.length) {
+        final source = pending[next++];
+        _active.add(source);
+        _notify();
+        final health = await _probe(source);
+        _active.remove(source);
+        if (stale()) break;
+        buffered[source] = health;
+        _done += 1;
+        if (buffered.length >= math.max(1, concurrency ~/ 2)) {
+          await flush();
+        } else {
+          scheduleFlush();
+        }
+        _notify();
+      }
+    }
+
+    final workers = math.min(math.max(1, concurrency), pending.length);
+    await Future.wait([for (var index = 0; index < workers; index++) worker()]);
+    if (!stale()) {
+      await flush();
+      if (!stale()) {
+        _running = false;
+        _notify();
+      }
+    } else {
+      flushTimer?.cancel();
+      flushTimer = null;
     }
     return pending.length;
   }

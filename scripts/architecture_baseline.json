@@ -90,7 +90,7 @@
     "lib/features/settings/resource_settings.dart": 193,
     "lib/features/settings/resource_settings_editor.dart": 60,
     "lib/features/sources/module_category.dart": 92,
-    "lib/features/sources/module_health_runner.dart": 149,
+    "lib/features/sources/module_health_runner.dart": 184,
     "lib/features/sources/module_probe.dart": 148,
     "lib/features/sources/module_updates.dart": 70,
     "lib/features/sources/search_aggregate.dart": 513,

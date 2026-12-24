@@ -59,7 +59,8 @@
   `native/core/module_index.go`、`native/core/module_probe.go`、`native/core/module_install.go`、
   `native/core/module_cloud_update_test.go`、`test/first_run_modules_test.dart`、`test/module_probe_test.dart`
 - 站源可用性：在线仓库与首次启动列表按索引条目的 `requirements` 标注「需登录」「需配置」；
-  已安装模块在模块页后台按批并发（默认 6 个、单次 6 秒超时）探测首页目录一次并缓存状态与时间，
+  已安装模块在后台并发探测（默认 8 个并发），完成一个立即补下一个，
+  不可达的站源会很快返回失败而不是等到超时；结果每 300ms 合并写盘并缓存状态与时间；
   首页为空即记为未返回内容；检测为不可用的模块在选择列表与卡片标题旁标出「不可用」，失败只提示不阻断启用。
 - 站源切换面板（标题栏地球按钮）：按分类列出可切换站源，检测为不可用的模块在名称下标出「不可用」并排到分类末尾；
   打开面板时会后台补测缺失或过期的健康记录，测到结果即时刷新标记（不依赖先打开模块页）。
