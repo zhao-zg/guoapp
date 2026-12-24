@@ -62,32 +62,51 @@ class ChoiceGrid {
 
 typedef ChoiceAction = ({String label, IconData icon, VoidCallback onPressed});
 
+/// 选择面板；传 [optionsBuilder] 与 [rebuild] 时，[rebuild] 每次通知都会按最新数据
+/// 重新生成选项（例如后台检测出新的不可用站源后即时刷新标记）。
 Future<T?> showChoicePanel<T>({
   required BuildContext context,
   required String title,
-  required List<ChoiceOption<T>> options,
+  List<ChoiceOption<T>> options = const [],
+  List<ChoiceOption<T>> Function()? optionsBuilder,
+  Listenable? rebuild,
   required T? selected,
   required ChoiceGrid grid,
   ChoiceAction? action,
 }) {
   final form = AppScope.formFactorOf(context);
-  final twoLine = options.any(
-    (option) => option.translate != null || option.unavailable,
-  );
   final columns = switch (form) {
     FormFactor.phone => grid.phone,
     FormFactor.pad || FormFactor.window => grid.wide,
     FormFactor.television => grid.television,
   };
-  Widget panel(BuildContext context) => _ChoicePanel<T>(
-    form: form,
-    title: title,
-    options: options,
-    selected: selected,
-    twoLine: twoLine,
-    columns: twoLine ? math.max(2, columns - 1) : columns,
-    action: action,
-  );
+  List<ChoiceOption<T>> currentOptions() => optionsBuilder?.call() ?? options;
+  Widget panel(BuildContext context) {
+    Widget build(List<ChoiceOption<T>> list) {
+      final twoLine = list.any(
+        (option) => option.translate != null || option.unavailable,
+      );
+      return _ChoicePanel<T>(
+        form: form,
+        title: title,
+        options: list,
+        selected: selected,
+        twoLine: twoLine,
+        columns: twoLine ? math.max(2, columns - 1) : columns,
+        action: action,
+      );
+    }
+
+    final listenable = rebuild;
+    if (optionsBuilder == null || listenable == null) {
+      return build(currentOptions());
+    }
+    return ListenableBuilder(
+      listenable: listenable,
+      builder: (context, _) => build(currentOptions()),
+    );
+  }
+
   switch (form) {
     case FormFactor.phone:
       return showModalBottomSheet<T>(
