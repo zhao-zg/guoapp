@@ -353,7 +353,7 @@
     "native/core/app_stream_diagnostics.go": 112,
     "native/core/app_stream_metrics.go": 101,
     "native/core/app_suggestions.go": 22,
-    "native/core/app_update.go": 408,
+    "native/core/app_update.go": 424,
     "native/core/app_update_download.go": 341,
     "native/core/app_update_query.go": 495,
     "native/core/config_defaults.go": 8,

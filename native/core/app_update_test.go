@@ -414,6 +414,30 @@ func TestCheckUpdatePrereleaseOption(t *testing.T) {
 	if latest.Version != "2.0.18+158" || latest.URL != project+"/releases/tag/app-v2.0.18-158" {
 		t.Fatalf("stable release should replace same-build prerelease: %+v", latest)
 	}
+
+	latest, err = engine.checkUpdate(ctx, "2.0.18+158", true)
+	if err != nil {
+		t.Fatalf("same-build prerelease check failed: %v", err)
+	}
+	if latest.Version != preVersion {
+		t.Fatalf("same-build prerelease should be offered to stable: %+v", latest)
+	}
+
+	latest, err = engine.checkUpdate(ctx, preVersion, true)
+	if err != nil {
+		t.Fatalf("prerelease with stable same build check failed: %v", err)
+	}
+	if latest.Available {
+		t.Fatalf("same-build stable should not replace prerelease when prerelease is enabled: %+v", latest)
+	}
+
+	latest, err = engine.checkUpdate(ctx, "2.0.18+158-pre.20261215.abcdef0", true)
+	if err != nil {
+		t.Fatalf("newer prerelease with stable same build check failed: %v", err)
+	}
+	if latest.Version != preVersion {
+		t.Fatalf("newer prerelease should win over same-build stable: %+v", latest)
+	}
 	stableTag = "app-v2.0.17-157"
 
 	prereleaseMissing = true

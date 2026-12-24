@@ -167,6 +167,22 @@ func (engine *nativeEngine) postUsage(ctx context.Context, server string, payloa
 	return nil
 }
 
+func nativeUpdateCandidateNewer(candidate, current nativeAppVersion, includePrerelease bool) bool {
+	if candidate.build != current.build {
+		return candidate.build > current.build
+	}
+	if !includePrerelease {
+		return compareNativeAppVersion(candidate, current) > 0
+	}
+	if candidate.pre == "" {
+		return false
+	}
+	if current.pre == "" {
+		return true
+	}
+	return strings.Compare(candidate.pre, current.pre) > 0
+}
+
 func (engine *nativeEngine) checkUpdate(ctx context.Context, version string, includePrerelease bool) (nativeUpdate, error) {
 	current, valid := parseNativeAppVersion(version)
 	if !valid {
@@ -179,7 +195,7 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string, inc
 		failures = append(failures, fmt.Errorf("更新服务器请求失败：%w", err))
 	} else if candidate, ok := parseNativeAppVersion(stable.Version); !ok {
 		failures = append(failures, errors.New("更新服务器没有返回有效的版本号"))
-	} else if compareNativeAppVersion(candidate, current) > 0 {
+	} else if nativeUpdateCandidateNewer(candidate, current, includePrerelease) {
 		candidates = append(candidates, stable)
 	}
 	if includePrerelease && ctx.Err() == nil {
@@ -190,7 +206,7 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string, inc
 			}
 		} else if candidate, ok := parseNativeAppVersion(prerelease.Version); !ok {
 			failures = append(failures, errors.New("开发版没有返回有效的版本号"))
-		} else if compareNativeAppVersion(candidate, current) > 0 {
+		} else if nativeUpdateCandidateNewer(candidate, current, includePrerelease) {
 			candidates = append(candidates, prerelease)
 		}
 	}
