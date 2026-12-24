@@ -248,6 +248,26 @@ class _SlidingContentState extends State<_SlidingContent> {
   );
 }
 
+class ShellTabForeground extends InheritedWidget {
+  const ShellTabForeground({
+    super.key,
+    required this.foreground,
+    required super.child,
+  });
+
+  final bool foreground;
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ShellTabForeground>()
+          ?.foreground ??
+      true;
+
+  @override
+  bool updateShouldNotify(ShellTabForeground oldWidget) =>
+      foreground != oldWidget.foreground;
+}
+
 class _FreezeOffstage extends StatefulWidget {
   const _FreezeOffstage({required this.frozen, required this.child});
   final bool frozen;
@@ -266,9 +286,15 @@ class _FreezeOffstageState extends State<_FreezeOffstage> {
     if (live) {
       _mediaQuery = MediaQuery.of(context);
     }
-    return MediaQuery(
-      data: _mediaQuery!,
-      child: _FreezeLayoutOffstage(frozen: widget.frozen, child: widget.child),
+    return ShellTabForeground(
+      foreground: !widget.frozen,
+      child: MediaQuery(
+        data: _mediaQuery!,
+        child: _FreezeLayoutOffstage(
+          frozen: widget.frozen,
+          child: widget.child,
+        ),
+      ),
     );
   }
 }

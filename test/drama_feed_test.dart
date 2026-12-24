@@ -141,4 +141,65 @@ void main() {
     expect(feed.error, isEmpty);
     expect(feed.items, [a]);
   });
+
+  test('paused reload resumes with a fresh request', () async {
+    final answers = <Completer<CatalogPage>>[];
+    final feed = feedOf(
+      DramaFeed(
+        load: (page, force) {
+          answers.add(Completer<CatalogPage>());
+          return answers.last.future;
+        },
+      ),
+    );
+    final loading = feed.reload();
+    await pumpEventQueue();
+    expect(feed.pause(), isTrue);
+    expect(feed.loading, isFalse);
+    answers[0].complete(CatalogPage([a]));
+    await loading;
+    expect(feed.items, isEmpty);
+
+    final resumed = feed.resume();
+    await pumpEventQueue();
+    expect(feed.loading, isTrue);
+    answers[1].complete(CatalogPage([b]));
+    await resumed;
+    expect(feed.items, [b]);
+    expect(feed.loading, isFalse);
+  });
+
+  test('paused load more resumes the same page', () async {
+    final answers = <Completer<CatalogPage>>[];
+    final pages = <int>[];
+    final feed = feedOf(
+      DramaFeed(
+        load: (page, force) {
+          pages.add(page);
+          answers.add(Completer<CatalogPage>());
+          return answers.last.future;
+        },
+      ),
+    );
+    final first = feed.reload();
+    await pumpEventQueue();
+    answers[0].complete(CatalogPage([a], hasMore: true));
+    await first;
+
+    final more = feed.loadMore();
+    await pumpEventQueue();
+    expect(feed.pause(), isTrue);
+    expect(feed.loadingMore, isFalse);
+    answers[1].complete(CatalogPage([c]));
+    await more;
+    expect(feed.items, [a]);
+
+    final resumed = feed.resume();
+    await pumpEventQueue();
+    expect(feed.loadingMore, isTrue);
+    answers[2].complete(CatalogPage([b], page: 2));
+    await resumed;
+    expect(pages, [1, 2, 2]);
+    expect(feed.items, [a, b]);
+  });
 }

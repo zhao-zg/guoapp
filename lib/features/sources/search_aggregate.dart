@@ -173,6 +173,7 @@ class AggregateSearch extends ChangeNotifier {
   final int minimumChars;
 
   final List<AggregateSourceResult> _results = [];
+  final Set<String> _activeSources = {};
   final Map<String, List<SourceSite>> _origins = {};
   final Map<String, List<SourceAlternative>> _alternatives = {};
   List<Drama> _items = const [];
@@ -240,7 +241,7 @@ class AggregateSearch extends ChangeNotifier {
     final value = query.trim();
     if (value.length < minimumChars) return;
     final generation = ++_generation;
-    unawaited(repository.cancelCatalogSearches().catchError((Object _) {}));
+    _cancelActive();
     _query = value;
     _filter = '';
     _items = const [];
@@ -255,27 +256,53 @@ class AggregateSearch extends ChangeNotifier {
         for (final site in _rankedSources()) AggregateSourceResult(site),
       ]);
     _notify();
-    if (_results.isEmpty) return;
+    await _run(_results, generation);
+    await _rescueTimedOut(generation);
+  }
+
+  Future<void> resume() async {
+    if (_disposed || _query.isEmpty) return;
+    final targets = [
+      for (final result in _results)
+        if (result.loading || result.timedOut) result,
+    ];
+    if (targets.isEmpty) return;
+    final generation = ++_generation;
+    _cancelActive();
+    _rescuingTotal = 0;
+    _rescuingDone = 0;
+    for (final result in targets) {
+      result
+        ..loading = true
+        ..rescuing = false
+        ..timedOut = false
+        ..error = '';
+    }
+    _notify();
+    await _run(targets, generation);
+    await _rescueTimedOut(generation);
+  }
+
+  Future<void> _run(List<AggregateSourceResult> targets, int generation) async {
+    if (targets.isEmpty) return;
     var next = 0;
     Future<void> worker() async {
-      while (next < _results.length) {
+      while (next < targets.length) {
         if (generation != _generation || _disposed) return;
-        final result = _results[next];
+        final result = targets[next];
         next += 1;
         await _searchOne(result, generation);
       }
     }
 
-    final workers = maxInFlight < _results.length
-        ? maxInFlight
-        : _results.length;
+    final workers = maxInFlight < targets.length ? maxInFlight : targets.length;
     await Future.wait([
       for (var index = 0; index < workers; index += 1) worker(),
     ]);
-    await _rescueTimedOut(generation);
   }
 
   Future<void> _rescueTimedOut(int generation) async {
+    if (generation != _generation || _disposed) return;
     final slow = [
       for (final result in _results)
         if (result.timedOut) result,
@@ -324,6 +351,22 @@ class AggregateSearch extends ChangeNotifier {
   /// 重跑当前关键词（跳过已成功且有结果的源太复杂，直接全量重来）。
   Future<void> retry() => search(_query);
 
+  void stop() {
+    if (_disposed) return;
+    _generation += 1;
+    _cancelActive();
+  }
+
+  void _cancelActive() {
+    final active = _activeSources.toList();
+    _activeSources.clear();
+    for (final source in active) {
+      unawaited(
+        repository.cancelCatalogSearch(source).catchError((Object _) {}),
+      );
+    }
+  }
+
   /// 本次搜索的站源总数（含排队中、已失败）。
   int get sourceCount => _results.length;
 
@@ -368,10 +411,12 @@ class AggregateSearch extends ChangeNotifier {
     Duration? timeout,
   }) async {
     final limit = timeout ?? perSourceTimeout;
+    final source = result.source.id;
+    _activeSources.add(source);
     final watch = Stopwatch()..start();
     try {
       final page = await repository
-          .catalog(result.source.id, query: _query)
+          .catalog(source, query: _query)
           .timeout(limit);
       if (generation != _generation || _disposed) return;
       _record(result.source.id, watch.elapsed, ok: true);
@@ -384,9 +429,7 @@ class AggregateSearch extends ChangeNotifier {
     } on TimeoutException {
       if (generation != _generation || _disposed) return;
       unawaited(
-        repository
-            .cancelCatalogSearch(result.source.id)
-            .catchError((Object _) {}),
+        repository.cancelCatalogSearch(source).catchError((Object _) {}),
       );
       _record(result.source.id, watch.elapsed, ok: false);
       result.timedOut = true;
@@ -396,6 +439,7 @@ class AggregateSearch extends ChangeNotifier {
       _record(result.source.id, watch.elapsed, ok: false);
       result.error = '$error';
     } finally {
+      if (generation == _generation) _activeSources.remove(source);
       if (generation == _generation && !_disposed) {
         result.loading = false;
         result.rescuing = false;
@@ -463,7 +507,7 @@ class AggregateSearch extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation += 1;
-    unawaited(repository.cancelCatalogSearches().catchError((Object _) {}));
+    _cancelActive();
     super.dispose();
   }
 }

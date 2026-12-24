@@ -15,7 +15,7 @@ import '../../features/sources/search_local.dart';
 import '../../features/sources/source_catalog.dart';
 import '../../features/sources/source_switch.dart';
 import '../app_scope.dart';
-import '../shell/app_shell.dart' show openPage;
+import '../shell/app_shell.dart' show openPage, ShellTabForeground;
 import '../detail/detail_page.dart';
 import '../theme/motion.dart';
 import '../widgets/category_tabs.dart';
@@ -48,7 +48,7 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
   late final _controller = TextEditingController(text: widget.query);
   final _focus = FocusNode();
   late final _translationListenable = Listenable.merge([
@@ -70,6 +70,12 @@ class _SearchPageState extends State<SearchPage> {
   final _local = LocalLibrary();
   bool _localLoadStarted = false;
   bool _aggregateRemembering = false;
+  bool _stopped = false;
+  bool _suspended = false;
+  bool _appActive = true;
+  bool _tabActive = true;
+  bool _routeCurrent = true;
+  int _resumeToken = 0;
   Timer? _debounce;
   int _suggestion = 0;
   final _shownSuggestions = <Object>{};
@@ -78,34 +84,101 @@ class _SearchPageState extends State<SearchPage> {
   static const _suggestionTimeout = Duration(seconds: 6);
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_ready) return;
-    _ready = true;
-    _repository = AppScope.of(context).repository;
-    final site = widget.source;
-    _catalog = site == null ? null : SourceCatalog(_repository, site);
-    _local.addAll(widget.store.recentSearches);
-    for (final drama in widget.store.favorites) {
-      if (_inScope(drama)) _local.add(drama.title);
+    _tabActive = ShellTabForeground.of(context);
+    _routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    if (!_ready) {
+      _ready = true;
+      _repository = AppScope.of(context).repository;
+      final site = widget.source;
+      _catalog = site == null ? null : SourceCatalog(_repository, site);
+      _local.addAll(widget.store.recentSearches);
+      for (final drama in widget.store.favorites) {
+        if (_inScope(drama)) _local.add(drama.title);
+      }
+      for (final entry in widget.store.history) {
+        if (_inScope(entry.drama)) _local.add(entry.drama.title);
+      }
+      if (widget.query.trim().isNotEmpty) _submit(widget.query);
     }
-    for (final entry in widget.store.history) {
-      if (_inScope(entry.drama)) _local.add(entry.drama.title);
-    }
-    if (widget.query.trim().isNotEmpty) _submit(widget.query);
+    _syncVisibility();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = switch (state) {
+      AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+      _ => false,
+    };
+    if (active == _appActive) return;
+    _appActive = active;
+    _syncVisibility();
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    _suggestion++;
-    unawaited(_repository.cancelSuggestions());
-    unawaited(_repository.cancelCatalogSearches());
+    WidgetsBinding.instance.removeObserver(this);
+    _stopSearch();
     _results?.dispose();
     _aggregate?.dispose();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _syncVisibility() {
+    if (!_ready) return;
+    if (_tabActive && _routeCurrent && _appActive) {
+      _resumeSearch();
+    } else {
+      _suspendSearch();
+    }
+  }
+
+  void _stopSearch() => _haltSearch(permanent: true);
+
+  void _suspendSearch() => _haltSearch(permanent: false);
+
+  void _haltSearch({required bool permanent}) {
+    if (_stopped || (!permanent && _suspended)) return;
+    if (permanent) {
+      _stopped = true;
+    } else {
+      _suspended = true;
+    }
+    _resumeToken++;
+    _debounce?.cancel();
+    _suggestion++;
+    unawaited(_repository.cancelSuggestions());
+    _aggregate?.stop();
+    final site = widget.source;
+    final results = _results;
+    if (site != null && results != null && results.pause()) {
+      unawaited(
+        _repository.cancelCatalogSearch(site.id).catchError((Object _) {}),
+      );
+    }
+  }
+
+  void _resumeSearch() {
+    if (!_suspended || _stopped) return;
+    _suspended = false;
+    final token = ++_resumeToken;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || token != _resumeToken || _stopped || _suspended) return;
+      if (!(_tabActive && _routeCurrent && _appActive)) return;
+      final search = _aggregate;
+      if (search != null) unawaited(search.resume());
+      final results = _results;
+      if (results != null) unawaited(results.resume());
+    });
   }
 
   void _forget(String query) {
@@ -120,6 +193,7 @@ class _SearchPageState extends State<SearchPage> {
           _catalog!.search(query, page: page, category: category),
     );
     results.addListener(() {
+      if (_stopped || _suspended) return;
       _rememberDramas(results.items);
       setState(() {});
     });
@@ -303,9 +377,10 @@ class _SearchPageState extends State<SearchPage> {
           ];
     var added = false;
     for (final site in sites) {
+      if (!mounted || _stopped || _suspended) return;
       try {
         final page = await _repository.cached(site.id);
-        if (!mounted) return;
+        if (!mounted || _stopped || _suspended) return;
         for (final drama in page.items) {
           if (_inScope(drama)) {
             _local.add(drama.title);
@@ -316,7 +391,7 @@ class _SearchPageState extends State<SearchPage> {
     }
     try {
       final jobs = await _repository.downloads();
-      if (!mounted) return;
+      if (!mounted || _stopped || _suspended) return;
       for (final job in jobs) {
         if (_inScope(job.drama)) {
           _local.add(job.drama.title);
@@ -347,7 +422,10 @@ class _SearchPageState extends State<SearchPage> {
     final sites = _suggestSites();
     if (sites.isEmpty) return const [];
     if (sites.length == 1) {
-      return _repository.suggestions(sites.first.id, query);
+      return _repository
+          .suggestions(sites.first.id, query)
+          .timeout(_suggestionTimeout, onTimeout: () => const <String>[])
+          .catchError((Object _) => const <String>[]);
     }
     final lists = await Future.wait([
       for (final site in sites)
@@ -392,12 +470,14 @@ class _SearchPageState extends State<SearchPage> {
   /// 在「全部站源」和「当前站源」之间切换，关键词一起带过去。
   void _switchScope() {
     final site = widget.aggregate ? _activeSource() : null;
-    openPage<void>(
-      context,
-      (_) => SearchPage(
-        store: widget.store,
-        source: site,
-        query: _submitted.isNotEmpty ? _submitted : _controller.text.trim(),
+    _stopSearch();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => SearchPage(
+          store: widget.store,
+          source: site,
+          query: _submitted.isNotEmpty ? _submitted : _controller.text.trim(),
+        ),
       ),
     );
   }
@@ -411,6 +491,13 @@ class _SearchPageState extends State<SearchPage> {
     }
     return sites.first;
   }
+
+  Widget _guardExit(Widget child) => PopScope(
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) _stopSearch();
+    },
+    child: child,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -436,47 +523,54 @@ class _SearchPageState extends State<SearchPage> {
     );
     final tabs = _categoryTabs(context);
     if (AppScope.of(context).television) {
-      return Scaffold(
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                televisionInset,
-                27,
-                televisionInset,
-                0,
+      return _guardExit(
+        Scaffold(
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  televisionInset,
+                  27,
+                  televisionInset,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: field),
+                    const SizedBox(width: 8),
+                    scope,
+                  ],
+                ),
               ),
-              child: Row(
-                children: [
-                  Expanded(child: field),
-                  const SizedBox(width: 8),
-                  scope,
-                ],
-              ),
-            ),
-            if (tabs != null) ...[const SizedBox(height: 8), tabs],
-            Expanded(child: FadeSwitcher(child: _body(context))),
-          ],
+              if (tabs != null) ...[const SizedBox(height: 8), tabs],
+              Expanded(child: FadeSwitcher(child: _body(context))),
+            ],
+          ),
         ),
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Padding(padding: const EdgeInsets.only(right: 8), child: field),
-        actions: [scope, const SizedBox(width: 8)],
-      ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: tabs == null
-            ? FadeSwitcher(child: _body(context))
-            : Column(
-                children: [
-                  tabs,
-                  Expanded(child: FadeSwitcher(child: _body(context))),
-                ],
-              ),
+    return _guardExit(
+      Scaffold(
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: field,
+          ),
+          actions: [scope, const SizedBox(width: 8)],
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: tabs == null
+              ? FadeSwitcher(child: _body(context))
+              : Column(
+                  children: [
+                    tabs,
+                    Expanded(child: FadeSwitcher(child: _body(context))),
+                  ],
+                ),
+        ),
       ),
     );
   }

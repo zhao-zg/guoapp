@@ -18,6 +18,8 @@ class DramaFeed extends ChangeNotifier {
   int _next = 1;
   int _generation = 0;
   bool _disposed = false;
+  bool _reloadPaused = false;
+  bool _morePaused = false;
 
   List<Drama> get items => _items;
   bool get loading => _loading;
@@ -66,6 +68,31 @@ class DramaFeed extends ChangeNotifier {
       for (final item in _items) item.id == drama.id ? item.merge(drama) : item,
     ];
     _notify();
+  }
+
+  bool pause() {
+    final reloading = _loading;
+    final more = _loadingMore;
+    if (!reloading && !more) return false;
+    _reloadPaused = reloading;
+    _morePaused = more;
+    _generation++;
+    _loading = false;
+    _loadingMore = false;
+    return true;
+  }
+
+  Future<void> resume() {
+    if (_reloadPaused) {
+      _reloadPaused = false;
+      _morePaused = false;
+      return reload(force: true);
+    }
+    if (_morePaused) {
+      _morePaused = false;
+      return loadMore();
+    }
+    return Future.value();
   }
 
   Future<void> _fetch(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:buliao_app/core/models.dart';
 import 'package:buliao_app/features/sources/search_aggregate.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -200,6 +202,150 @@ void main() {
     );
     expect(search.items.map((item) => item.title), contains('慢剧'));
   });
+
+  test('停止聚合搜索会取消全部在途请求且不再继续', () async {
+    final repository = _StopRepository();
+    final search = AggregateSearch(
+      repository: repository,
+      sources: const [
+        SourceSite('a', '甲', ''),
+        SourceSite('b', '乙', ''),
+        SourceSite('c', '丙', ''),
+      ],
+      maxInFlight: 2,
+      perSourceTimeout: const Duration(seconds: 30),
+    );
+    addTearDown(search.dispose);
+
+    final running = search.search('剧');
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.started, ['a', 'b']);
+
+    search.stop();
+    search.stop();
+    expect(repository.canceled, ['a', 'b']);
+
+    await running;
+    expect(repository.started, ['a', 'b']);
+  });
+
+  test('重新搜索会取消上一轮仍在途的请求', () async {
+    final repository = _StopRepository();
+    final search = AggregateSearch(
+      repository: repository,
+      sources: const [SourceSite('a', '甲', ''), SourceSite('b', '乙', '')],
+      maxInFlight: 2,
+      perSourceTimeout: const Duration(seconds: 30),
+    );
+    addTearDown(search.dispose);
+
+    final first = search.search('旧剧');
+    await Future<void>.delayed(Duration.zero);
+    final second = search.search('新剧');
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.canceled, ['a', 'b']);
+    expect(repository.started, ['a', 'b', 'a', 'b']);
+
+    repository.releaseAll();
+    await first;
+    await second;
+    expect(search.items.map((item) => item.title), contains('新剧'));
+  });
+
+  test('暂停后恢复只补未完成的站源', () async {
+    final repository = _StopRepository();
+    final search = AggregateSearch(
+      repository: repository,
+      sources: const [
+        SourceSite('a', '甲', ''),
+        SourceSite('b', '乙', ''),
+        SourceSite('c', '丙', ''),
+      ],
+      maxInFlight: 1,
+      perSourceTimeout: const Duration(seconds: 30),
+    );
+    addTearDown(search.dispose);
+
+    final first = search.search('剧');
+    await Future<void>.delayed(Duration.zero);
+    repository.complete(
+      'a',
+      CatalogPage([drama('a:1', source: 'a', title: '已得')]),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.started, ['a', 'b']);
+
+    search.stop();
+    await first;
+    expect(repository.canceled, ['b']);
+
+    final resumed = search.resume();
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.started, ['a', 'b', 'b']);
+    repository.complete(
+      'b',
+      CatalogPage([drama('b:1', source: 'b', title: '乙剧')]),
+    );
+    await Future<void>.delayed(Duration.zero);
+    repository.complete(
+      'c',
+      CatalogPage([drama('c:1', source: 'c', title: '丙剧')]),
+    );
+    await resumed;
+    expect(
+      search.items.map((item) => item.title),
+      containsAll(['已得', '乙剧', '丙剧']),
+    );
+  });
+}
+
+class _StopRepository extends FakeRepository {
+  final started = <String>[];
+  final canceled = <String>[];
+  final _pending = <String, Completer<CatalogPage>>{};
+  String _query = '';
+
+  @override
+  Future<CatalogPage> catalog(
+    String source, {
+    int page = 1,
+    String query = '',
+    String category = '',
+    String lane = '',
+    bool force = false,
+  }) {
+    started.add(source);
+    _query = query;
+    final completer = _pending[source] = Completer<CatalogPage>();
+    return completer.future;
+  }
+
+  @override
+  Future<void> cancelCatalogSearch(String source) async {
+    canceled.add(source);
+    final completer = _pending.remove(source);
+    if (completer != null && !completer.isCompleted) {
+      completer.completeError(StateError('已取消'));
+    }
+  }
+
+  void releaseAll() {
+    for (final entry in _pending.entries.toList()) {
+      _pending.remove(entry.key);
+      if (!entry.value.isCompleted) {
+        entry.value.complete(
+          CatalogPage([
+            drama('${entry.key}:1', source: entry.key, title: _query),
+          ]),
+        );
+      }
+    }
+  }
+
+  void complete(String source, CatalogPage page) {
+    final completer = _pending.remove(source);
+    if (completer != null && !completer.isCompleted) completer.complete(page);
+  }
 }
 
 class _RescueRepository extends FakeRepository {
