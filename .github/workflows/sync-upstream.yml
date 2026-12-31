@@ -1,7 +1,7 @@
 name: Sync upstream
 
 # 每天自动把上游 Xanerix/guoapp 合进分支并发起 PR，检查通过后再由维护者合并。
-# 合并冲突立即停止、不推送；PR 在 checks 工作流中验证。
+# 合并有冲突时，用固定的上游提交创建草稿 PR，保留人工解决冲突的分支。
 on:
   schedule:
     - cron: '23 20 * * *'
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      changed: ${{ steps.merge.outputs.changed }}
+      checks_ref: ${{ steps.sync.outputs.checks_ref }}
     steps:
       - name: Verify sync token
         env:
@@ -37,63 +37,81 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.SYNC_TOKEN }}
 
-      - name: Merge upstream
-        id: merge
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/Xanerix/guoapp.git 2>/dev/null || true
-          git fetch --no-tags upstream main
-          if git merge-base --is-ancestor upstream/main HEAD; then
-            echo "上游没有新提交，跳过。"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git log --oneline HEAD..upstream/main | tee /tmp/upstream-commits.txt
-          if ! git merge --no-ff --no-edit upstream/main -m "sync: 合入上游 Xanerix/guoapp"; then
-            echo "::error::与上游合并冲突，已中止且未推送。请本地解决冲突后重新运行本工作流。"
-            git merge --abort || true
-            exit 1
-          fi
-          git checkout -B sync/upstream
-          python3 scripts/upstream_status.py
-          git add docs/upstream-status.md
-          git commit -m "docs: 刷新上游同步状态" || true
-          git push --force origin HEAD:refs/heads/sync/upstream
-          git log --oneline -1
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-
-      - name: Open or update sync pull request
-        if: steps.merge.outputs.changed == 'true'
+      - name: Prepare upstream sync pull request
+        id: sync
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          commits="$(git log --no-merges --pretty=format:'- %h %s' main..HEAD -n 30 || true)"
-          cat > /tmp/pr-body.md <<EOF
-          自动合入上游 \`Xanerix/guoapp\`，合并提交保持 \`--no-ff\`，冲突时工作流会中止。
+          existing_prs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '
+            .[] | select(.head.repo.full_name == .base.repo.full_name)
+            | select(.head.ref == "sync/upstream" or (.head.ref | startswith("sync/upstream-")))
+            | .html_url
+          ')"
+          if [[ -n "$existing_prs" ]]; then
+            printf '已有待处理的上游同步 PR：\n%s\n' "$existing_prs" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
-          上游提交：
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Xanerix/guoapp.git
+          git fetch --no-tags upstream main
+          upstream_sha="$(git rev-parse upstream/main)"
+          base_sha="$(git rev-parse HEAD)"
+          if git merge-base --is-ancestor "$upstream_sha" "$base_sha"; then
+            echo '上游没有新提交，跳过。' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
-          ${commits}
-
-          本 PR 会运行与发布前相同的 checks 工作流；检查通过后再合并到 \`main\`。
-          EOF
-          number="$(gh pr list --head sync/upstream --state open --json number --jq '.[0].number' || true)"
-          if [ -n "$number" ]; then
-            gh pr edit "$number" --title "sync: 合入上游 Xanerix/guoapp" --body-file /tmp/pr-body.md
+          branch="sync/upstream-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          body="$(mktemp)"
+          draft=()
+          if git merge --no-ff --no-edit "$upstream_sha" -m 'sync: 合入上游 Xanerix/guoapp'; then
+            report_script="$(mktemp)"
+            git show "$base_sha:scripts/upstream_status.py" > "$report_script"
+            python3 "$report_script"
+            if ! git diff --quiet -- docs/upstream-status.md; then
+              git add docs/upstream-status.md
+              git commit -m 'docs: 刷新上游同步状态'
+            fi
+            head_sha="$(git rev-parse HEAD)"
+            printf '已自动合入上游 `Xanerix/guoapp`。检查通过后请使用合并提交保留上游历史。\n' > "$body"
           else
-            gh pr create \
-              --base main \
-              --head sync/upstream \
-              --title "sync: 合入上游 Xanerix/guoapp" \
-              --body-file /tmp/pr-body.md
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            if [[ -z "$conflicts" ]]; then
+              echo '::error::Git 合并失败，但没有检测到文件冲突。'
+              exit 1
+            fi
+            git merge --abort
+            head_sha="$upstream_sha"
+            draft=(--draft)
+            count="$(printf '%s\n' "$conflicts" | wc -l)"
+            echo "::warning::检测到 $count 个冲突文件，将创建待处理的同步草稿 PR。"
+            cat > "$body" <<EOF
+          自动合并发现 $count 个冲突文件。此草稿分支指向上游提交 \`$upstream_sha\`。
+
+          请从本仓库最新的 \`main\` 新建本地分支，将 \`origin/$branch\` 以 \`git merge --no-ff\` 合入。按 [自有功能清单](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/feature-inventory.md) 解决冲突，更新同步状态后，将合并提交推送到此 PR 分支。检查通过后再标记为可审查，并用合并提交合入 \`main\`。
+
+          [查看冲突日志]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          fi
+
+          printf '\n### 上游提交（最近 30 条）\n\n' >> "$body"
+          git log --no-merges --pretty=format:'- %h %s' -n 30 "$base_sha..$upstream_sha" >> "$body"
+          git push origin "$head_sha:refs/heads/$branch"
+          pr_url="$(gh pr create --base main --head "$branch" --title 'sync: 合入上游 Xanerix/guoapp' --body-file "$body" "${draft[@]}")"
+          printf '上游同步 PR：%s\n' "$pr_url" >> "$GITHUB_STEP_SUMMARY"
+          if (( ${#draft[@]} == 0 )); then
+            printf 'checks_ref=%s\n' "$head_sha" >> "$GITHUB_OUTPUT"
           fi
 
   checks:
     needs: merge
-    if: needs.merge.outputs.changed == 'true'
+    if: needs.merge.outputs.checks_ref != ''
+    permissions:
+      contents: read
     uses: ./.github/workflows/checks.yml
     with:
-      ref: sync/upstream
+      ref: ${{ needs.merge.outputs.checks_ref }}
