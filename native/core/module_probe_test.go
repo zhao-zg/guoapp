@@ -145,3 +145,45 @@ func TestProbeProviderUsesLiveChannels(t *testing.T) {
 		t.Fatalf("live probe = %+v", got)
 	}
 }
+
+// A continuous-feed home may make several upstream requests; a small category
+// is enough to prove the provider can return content without loading the home.
+type probeContinuousProvider struct {
+	Provider
+	calls []string
+}
+
+func (p *probeContinuousProvider) Descriptor() SourceDescriptor {
+	return SourceDescriptor{ID: "continuous", ContinuousFeed: true}
+}
+
+func (p *probeContinuousProvider) Categories(context.Context, bool) ([]Category, error) {
+	p.calls = append(p.calls, "categories")
+	return []Category{{ID: "drama", Name: "剧集"}}, ErrCategoriesIncomplete
+}
+
+func (p *probeContinuousProvider) CatalogPage(_ context.Context, _ int, category string) ([]Drama, bool, error) {
+	p.calls = append(p.calls, category)
+	if category == "" {
+		return nil, false, context.DeadlineExceeded
+	}
+	return []Drama{{ID: "continuous:demo", Title: "fixture"}}, false, nil
+}
+
+func TestProbeProviderContinuousFeedUsesCategoryFirst(t *testing.T) {
+	provider := &probeContinuousProvider{}
+	got := probeProvider(context.Background(), "continuous", provider)
+	if got.State != moduleProbeOK || got.Items != 1 || strings.Join(provider.calls, ",") != "categories,drama" {
+		t.Fatalf("continuous probe = %+v, calls = %v", got, provider.calls)
+	}
+}
+
+func TestVerifiedCatalogItemsCountsOnlyUniqueValidIDs(t *testing.T) {
+	items := []LibraryDrama{{ID: "a"}, {ID: "a"}, {ID: ""}, {ID: " "}, {ID: "b"}}
+	if got := verifiedCatalogItems(items); got != 2 {
+		t.Fatalf("verified item count = %d", got)
+	}
+	if got := verifiedCatalogItems(nil); got != 0 {
+		t.Fatalf("empty verified item count = %d", got)
+	}
+}

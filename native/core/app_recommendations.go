@@ -177,7 +177,7 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input rec
 	engine.replaceCatalogLocked(source, mergeNativeCatalog(engine.catalogs[source], fresh))
 	engine.commitProviderStateLocked(source)
 	engine.catalogStates[key] = nativeCatalogState{UpdatedAt: time.Now(), Page: state.Page, HasMore: state.HasMore}
-	result := nativeCatalogResult{Items: engine.shareCatalogLocked(key), Page: state.Page, HasMore: state.HasMore, Fresh: true}
+	result := nativeCatalogResult{Items: engine.shareCatalogLocked(key), Page: state.Page, HasMore: state.HasMore, Fresh: true, VerifiedItems: verifiedCatalogItems(fresh)}
 	if engine.downloader.isIncognito(source) {
 		engine.markIncognitoSourceLocked(source)
 		engine.mu.Unlock()

@@ -115,8 +115,8 @@ func TestCatalogFreshOnlySkipsExpiredOrFailedCache(t *testing.T) {
 		}
 	}
 	engine.catalogStates["demo"] = nativeCatalogState{UpdatedAt: time.Now()}
-	if !engine.readCatalogCache("demo", false, true).Fresh {
-		t.Fatal("fresh catalog not used")
+	if cached := engine.readCatalogCache("demo", false, true); !cached.Fresh || cached.VerifiedItems != 0 {
+		t.Fatal("fresh cache must not be reported as a new provider response")
 	}
 	engine.catalogSaveError = errors.New("write failed")
 	if engine.readCatalogCache("demo", false, true).Fresh || engine.nativeCached("demo", false).Warning == "" {

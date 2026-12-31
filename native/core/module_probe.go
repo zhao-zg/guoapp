@@ -11,7 +11,7 @@ const (
 	moduleProbeEmpty  = "empty"
 	moduleProbeFailed = "failed"
 
-	moduleProbeCallTimeout   = 6 * time.Second
+	moduleProbeCallTimeout   = 10 * time.Second
 	moduleProbeCategoryLimit = 2
 )
 

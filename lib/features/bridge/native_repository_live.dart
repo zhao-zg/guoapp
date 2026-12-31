@@ -25,13 +25,15 @@ mixin _LiveRepository on _NativeRepositoryBase {
       'source': source,
       'category': category,
     });
-    return [
+    final items = [
       for (final row in result['items'] as List? ?? const [])
         LiveChannel.fromJson(
           Map<String, dynamic>.from(row as Map),
           source: source,
         ),
     ];
+    this._recordVerifiedModuleHealth(source, items.length);
+    return items;
   }
 
   @override

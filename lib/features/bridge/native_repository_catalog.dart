@@ -31,6 +31,7 @@ mixin _CatalogRepository on _NativeRepositoryBase {
       'command': more ? 'more' : '',
       'force': force,
     });
+    this._recordVerifiedModuleHealth(source, result['verifiedItems']);
     _ingestCoverPaths(result['coverPaths']);
     return CatalogPage.fromJson(result);
   }
@@ -164,6 +165,7 @@ mixin _CatalogRepository on _NativeRepositoryBase {
         'force': force,
       },
     );
+    this._recordVerifiedModuleHealth(source, result['verifiedItems']);
     _ingestCoverPaths(result['coverPaths']);
     return CatalogPage.fromJson(result);
   }

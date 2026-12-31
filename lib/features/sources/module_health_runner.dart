@@ -17,7 +17,7 @@ class ModuleHealthRunner extends ChangeNotifier {
     DateTime Function()? now,
     this.maxAge = moduleHealthMaxAge,
     this.concurrency = 8,
-    this.probeTimeout = const Duration(seconds: 30),
+    this.probeTimeout = const Duration(seconds: 50),
     this.flushInterval = const Duration(milliseconds: 300),
   }) : _now = now ?? DateTime.now;
 
@@ -56,6 +56,8 @@ class ModuleHealthRunner extends ChangeNotifier {
             (force || moduleHealthIsStale(health[source], now, maxAge: maxAge)))
           source,
     ];
+    final selected = store.source;
+    if (list.remove(selected)) list.insert(0, selected);
     if (!force && limit > 0 && list.length > limit) {
       return list.sublist(0, limit);
     }
@@ -69,18 +71,25 @@ class ModuleHealthRunner extends ChangeNotifier {
     bool force = false,
     int limit = 0,
   }) async {
-    if (_running || _disposed) return 0;
+    if (_running || _disposed || store.locked || !store.profile.admin) return 0;
     final pending = _candidates(sources, force: force, limit: limit);
     if (pending.isEmpty) return 0;
     final generation = ++_generation;
+    final epoch = store.profileEpoch;
     _running = true;
     _total = pending.length;
     _done = 0;
     _notify();
     var next = 0;
+    var processed = 0;
     final buffered = <String, ModuleHealth>{};
     Timer? flushTimer;
-    bool stale() => generation != _generation || _disposed;
+    bool stale() =>
+        generation != _generation ||
+        _disposed ||
+        store.profileEpoch != epoch ||
+        store.locked ||
+        !store.profile.admin;
 
     Future<void> flush() async {
       flushTimer?.cancel();
@@ -89,7 +98,7 @@ class ModuleHealthRunner extends ChangeNotifier {
       final batch = Map<String, ModuleHealth>.from(buffered);
       buffered.clear();
       try {
-        await store.setModuleHealthBatch(batch);
+        await store.setModuleHealthBatch(batch, expectedEpoch: epoch);
       } catch (_) {}
     }
 
@@ -97,7 +106,7 @@ class ModuleHealthRunner extends ChangeNotifier {
       if (flushTimer != null) return;
       flushTimer = Timer(flushInterval, () {
         flushTimer = null;
-        if (!stale()) unawaited(flush());
+        unawaited(flush());
       });
     }
 
@@ -107,7 +116,14 @@ class ModuleHealthRunner extends ChangeNotifier {
         _active.add(source);
         _notify();
         final health = await _probe(source);
-        if (stale()) break;
+        processed++;
+        if (stale()) {
+          // Closing a picker stops scheduling new work, but a completed
+          // result from the same unlocked admin profile is still useful.
+          buffered[source] = health;
+          await flush();
+          break;
+        }
         _active.remove(source);
         buffered[source] = health;
         _done += 1;
@@ -122,17 +138,13 @@ class ModuleHealthRunner extends ChangeNotifier {
 
     final workers = math.min(math.max(1, concurrency), pending.length);
     await Future.wait([for (var index = 0; index < workers; index++) worker()]);
-    if (!stale()) {
-      await flush();
-      if (!stale()) {
-        _running = false;
-        _notify();
-      }
-    } else {
-      flushTimer?.cancel();
-      flushTimer = null;
+    await flush();
+    if (!_disposed && generation == _generation) {
+      _running = false;
+      _active.clear();
+      _notify();
     }
-    return pending.length;
+    return processed;
   }
 
   void cancel() {
@@ -144,25 +156,27 @@ class ModuleHealthRunner extends ChangeNotifier {
   }
 
   Future<ModuleHealth> _probe(String source) async {
+    // The start time orders overlapping probes against newer real usage.
+    final startedAt = _now();
     try {
       final result = await repository.probeModule(source).timeout(probeTimeout);
       return ModuleHealth(
         state: result.state,
-        checkedAt: _now(),
+        checkedAt: startedAt,
         items: result.items,
         error: shortModuleProbeError(result.error),
       );
     } on TimeoutException {
       return ModuleHealth(
         state: ModuleProbeState.failed,
-        checkedAt: _now(),
+        checkedAt: startedAt,
         error: tr('检测超时'),
       );
     } catch (error) {
       final message = error is AppFailure ? error.message : '$error';
       return ModuleHealth(
         state: ModuleProbeState.failed,
-        checkedAt: _now(),
+        checkedAt: startedAt,
         error: shortModuleProbeError(message),
       );
     }
