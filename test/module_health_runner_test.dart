@@ -81,6 +81,32 @@ void main() {
     expect(store.moduleHealth['c'], isNull);
   });
 
+  test('未确认可用的模块五分钟后补测，恢复后更新为可用', () async {
+    final store = await openStore();
+    final repository = _ProbeRepository();
+    var now = DateTime(2026, 12, 23, 12);
+    for (final state in [ModuleProbeState.failed, ModuleProbeState.empty]) {
+      await store.setModuleHealth(
+        state.name,
+        ModuleHealth(state: state, checkedAt: now),
+      );
+    }
+    final runner = ModuleHealthRunner(
+      repository: repository,
+      store: store,
+      now: () => now,
+    );
+    addTearDown(runner.dispose);
+    const sources = ['failed', 'empty'];
+
+    expect(await runner.run(sources), 0);
+    now = now.add(const Duration(minutes: 5));
+    expect(await runner.run(sources), 2);
+    for (final source in sources) {
+      expect(store.moduleHealth[source]!.state, ModuleProbeState.ok);
+    }
+  });
+
   test('检测记录在本地用户重新打开后仍保留', () async {
     final store = await openStore();
     await store.setModuleHealth(

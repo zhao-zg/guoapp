@@ -24,16 +24,12 @@ class SourceSwitcher {
     required this.repository,
     required this.sites,
     this.timeout = const Duration(seconds: 5),
-    this.unavailable,
     this.onUpdate,
   });
 
   final AppRepository repository;
   final List<SourceSite> sites;
   final Duration timeout;
-
-  /// 已知不可用的站源（模块健康检测结果）：换源查找时直接跳过，不白等超时。
-  final bool Function(String source)? unavailable;
 
   /// 每有一个站源返回候选就回调一次当前合并结果，界面可以先展示先到的候选。
   final void Function(List<SourceAlternative> items)? onUpdate;
@@ -46,10 +42,7 @@ class SourceSwitcher {
     if (key.isEmpty) return const [];
     final targets = [
       for (final site in sites)
-        if (site.available &&
-            site.id != drama.source &&
-            !(unavailable?.call(site.id) ?? false))
-          site,
+        if (site.available && site.id != drama.source) site,
     ];
     if (targets.isEmpty) return const [];
     final order = {

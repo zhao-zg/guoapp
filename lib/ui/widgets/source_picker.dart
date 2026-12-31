@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 import '../../core/models.dart';
 import '../../features/sources/source_switch.dart';
-import '../modules/module_health_views.dart';
 import 'content_rating_badge.dart';
 import 'focus_ring.dart';
 
@@ -26,14 +25,10 @@ class SourceAlternativesView extends StatefulWidget {
     required this.onPick,
     required this.currentSourceId,
     this.referenceTitle = '',
-    this.unavailable,
     this.padding = const EdgeInsets.fromLTRB(8, 0, 8, 8),
   });
 
   final SourceAlternativesLoad load;
-
-  /// 已知不可用（模块健康检测未通过）的站源，在列表里标出「不可用」。
-  final bool Function(String source)? unavailable;
 
   /// 选中一条候选。抛错时列表停在原地并把错误显示出来。
   final Future<void> Function(SourceAlternative alternative) onPick;
@@ -184,8 +179,6 @@ class _SourceAlternativesViewState extends State<SourceAlternativesView> {
           spacing: 6,
           children: [
             Flexible(child: Text(alternative.site.name)),
-            if (widget.unavailable?.call(alternative.site.id) ?? false)
-              const ModuleUnavailableBadge(),
             ContentRatingBadge(adult: alternative.site.adult, compact: true),
           ],
         ),
@@ -215,7 +208,6 @@ Future<Drama?> showSourcePickerSheet(
   BuildContext context, {
   required Drama drama,
   required SourceAlternativesLoad load,
-  bool Function(String source)? unavailable,
   String title = '',
 }) {
   final theme = Theme.of(context);
@@ -265,7 +257,6 @@ Future<Drama?> showSourcePickerSheet(
           const SizedBox(height: 8),
           SourceAlternativesView(
             load: load,
-            unavailable: unavailable,
             currentSourceId: drama.source,
             referenceTitle: drama.title,
             onPick: (alternative) async =>

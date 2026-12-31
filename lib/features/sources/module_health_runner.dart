@@ -9,7 +9,6 @@ import '../storage/local_store.dart';
 import 'module_probe.dart';
 
 /// 后台检测已安装模块能否返回内容：每个探测完成一个就立即补上下一个（不按批等待最慢的），
-/// 结果攒一小会儿批量写入本地设置，过期后自动重测。
 /// 检测放在原生侧执行，被关闭的站源也能检测；失败只作为提示，不影响选择和启用。
 class ModuleHealthRunner extends ChangeNotifier {
   ModuleHealthRunner({
@@ -18,7 +17,7 @@ class ModuleHealthRunner extends ChangeNotifier {
     DateTime Function()? now,
     this.maxAge = moduleHealthMaxAge,
     this.concurrency = 8,
-    this.probeTimeout = const Duration(seconds: 10),
+    this.probeTimeout = const Duration(seconds: 30),
     this.flushInterval = const Duration(milliseconds: 300),
   }) : _now = now ?? DateTime.now;
 
@@ -108,8 +107,8 @@ class ModuleHealthRunner extends ChangeNotifier {
         _active.add(source);
         _notify();
         final health = await _probe(source);
-        _active.remove(source);
         if (stale()) break;
+        _active.remove(source);
         buffered[source] = health;
         _done += 1;
         if (buffered.length >= math.max(1, concurrency ~/ 2)) {

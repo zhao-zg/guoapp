@@ -7,7 +7,6 @@ import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
 import '../../features/sources/module_category.dart';
 import '../../features/sources/module_health_runner.dart';
-import '../../features/sources/module_probe.dart';
 import '../app_scope.dart';
 import '../search/search_page.dart';
 import '../modules/modules_page.dart';
@@ -19,35 +18,22 @@ Future<void> pickSource(BuildContext anchor, LocalStore store) async {
     store.browseSources,
     moduleCategoryOfSite,
   );
-  final initial = store.moduleHealth;
-  // 打开面板时按当前检测结果把不可用站源排到分类末尾；之后的实时刷新只更新标记，
-  // 不再挪动位置，避免条目在手指底下跳。
-  final arranged = [
-    for (final (category, group) in groups)
-      (
-        category,
-        [
-          ...group.where((site) => !moduleHealthUnavailable(initial[site.id])),
-          ...group.where((site) => moduleHealthUnavailable(initial[site.id])),
-        ],
-      ),
-  ];
   List<ChoiceOption<String>> options() {
     final health = store.moduleHealth;
     return [
-      for (final (category, group) in arranged)
+      for (final (category, group) in groups)
         for (final source in group)
           ChoiceOption(
             source.id,
             source.name,
             group: moduleCategoryLabel(category),
             adult: source.adult,
-            unavailable: moduleHealthUnavailable(health[source.id]),
+            needsRecheck: health[source.id]?.needsRecheck ?? false,
           ),
     ];
   }
 
-  // 打开面板时顺手把缺失或过期的站源健康记录补测一遍，测到结果立即刷新「不可用」标记。
+  // 打开面板时补测缺失或过期的记录，结果返回后刷新状态。
   final runner = ModuleHealthRunner(
     repository: AppScope.of(anchor).repository,
     store: store,

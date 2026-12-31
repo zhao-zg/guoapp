@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 import '../../features/sources/module_category.dart';
 import '../../features/sources/module_health_runner.dart';
-import '../../features/sources/module_probe.dart';
 import '../../features/storage/local_store.dart';
 import '../app_scope.dart';
 import '../theme/app_theme.dart';
@@ -31,7 +30,6 @@ class SourceSwitchPage extends StatefulWidget {
 class _SourceSwitchPageState extends State<SourceSwitchPage> {
   bool _switching = false;
   ModuleHealthRunner? _healthRunner;
-  late final _initialHealth = widget.store.moduleHealth;
 
   @override
   void didChangeDependencies() {
@@ -84,23 +82,11 @@ class _SourceSwitchPageState extends State<SourceSwitchPage> {
     listenable: widget.store,
     builder: (context, _) {
       final store = widget.store;
-      final groups = [
-        for (final (category, group) in groupModulesByCategory(
-          store.browseSources,
-          moduleCategoryOfSite,
-        ))
-          (
-            category,
-            [
-              ...group.where(
-                (site) => !moduleHealthUnavailable(_initialHealth[site.id]),
-              ),
-              ...group.where(
-                (site) => moduleHealthUnavailable(_initialHealth[site.id]),
-              ),
-            ],
-          ),
-      ];
+      final groups = groupModulesByCategory(
+        store.browseSources,
+        moduleCategoryOfSite,
+      );
+      final health = store.moduleHealth;
       final current = store.source;
       final colors = Theme.of(context).colorScheme;
       final desktop = AppScope.formFactorOf(context) == FormFactor.window;
@@ -178,10 +164,9 @@ class _SourceSwitchPageState extends State<SourceSwitchPage> {
                                       itemBuilder: (context, index) {
                                         final site = group[index];
                                         final selected = site.id == current;
-                                        final unavailable =
-                                            moduleHealthUnavailable(
-                                              store.moduleHealth[site.id],
-                                            );
+                                        final needsRecheck =
+                                            health[site.id]?.needsRecheck ??
+                                            false;
                                         return StaggerWave(
                                           key: ValueKey(site.id),
                                           wave:
@@ -226,9 +211,9 @@ class _SourceSwitchPageState extends State<SourceSwitchPage> {
                                                           : FontWeight.w500,
                                                     ),
                                                   ),
-                                                  if (unavailable)
+                                                  if (needsRecheck)
                                                     Text(
-                                                      tr('不可用'),
+                                                      tr('待复检'),
                                                       style: Theme.of(
                                                         context,
                                                       ).textTheme.labelSmall,

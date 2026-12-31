@@ -9,7 +9,6 @@ import '../../features/bridge/core_bridge.dart';
 import '../../features/catalog/drama_feed.dart';
 import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
-import '../../features/sources/module_probe.dart';
 import '../../features/sources/search_aggregate.dart';
 import '../../features/sources/search_local.dart';
 import '../../features/sources/source_catalog.dart';
@@ -488,8 +487,6 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     final picked = await showSourcePickerSheet(
       context,
       drama: drama,
-      unavailable: (source) =>
-          moduleHealthUnavailable(widget.store.moduleHealth[source]),
       load: (_) async => alternatives,
     );
     if (picked == null || !mounted) return;

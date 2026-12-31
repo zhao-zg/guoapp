@@ -866,7 +866,6 @@ class _ModulesPageState extends State<ModulesPage>
       key: ValueKey((entry.indexUrl, entry.id, entry.version)),
       entry: entry,
       switching: installed.containsKey(entry.id),
-      health: _store.moduleHealth[entry.id],
       requirements: entry.requirements,
       records: missing[entry.id],
       onInstall: enabled ? () => _installIndexed(entry) : null,

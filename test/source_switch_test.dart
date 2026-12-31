@@ -15,7 +15,7 @@ class _SwitchRepository extends FakeRepository {
   /// 直接抛错的站源，验证换源候选不受单个源拖累。
   final String broken;
 
-  /// 实际发出搜索请求的站源，验证已不可用的站源被跳过。
+  /// 记录实际发出搜索请求的站源。
   final calls = <String>[];
 
   @override
@@ -116,7 +116,7 @@ void main() {
     expect(await finder.find(current), isEmpty);
   });
 
-  test('已知不可用的站源换源查找时直接跳过，不白等超时', () async {
+  test('换源查找使用各个已启用站源的实际搜索结果', () async {
     final current = drama('now', source: 'hongguo', title: '庆余年');
     final repository = _SwitchRepository({
       'jinying': [drama('hit', source: 'jinying', title: '庆余年')],
@@ -125,11 +125,10 @@ void main() {
     final finder = SourceSwitcher(
       repository: repository,
       sites: const [jinying, mdzy, SourceSite('hongguo', '红果', '')],
-      unavailable: (source) => source == 'jinying',
     );
     final found = await finder.find(current);
-    expect([for (final item in found) item.site.id], ['mdzy']);
-    expect(repository.calls, ['mdzy']);
+    expect([for (final item in found) item.site.id], ['jinying', 'mdzy']);
+    expect(repository.calls, ['jinying', 'mdzy']);
   });
 
   test('先返回的站源候选立即回传，不用等最慢的站源', () async {

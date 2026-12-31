@@ -92,17 +92,38 @@ module.exports = {
 	if got := probeProvider(ctx, "probehome", home); got.State != moduleProbeOK || got.Items != 1 || got.Error != "" {
 		t.Fatalf("home probe = %+v", got)
 	}
-	// 简化后只探测首页：首页为空就记为未返回内容，不再额外拉分类。
-	empty := probeTestProvider(t, "probefallback", `
+	fallback := probeTestProvider(t, "probefallback", `
 module.exports = {
-  categories() { return [{ id: "c1", name: "分类一" }, { id: "c2", name: "分类二" }]; },
+  categories() { return [{ id: "" }, { id: "c1" }, { id: "c1" }, { id: "c2" }]; },
   catalogPage(page, category) {
     if (category === "c2") return { items: [{ id: "i1", title: "剧一" }, { id: "i2", title: "剧二" }], hasMore: false };
     return { items: [], hasMore: false };
   },
 };`)
-	if got := probeProvider(ctx, "probefallback", empty); got.State != moduleProbeEmpty || got.Error != "" {
-		t.Fatalf("home-empty probe = %+v", got)
+	if got := probeProvider(ctx, "probefallback", fallback); got.State != moduleProbeOK || got.Items != 2 || got.Error != "" {
+		t.Fatalf("category fallback probe = %+v", got)
+	}
+	partial := probeTestProvider(t, "probepartial", `
+module.exports = {
+  categories() { return { items: [{ id: "c1" }], incomplete: true }; },
+  catalogPage(page, category) {
+    if (!category) throw new Error("首页请求超时");
+    return { items: [{ id: "i1", title: "剧一" }], hasMore: false };
+  },
+};`)
+	if got := probeProvider(ctx, "probepartial", partial); got.State != moduleProbeOK || got.Items != 1 || got.Error != "" {
+		t.Fatalf("home-error probe = %+v", got)
+	}
+	empty := probeTestProvider(t, "probeempty", `
+module.exports = {
+  categories() { return [{ id: "c1" }, { id: "c2" }, { id: "c3" }]; },
+  catalogPage(page, category) {
+    if (category === "c3") throw new Error("不应访问第三个分类");
+    return { items: [], hasMore: false };
+  },
+};`)
+	if got := probeProvider(ctx, "probeempty", empty); got.State != moduleProbeEmpty || got.Error != "" {
+		t.Fatalf("empty probe = %+v", got)
 	}
 	failed := probeTestProvider(t, "probefailed", `
 module.exports = {
@@ -114,5 +135,13 @@ module.exports = {
 	}
 	if got := probeProvider(ctx, "nilprovider", nil); got.State != moduleProbeFailed || got.Error == "" {
 		t.Fatalf("nil provider probe = %+v", got)
+	}
+}
+
+func TestProbeProviderUsesLiveChannels(t *testing.T) {
+	provider := liveTestProvider(t)
+	got := probeProvider(context.Background(), "livetest", provider)
+	if got.State != moduleProbeOK || got.Items != 2 || got.Error != "" {
+		t.Fatalf("live probe = %+v", got)
 	}
 }

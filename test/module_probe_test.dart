@@ -87,13 +87,9 @@ void main() {
       ),
       '检测失败：HTTP 403 · 刚刚',
     );
-    expect(moduleHealthUnavailable(null), isFalse);
-    expect(moduleHealthUnavailable(fresh), isFalse);
+    expect(fresh.needsRecheck, isFalse);
     for (final state in [ModuleProbeState.empty, ModuleProbeState.failed]) {
-      expect(
-        moduleHealthUnavailable(ModuleHealth(state: state, checkedAt: now)),
-        isTrue,
-      );
+      expect(ModuleHealth(state: state, checkedAt: now).needsRecheck, isTrue);
     }
   });
 

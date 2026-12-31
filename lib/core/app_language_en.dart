@@ -1847,6 +1847,7 @@ const englishTexts = <String, String>{
   '检测失败：{0} · {1}': 'Check failed: {0} · {1}',
   '未知原因': 'Unknown reason',
   '检测超时': 'Check timed out',
+  '待复检': 'Recheck needed',
   '检测站源可用性': 'Check source availability',
   '正在检测可用性…': 'Checking availability…',
   '尚未检测可用性': 'Availability not checked yet',
