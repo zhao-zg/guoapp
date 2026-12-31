@@ -6,14 +6,14 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path/path.dart' as path;
 
-import '../../features/player/android_exo_player.dart';
-import '../../features/bridge/core_bridge.dart';
-import '../../features/player/ios_mpv_queue_player.dart';
-import '../../features/storage/local_store.dart';
-import '../../features/live/live_neighbors.dart';
+import 'android_exo_player.dart';
+import '../bridge/core_bridge.dart';
+import 'ios_mpv_queue_player.dart';
+import '../storage/local_store.dart';
+import '../live/live_neighbors.dart';
 import '../../core/models.dart';
-import '../../features/player/playback_preferences.dart';
-import '../../features/player/playback_session.dart';
+import 'playback_preferences.dart';
+import 'playback_session.dart';
 
 bool _mediaKitInitialized = false;
 
@@ -93,6 +93,15 @@ Player _exoPlayer({
 }
 
 class PlaybackHandle {
+  static bool _usesExoPlayer(PlaybackPreferences preferences) =>
+      Platform.isAndroid &&
+      preferences.androidEngine == AndroidPlayerEngine.exoplayer &&
+      preferences.audioPassthrough != AudioOutputPolicy.passthrough;
+
+  static void warmUp(PlaybackPreferences preferences) {
+    if (_usesExoPlayer(preferences)) unawaited(AndroidExoPlayer.warmUp());
+  }
+
   PlaybackHandle({
     required AppRepository repository,
     required LocalStore store,
@@ -109,12 +118,9 @@ class PlaybackHandle {
     final bufferLevel = preferences.bufferLevel;
     final passthrough =
         preferences.audioPassthrough == AudioOutputPolicy.passthrough;
-    final useExoPlayer =
-        Platform.isAndroid &&
-        preferences.androidEngine == AndroidPlayerEngine.exoplayer &&
-        !passthrough;
     final Player main;
     final Player? standby;
+    final useExoPlayer = _usesExoPlayer(preferences);
     if (useExoPlayer) {
       final tunnel = television && preferences.televisionTunnel;
       main = _exoPlayer(

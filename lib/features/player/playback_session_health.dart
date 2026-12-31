@@ -6,8 +6,14 @@ extension _SessionHealthMethods on PlaybackSession {
     _speedResumeDeadline = DateTime.now().add(const Duration(seconds: 15));
   }
 
-  void _diary(String message) {
-    if (!incognito) DiaryService.add(message);
+  void _diary(String message, {String? event, String? level}) {
+    if (!_usable || store.locked || incognito) return;
+    DiaryService.add(
+      message,
+      source: detail.drama.source,
+      event: event,
+      level: level,
+    );
   }
 
   void _flushTrace(String reason) {
@@ -35,7 +41,7 @@ extension _SessionHealthMethods on PlaybackSession {
       'stage=$stage',
       'target=$target',
       if (plan != null) '线路=${plan.routeIndex + 1}/${plan.routeCount}',
-      if (platform != null) 'backend=${platform.runtimeType}',
+      _engineSummary,
       if (platform is NativePlayer) ...[
         'player_init_done=${platform.completer.isCompleted}',
         'video_attached=${platform.isVideoControllerAttached}',
@@ -46,7 +52,9 @@ extension _SessionHealthMethods on PlaybackSession {
     _diary(
       '[Play] 无法播放：${context.join(' ')} '
       '${error.runtimeType}: ${_diagnostic(error, plan: plan)}\n'
-      '${_diagnostic(frames, limit: 1500)}',
+      '${_diagnostic(frames, plan: plan, limit: 1500)}',
+      event: 'play.open_failed',
+      level: 'error',
     );
     if (Platform.isWindows && stage == 'player.open' && !_tempChecked) {
       _tempChecked = true;
@@ -80,11 +88,13 @@ extension _SessionHealthMethods on PlaybackSession {
   }
 
   Future<void> _recordVideoDiagnostic(String message) {
-    if (incognito) return Future<void>.value();
-    return repository.recordVideoDiagnostic(
-      message,
-      source: detail.drama.source,
-    );
+    if (!_usable || store.locked || incognito) return Future<void>.value();
+    return repository
+        .recordVideoDiagnostic(
+          DiaryService.sanitize(message),
+          source: detail.drama.source,
+        )
+        .catchError((Object _) {});
   }
 
   void _logMpvHardware(Player target, PlayerLog log) {
@@ -94,12 +104,13 @@ extension _SessionHealthMethods on PlaybackSession {
             !_mpvHardwareLog.hasMatch(message))) {
       return;
     }
-    final role = identical(target, _player) ? 'active' : 'standby';
-    unawaited(
-      _recordVideoDiagnostic(
-        'mpv player=$role [${log.prefix}/${log.level}] $message',
-      ),
+    final active = identical(target, _player);
+    final role = active ? 'active' : 'standby';
+    final line = _diagnostic(
+      '[${log.prefix}/${log.level}] $message',
+      plan: active ? _plan : _standbyPlan,
     );
+    unawaited(_recordVideoDiagnostic('mpv player=$role $line'));
   }
 
   void _buffering(bool buffering) {
@@ -107,6 +118,9 @@ extension _SessionHealthMethods on PlaybackSession {
     if (buffering) {
       _stallTimer = Timer(const Duration(milliseconds: 500), () {
         if (_closed || !player.state.buffering) return;
+        if (!_stalled && _shouldMonitorHealth) {
+          _diary('[Play] 持续缓冲 $_playbackSummary', event: 'play.buffering');
+        }
         _stalled = true;
         _trace.stallStart();
         _notify();
@@ -114,6 +128,9 @@ extension _SessionHealthMethods on PlaybackSession {
     } else if (_stalled) {
       _stalled = false;
       _trace.stallEnd();
+      if (_shouldMonitorHealth) {
+        _diary('[Play] 缓冲结束 $_playbackSummary', event: 'play.buffered');
+      }
       _notify();
     }
   }
@@ -129,6 +146,7 @@ extension _SessionHealthMethods on PlaybackSession {
 
   void _syncHealthTimer() {
     if (_shouldMonitorHealth) {
+      _logPlaybackStart();
       _healthTimer ??= Timer.periodic(
         const Duration(seconds: 1),
         (_) => _checkHealth(),
@@ -136,6 +154,9 @@ extension _SessionHealthMethods on PlaybackSession {
     } else {
       _healthTimer?.cancel();
       _healthTimer = null;
+      _queueStartup = null;
+      _switchClock = null;
+      _swapStartup = null;
       _health.reset();
     }
   }
@@ -145,14 +166,39 @@ extension _SessionHealthMethods on PlaybackSession {
       _syncHealthTimer();
       return;
     }
+    final state = player.state;
+    final now = DateTime.now();
+    final queued = _queueStartup;
+    if (queued != null &&
+        _visible &&
+        queued.timedOut(
+          now: now,
+          buffer: state.buffer,
+          playing: state.playing,
+          buffering: state.buffering,
+        )) {
+      _diary('[Play] 队列切集起播超时 $_playbackSummary', event: 'play.queue_timeout');
+      unawaited(_recover('queue_start_timeout'));
+      return;
+    }
+    final startup = _swapStartup;
+    if (startup != null) {
+      if (state.position > startup.position) {
+        _swapStartup = null;
+      } else if (_visible &&
+          !state.playing &&
+          !state.buffering &&
+          !now.isBefore(startup.deadline)) {
+        _diary('[Play] 切集起播超时 episode=${detail.episodes[_index].number}');
+        unawaited(_recover('standby_start_timeout'));
+        return;
+      }
+    }
     if (_health.stalled(
-      position: player.state.position,
-      playing:
-          (player.state.playing || player.state.buffering) &&
-          _playIntent &&
-          !player.state.completed,
+      position: state.position,
+      playing: state.playing || state.buffering,
       foreground: _foreground,
-      now: DateTime.now(),
+      now: now,
     )) {
       _diary(
         '[Play] 停滞检测 位置=${player.state.position.inSeconds}s '
@@ -188,8 +234,10 @@ extension _SessionHealthMethods on PlaybackSession {
         ? 'local_file'
         : _diagnosticPlaybackTarget(plan?.url);
     _diary(
-      '[Play] 播放器报错：${_diagnostic(error)} '
-      'error_target=${_diagnosticPlaybackTarget(target)} plan_target=$planned',
+      '[Play] 播放器报错：${_diagnostic(error, plan: plan)} '
+      'error_target=${_diagnosticPlaybackTarget(target)} plan_target=$planned $_playbackSummary',
+      event: 'play.player_error',
+      level: 'error',
     );
     if (_canFallbackEngine) {
       unawaited(_fallbackEngine('player_error'));
@@ -267,16 +315,22 @@ extension _SessionHealthMethods on PlaybackSession {
     danmaku.setPlan(null);
     _errorTimer?.cancel();
     _pendingError = false;
-    if (_canFallbackEngine) {
+    final queueTimeout = reason == 'queue_start_timeout';
+    if (_canFallbackEngine && !queueTimeout) {
       await _fallbackEngine(reason);
       return;
     }
     final position = currentPosition;
     final action = current.local
         ? PlaybackRecoveryAction.stop
-        : _recovery.next(current);
+        : _recovery.next(
+            current,
+            preferRefresh: queueTimeout || reason == 'standby_start_timeout',
+          );
     _diary(
       '[Play] 自动恢复 原因=$reason 处理=${action.name} 线路=${current.routeIndex + 1}/${current.routeCount}',
+      event: 'play.recovery',
+      level: action == PlaybackRecoveryAction.stop ? 'error' : 'warning',
     );
     if (action != PlaybackRecoveryAction.stop) {
       await play(_index, position: position, recovery: action);
@@ -314,16 +368,6 @@ extension _SessionHealthMethods on PlaybackSession {
 
   void _handleQueueTransition(({String tag, bool auto}) event) {
     if (_closed || _queuedPlan == null || event.tag != _queuedTag) return;
-    if (player.platform is IOSMpvQueuePlayer) {
-      _diary('[Play] mpv 队列切集 index=$_queuedIndex auto=${event.auto}');
-      unawaited(
-        _recordVideoDiagnostic(
-          'queue transition index=$_queuedIndex auto=${event.auto}',
-        ).catchError((Object _) {}),
-      );
-    }
-    _flushTrace('switch');
-    _trace.beginSwitch();
     _commitQueuedTransition(
       index: _queuedIndex,
       playWhenReady: _playIntent,
@@ -332,10 +376,12 @@ extension _SessionHealthMethods on PlaybackSession {
   }
 
   void _dropQueuedNext() {
+    _queuedAdvanceClock = null;
     final plan = _queuedPlan;
     final hadQueued =
         _queuedIndex >= 0 || plan != null || _queuedTag.isNotEmpty;
     _queuedPlan = null;
+    _queuedSourceDuration = Duration.zero;
     _queuedIndex = -1;
     _queuedIntroSeconds = 0;
     _queuedTag = '';
@@ -423,5 +469,99 @@ extension _SessionHealthMethods on PlaybackSession {
     if (failed || !_current(ticket)) return;
     _acceptErrors = true;
     _notify();
+  }
+
+  String _diagnostic(Object error, {PlaybackPlan? plan, int limit = 300}) {
+    var text = DiaryService.sanitize(
+      error is FileSystemException
+          ? '${error.message} ${error.osError ?? ''}'.trim()
+          : rawFailureMessage(error),
+    );
+    for (final value in [
+      detail.drama.title,
+      if (_index >= 0 && _index < detail.episodes.length) episode.title,
+      if (plan != null) ...[
+        plan.decryptionKey,
+        plan.session,
+        ...plan.headers.values,
+      ],
+    ]) {
+      if (value.isNotEmpty) text = text.replaceAll(value, '[已隐藏]');
+    }
+    return text.length > limit ? text.substring(0, limit) : text;
+  }
+
+  String get _engineSummary {
+    final platform = player.platform;
+    if (platform is AndroidExoPlayer) {
+      return 'backend=exoplayer software=${platform.software} low_memory=${platform.lowMemory}';
+    }
+    final backend = platform is NativePlayer ? 'mpv' : platform.runtimeType;
+    return 'backend=$backend decoder=${store.playbackPreferences.televisionDecoder.name}';
+  }
+
+  String get _playbackSummary {
+    final state = player.state;
+    return 'index=$_index position_ms=${state.position.inMilliseconds} '
+        'duration_ms=${state.duration.inMilliseconds} buffer_ms=${state.buffer.inMilliseconds} '
+        'ahead_ms=${(state.buffer - state.position).inMilliseconds} '
+        'playing=${state.playing} buffering=${state.buffering} foreground=$_foreground '
+        'engaged=$_engaged local=${_plan?.local}';
+  }
+
+  void _logPlaybackStart() {
+    if (_startedGeneration == _generation ||
+        !_shouldMonitorHealth ||
+        _openedIndex != _index ||
+        !player.state.playing) {
+      return;
+    }
+    _startedGeneration = _generation;
+    _diary(
+      '[Play] 开始播放 $_engineSummary $_playbackSummary',
+      event: 'play.start',
+    );
+  }
+
+  Future<void> _sampleResources() async {
+    final generation = _generation;
+    final speed = await networkSpeed().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => null,
+    );
+    if (!_current(generation) ||
+        store.locked ||
+        incognito ||
+        !_shouldMonitorHealth) {
+      return;
+    }
+    final backend = player.platform;
+    int? dropped;
+    try {
+      if (backend is NativePlayer) {
+        dropped = int.tryParse(
+          await backend
+              .getProperty('frame-drop-count')
+              .timeout(const Duration(seconds: 1)),
+        );
+      } else if (backend is AndroidExoPlayer) {
+        final info = await backend.videoDiagnostics().timeout(
+          const Duration(seconds: 1),
+        );
+        dropped = (info?['droppedFrames'] as num?)?.toInt();
+      }
+    } catch (_) {
+      dropped = null;
+    }
+    if (!_current(generation) ||
+        store.locked ||
+        incognito ||
+        !_shouldMonitorHealth) {
+      return;
+    }
+    await RuntimeDiagnostics.instance.sample(
+      speed: speed,
+      droppedFrames: dropped,
+    );
   }
 }

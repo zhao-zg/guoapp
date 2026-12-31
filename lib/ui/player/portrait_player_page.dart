@@ -13,6 +13,7 @@ import '../../core/models.dart';
 import '../../features/player/playback_preferences.dart';
 import '../../features/player/playback_session.dart';
 import '../../features/player/playback_timeline.dart';
+import '../../features/player/playback_seek_preview.dart';
 import '../app_scope.dart';
 import '../downloads/download_actions.dart';
 import '../theme/app_theme.dart';
@@ -84,10 +85,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   int _sheets = 0;
   bool _lockArmed = false;
   int _heldIndex = -1;
-  bool _dragging = false;
-  double? _seekValue;
-  double? _seekTarget;
-  Timer? _seekTimer;
+  late final _seek = PlaybackSeekPreview(() => _session);
   Timer? _idleTimer;
   bool _idle = false;
   bool _quietSwitch = false;
@@ -108,6 +106,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   @override
   void initState() {
     super.initState();
+    _seek.addListener(_refresh);
     WidgetsBinding.instance.addObserver(this);
     _session.addListener(_changed);
     _session.skipNotice.addListener(_onSkipNotice);
@@ -142,7 +141,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     _session.skipNotice.removeListener(_onSkipNotice);
     releasePlaybackTimeline();
     _hintTimer?.cancel();
-    _seekTimer?.cancel();
+    _seek.dispose();
     _idleTimer?.cancel();
     if (_immersive) {
       unawaited(
@@ -160,18 +159,11 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       _session.setForeground(playerVisible(state));
 
   void _bind() {
+    _seek.syncSource();
     final player = _session.player;
     if (identical(player, _bound)) return;
     _bound = player;
     bindPlaybackTimeline(player);
-  }
-
-  @override
-  void onPlaybackPosition(Duration position) {
-    final target = _seekTarget;
-    if (target != null && (position.inMilliseconds - target).abs() < 1000) {
-      _endSeek();
-    }
   }
 
   @override
@@ -207,7 +199,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       !_session.locked &&
       (!_session.store.playbackPreferences.autoHideControls ||
           !_idle ||
-          _dragging ||
+          _seek.dragging ||
           _session.paused ||
           _session.error != null ||
           _session.loading && !_quietSwitch);
@@ -266,12 +258,6 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       }
     }
     if (mounted) setState(() {});
-  }
-
-  void _endSeek() {
-    _seekTimer?.cancel();
-    _seekTarget = null;
-    _seekValue = null;
   }
 
   void _switchChannel(int step) =>
@@ -402,8 +388,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   }
 
   void _pressStart(LongPressStartDetails details, double width) {
-    final x = details.localPosition.dx;
-    if (x < width / 5 || x > width * 4 / 5) {
+    if (isPortraitPlayerEdge(details.localPosition.dx, width)) {
       if (!_session.boostLocked) _session.holdBoost();
       unawaited(HapticFeedback.selectionClick());
       setState(() {
@@ -659,6 +644,8 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
               key: const ValueKey('gestures'),
               session: session,
               enabled: !_pinching && !_session.locked,
+              portrait: true,
+              levels: session.store.playbackPreferences.swipeLevels,
               child: LayoutBuilder(
                 builder: (context, constraints) => GestureDetector(
                   behavior: HitTestBehavior.opaque,

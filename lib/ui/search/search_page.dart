@@ -16,7 +16,9 @@ import '../../features/sources/source_switch.dart';
 import '../app_scope.dart';
 import '../shell/app_shell.dart' show openPage, ShellTabForeground;
 import '../detail/detail_page.dart';
+import '../theme/app_theme.dart';
 import '../theme/motion.dart';
+import '../widgets/desktop_page_header.dart';
 import '../widgets/category_tabs.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/drama_grid.dart';
@@ -33,6 +35,8 @@ class SearchPage extends StatefulWidget {
     required this.store,
     this.source,
     this.query = '',
+    this.tag = '',
+    this.seed,
   });
 
   /// 为空表示「全部站源」：一次搜索所有已启用站源并合并结果。
@@ -40,6 +44,8 @@ class SearchPage extends StatefulWidget {
 
   final LocalStore store;
   final String query;
+  final String tag;
+  final Drama? seed;
 
   bool get aggregate => source == null;
 
@@ -48,16 +54,21 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
-  late final _controller = TextEditingController(text: widget.query);
+  late SourceSite? _source = widget.source;
+  bool get _aggregateScope => _source == null;
+  late String _tag = widget.tag.trim();
+  late final _controller = TextEditingController(
+    text: _tag.isEmpty ? widget.query : _tag,
+  );
   final _focus = FocusNode();
   late final _translationListenable = Listenable.merge([
     contentTranslation.active,
     contentTranslation.revision,
   ]);
-  late final List<CatalogCategory> _categories =
-      (widget.source?.searchCategories ?? const []).isEmpty
+  List<CatalogCategory> get _categories =>
+      (_source?.searchCategories ?? const []).isEmpty
       ? const []
-      : [CatalogCategory.all, ...widget.source!.searchCategories];
+      : [CatalogCategory.all, ..._source!.searchCategories];
   late AppRepository _repository;
   SourceCatalog? _catalog;
   DramaFeed? _results;
@@ -96,7 +107,7 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     if (!_ready) {
       _ready = true;
       _repository = AppScope.of(context).repository;
-      final site = widget.source;
+      final site = _source;
       _catalog = site == null ? null : SourceCatalog(_repository, site);
       _local.addAll(widget.store.recentSearches);
       for (final drama in widget.store.favorites) {
@@ -105,7 +116,8 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
       for (final entry in widget.store.history) {
         if (_inScope(entry.drama)) _local.add(entry.drama.title);
       }
-      if (widget.query.trim().isNotEmpty) _submit(widget.query);
+      final initial = _tag.isEmpty ? widget.query : _tag;
+      if (initial.trim().isNotEmpty) _submit(initial);
     }
     _syncVisibility();
   }
@@ -157,7 +169,7 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     _suggestion++;
     unawaited(_repository.cancelSuggestions());
     _aggregate?.stop();
-    final site = widget.source;
+    final site = _source;
     final results = _results;
     if (site != null && results != null && results.pause()) {
       unawaited(
@@ -187,10 +199,25 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
 
   void _loadResults(String query, String category) {
     _results?.dispose();
-    final results = _results = DramaFeed(
-      load: (page, _) =>
-          _catalog!.search(query, page: page, category: category),
+    final catalog = _catalog!;
+    final tag = _tag;
+    late final DramaFeed results;
+    results = DramaFeed(
+      load: (page, _) => tag.isEmpty
+          ? catalog.search(query, page: page, category: category)
+          : catalog.searchTag(
+              tag,
+              seed: widget.seed,
+              page: page,
+              isCurrent: () =>
+                  mounted &&
+                  _results == results &&
+                  !_stopped &&
+                  !_suspended &&
+                  widget.store.allowsSource(catalog.source.id),
+            ),
     );
+    _results = results;
     results.addListener(() {
       if (_stopped || _suspended) return;
       _rememberDramas(results.items);
@@ -208,15 +235,21 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     _suggestion++;
     unawaited(_repository.cancelSuggestions());
     _remote = const [];
-    _local.add(query);
-    unawaited(
-      widget.store
-          .rememberSearch(query, source: widget.source?.id ?? '')
-          .catchError((Object _) {}),
-    );
+    if (_tag != query) _tag = '';
+    final privateSearch =
+        _aggregateScope &&
+        widget.store.sources.any((site) => widget.store.isIncognito(site.id));
+    if (_tag.isEmpty && !privateSearch) {
+      _local.add(query);
+      unawaited(
+        widget.store
+            .rememberSearch(query, source: _source?.id ?? '')
+            .catchError((Object _) {}),
+      );
+    }
     _results?.dispose();
     _results = null;
-    if (widget.aggregate) {
+    if (_aggregateScope) {
       _runAggregate(query);
     } else {
       _loadResults(query, _category);
@@ -232,7 +265,7 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
       repository: _repository,
       sources: [
         for (final site in widget.store.sources)
-          if (site.available) site,
+          if (site.available && widget.store.allowsSource(site.id)) site,
       ],
     );
     if (!_aggregateRemembering) {
@@ -354,8 +387,7 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     );
   }
 
-  bool _inScope(Drama drama) =>
-      widget.source == null || drama.source == widget.source!.id;
+  bool _inScope(Drama drama) => _source == null || drama.source == _source!.id;
 
   void _ensureLocalCatalog() {
     if (_localLoadStarted) return;
@@ -365,15 +397,12 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
 
   /// 没有联想能力的站源用本机缓存的目录兜底；缓存为空时只是一次空读取。
   Future<void> _loadLocalCatalog() async {
-    final sites = widget.aggregate
+    final sites = _aggregateScope
         ? [
             for (final site in widget.store.sources)
               if (site.available && !site.searchSuggestions) site,
           ]
-        : [
-            if (widget.source!.available && !widget.source!.searchSuggestions)
-              widget.source!,
-          ];
+        : [if (_source!.available && !_source!.searchSuggestions) _source!];
     var added = false;
     for (final site in sites) {
       if (!mounted || _stopped || _suspended) return;
@@ -408,7 +437,7 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
   /// 参与联想词的站源：单源页面只有它自己，「全部站源」页面是所有支持
   /// 联想词的已启用站源。
   List<SourceSite> _suggestSites() {
-    final site = widget.source;
+    final site = _source;
     if (site != null) return site.searchSuggestions ? [site] : const [];
     return [
       for (final item in widget.store.sources)
@@ -464,20 +493,46 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     _open(picked, alternatives: alternatives);
   }
 
-  /// 在「全部站源」和「当前站源」之间切换，关键词一起带过去。
-  void _switchScope() {
-    final site = widget.aggregate ? _activeSource() : null;
-    _stopSearch();
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => SearchPage(
-          store: widget.store,
-          source: site,
-          query: _submitted.isNotEmpty ? _submitted : _controller.text.trim(),
-        ),
-      ),
-    );
+  void _switchScope() => _setScope(!_aggregateScope);
+
+  void _setScope(bool all) {
+    if (all == _aggregateScope) return;
+    final site = all ? null : _activeSource();
+    if (!all && site == null) return;
+    final query = _submitted.isNotEmpty ? _submitted : _controller.text.trim();
+    _suspendSearch();
+    _results?.dispose();
+    _aggregate?.dispose();
+    setState(() {
+      _source = site;
+      _catalog = site == null ? null : SourceCatalog(_repository, site);
+      _results = null;
+      _aggregate = null;
+      _aggregateRemembering = false;
+      _tag = '';
+      _category = CatalogCategory.all.id;
+      _suspended = false;
+      _submitted = '';
+      _suggestions = const [];
+    });
+    if (query.isNotEmpty) _submit(query);
+    _syncVisibility();
   }
+
+  void _clearTag() {
+    _tag = '';
+    _submit(_controller.text);
+  }
+
+  Widget? _filters(BuildContext context) => _tag.isEmpty
+      ? _categoryTabs(context)
+      : Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: _inset(context)),
+            child: InputChip(label: Text(_tag), onDeleted: _clearTag),
+          ),
+        );
 
   SourceSite? _activeSource() {
     final id = widget.store.source;
@@ -496,14 +551,90 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     child: child,
   );
 
+  Widget _desktop(BuildContext context) {
+    final root = ModalRoute.settingsOf(context)?.name == 'search';
+    final filters = _filters(context);
+    final scopeTarget = _source?.name ?? tr('全部站源');
+    final searchTemplate = tr('在 {0} 中搜索');
+    return _guardExit(
+      Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  DesktopTokens.pageInset,
+                  DesktopTokens.headerTop,
+                  DesktopTokens.pageInset,
+                  DesktopTokens.gap,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: DesktopTokens.headerHeight,
+                  ),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      if (!root) const BackButton(),
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: DesktopTokens.searchMaxWidth,
+                            ),
+                            child: DesktopSearchField(
+                              controller: _controller,
+                              focusNode: _focus,
+                              autofocus:
+                                  widget.tag.isEmpty && widget.query.isEmpty,
+                              hint: tr('在 {0} 中搜索', [scopeTarget]),
+                              hintWidget: SlotText(
+                                template: searchTemplate,
+                                value: scopeTarget,
+                                order: _aggregateScope ? 1 : 0,
+                              ),
+                              onChanged: _changed,
+                              onSubmitted: _submit,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_tag.isEmpty)
+                        DesktopSegmentedControl(
+                          inset: 0,
+                          top: 0,
+                          keyPrefix: 'search-scope',
+                          options: {'current': tr('当前站源'), 'all': tr('全部站源')},
+                          selected: _aggregateScope ? 'all' : 'current',
+                          onSelected: (id) => _setScope(id == 'all'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              ?filters,
+              Expanded(child: FadeSwitcher(child: _body(context))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final site = widget.source;
+    if (AppScope.formFactorOf(context) == FormFactor.window) {
+      return _desktop(context);
+    }
+    final site = _source;
     final field = SearchField(
       hint: site == null ? tr('搜索全部站源') : tr('在 {0} 中搜索', [site.name]),
       controller: _controller,
       focusNode: _focus,
-      autofocus: widget.query.isEmpty,
+      autofocus: widget.query.isEmpty && _tag.isEmpty,
       onChanged: _changed,
       onSubmitted: _submit,
       letterKeyboard: widget.store.televisionKeyboard,
@@ -511,14 +642,14 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     );
     final scope = IconButton(
       icon: Icon(
-        widget.aggregate
+        _aggregateScope
             ? Icons.filter_alt_outlined
             : Icons.travel_explore_rounded,
       ),
-      tooltip: tr(widget.aggregate ? '只看当前站源' : '搜索全部站源'),
+      tooltip: tr(_aggregateScope ? '只看当前站源' : '搜索全部站源'),
       onPressed: _switchScope,
     );
-    final tabs = _categoryTabs(context);
+    final tabs = _filters(context);
     if (AppScope.of(context).television) {
       return _guardExit(
         Scaffold(
@@ -600,7 +731,7 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
         ],
       );
     }
-    if (widget.aggregate) return _aggregateBody(context);
+    if (_aggregateScope) return _aggregateBody(context);
     final results = _results;
     if (results == null) {
       return KeyedSubtree(
@@ -847,9 +978,9 @@ class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
     if (recent.isEmpty) {
       return StatusView(
         key: const ValueKey('empty'),
-        title: widget.aggregate
+        title: _aggregateScope
             ? tr('搜索全部站源')
-            : tr('在 {0} 中搜索', [widget.source!.name]),
+            : tr('在 {0} 中搜索', [_source!.name]),
         message: tr('输入剧名或关键词'),
         icon: Icons.search_rounded,
       );

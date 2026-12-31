@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/app_language.dart';
+import '../../core/native_messages.dart';
 import '../../core/models.dart';
 import '../../core/reading_models.dart';
 import '../../ui/shared/source_verify.dart';
@@ -28,6 +29,7 @@ import '../sources/source_account.dart';
 import '../sources/slider_captcha_solver.dart';
 import '../sources/source_modules.dart';
 import '../sources/module_probe.dart';
+import '../sources/module_updates.dart';
 import '../sources/web_verify.dart';
 import '../../core/contracts/bridge_actions.dart';
 

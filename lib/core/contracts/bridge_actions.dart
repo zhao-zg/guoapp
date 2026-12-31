@@ -11,6 +11,7 @@ abstract final class BridgeAction {
   static const String categories = 'categories';
   static const String checkUpdate = 'checkUpdate';
   static const String clearCache = 'clearCache';
+  static const String clearDiagnostics = 'clearDiagnostics';
   static const String comicImage = 'comicImage';
   static const String comicPages = 'comicPages';
   static const String controlDownloadBatch = 'controlDownloadBatch';
@@ -54,6 +55,7 @@ abstract final class BridgeAction {
   static const String rankingBoards = 'rankingBoards';
   static const String rankings = 'rankings';
   static const String recommendations = 'recommendations';
+  static const String recordDiagnostics = 'recordDiagnostics';
   static const String recordVideoDiagnostic = 'recordVideoDiagnostic';
   static const String release = 'release';
   static const String reportUsage = 'reportUsage';
@@ -90,6 +92,8 @@ abstract final class BridgeActionSets {
     BridgeAction.updateSystemProxy,
     BridgeAction.resetNetwork,
     BridgeAction.recordVideoDiagnostic,
+    BridgeAction.recordDiagnostics,
+    BridgeAction.clearDiagnostics,
     BridgeAction.setIncognito,
   };
   static const unrestrictedCastCommands = {'stop', 'active'};

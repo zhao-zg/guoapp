@@ -197,7 +197,10 @@ void main() {
     executor.finish(AppFailure('本地媒体处理失败（1），原分集已保留。'));
     await pumpEventQueue();
     expect(repository.finished, ['hongguo:a:1|failed']);
-    expect(DiaryService.entries.last, contains('剧甲 第 1 集转换失败'));
+    expect(
+      DiaryService.entries.last,
+      allOf(contains('第 1 集转换失败'), isNot(contains('剧甲'))),
+    );
   });
 
   test('removing the episode cancels its conversion', () async {
@@ -241,7 +244,10 @@ void main() {
       expect(repository.finished, ['hongguo:a:1|done']);
       expect(repository.finishedDurations['hongguo:a:1'], 12000);
       expect(repository.cachedDanmaku, [('hongguo:a:1', 12000)]);
-      expect(DiaryService.entries.last, contains('剧甲 第 1 集弹幕缓存失败'));
+      expect(
+        DiaryService.entries.last,
+        allOf(contains('第 1 集弹幕缓存失败'), isNot(contains('剧甲'))),
+      );
     },
   );
 

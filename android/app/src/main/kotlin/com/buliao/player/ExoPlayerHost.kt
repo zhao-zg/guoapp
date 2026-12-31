@@ -31,9 +31,12 @@ import com.buliao.player.render.isDolbyVision
 import com.buliao.player.surface.ImageReaderSurfaceHost
 import com.buliao.player.surface.ProducerSurfaceHost
 import com.buliao.player.surface.VideoSurfaceHost
+import androidx.media3.exoplayer.source.MediaSource
+import com.buliao.LoopbackHttp
 import io.flutter.view.TextureRegistry
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.roundToInt
 @OptIn(UnstableApi::class)
@@ -95,14 +98,7 @@ internal class ExoPlayerHost(
         override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
     }
 
-    private val httpFactory = DefaultHttpDataSource.Factory()
-        .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(15_000)
-        .setReadTimeoutMs(20_000)
-        .setTransferListener(transferListener)
-
-    private val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
-        .setTransferListener(transferListener)
+    private val defaultSources = sourceFactory(emptyMap())
 
     internal val trackSelector = DefaultTrackSelector(context).apply {
         if (profile.tunnel) setParameters(buildUponParameters().setTunnelingEnabled(true))
@@ -190,7 +186,7 @@ internal class ExoPlayerHost(
 
         val builder = ExoPlayer.Builder(context, renderersFactory)
             .setLoadControl(loadControl)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(defaultSources)
             .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
             .setTrackSelector(trackSelector)
         player = builder.build()
@@ -208,7 +204,6 @@ internal class ExoPlayerHost(
 
     fun open(url: String, headers: Map<String, String>, startMs: Long, play: Boolean, tag: String?) {
         if (disposed) return
-        applyHeaders(headers)
         resetVideoTrackState()
         surfaceHost?.resetCrop()
         lastPositionMs = -1L
@@ -220,10 +215,10 @@ internal class ExoPlayerHost(
         currentTag = tag
         nextTag = null
         nextStartMs = 0L
-        val item = buildMediaItem(url, tag)
-        player.setMediaItem(item, startMs)
+        player.setMediaSource(mediaSource(url, headers, tag), startMs)
         player.playWhenReady = play
         player.prepare()
+        handler.removeCallbacks(stopIdle)
         emit(
             id,
             hashMapOf(
@@ -241,7 +236,6 @@ internal class ExoPlayerHost(
 
     fun setNext(url: String, headers: Map<String, String>, tag: String?, startMs: Long) {
         if (disposed || player.mediaItemCount == 0) return
-        applyHeaders(headers)
         nextTag = tag
         nextStartMs = startMs.coerceAtLeast(0L)
         val currentIndex = player.currentMediaItemIndex
@@ -249,7 +243,7 @@ internal class ExoPlayerHost(
         while (player.mediaItemCount > nextIndex) {
             player.removeMediaItem(player.mediaItemCount - 1)
         }
-        player.addMediaItem(buildMediaItem(url, tag))
+        player.addMediaSource(mediaSource(url, headers, tag))
     }
 
     fun clearNext() {
@@ -307,11 +301,21 @@ internal class ExoPlayerHost(
         }
     }
 
-    fun stop() {
+    private val stopIdle = Runnable {
+        if (!disposed && player.mediaItemCount == 0) player.stop()
+    }
+
+    fun stop(replacing: Boolean = false) {
         if (disposed) return
         handler.removeCallbacks(progressPoller)
+        handler.removeCallbacks(stopIdle)
         resetVideoTrackState()
-        player.stop()
+        val state = player.playbackState
+        if (replacing && !lowMemory && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)) {
+            handler.postDelayed(stopIdle, 1_000L)
+        } else {
+            player.stop()
+        }
         player.clearMediaItems()
         currentTag = null
         nextTag = null
@@ -376,10 +380,12 @@ internal class ExoPlayerHost(
         player.clearVideoSurface(surface)
     }
 
-    private fun applyHeaders(headers: Map<String, String>) {
-        if (headers.isEmpty()) return
-        val filtered = LinkedHashMap<String, String>()
+    private fun sourceFactory(
+        headers: Map<String, String>,
+        loopbackMp4: Boolean = false,
+    ): DefaultMediaSourceFactory {
         var userAgent: String? = null
+        val filtered = LinkedHashMap<String, String>()
         for ((key, value) in headers) {
             if (value.isEmpty()) continue
             if (key.equals("User-Agent", ignoreCase = true)) {
@@ -388,21 +394,36 @@ internal class ExoPlayerHost(
                 filtered[key] = value
             }
         }
-        if (userAgent != null) {
-            httpFactory.setUserAgent(userAgent)
-        }
-        if (filtered.isNotEmpty()) {
-            httpFactory.setDefaultRequestProperties(filtered)
-        }
+        val http = if (loopbackMp4) {
+            LoopbackHttp.factory(userAgent, filtered)
+        } else {
+            null
+        } ?: DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+            .setUserAgent(userAgent)
+            .setDefaultRequestProperties(filtered)
+        val dataSources = DefaultDataSource.Factory(context, http)
+            .setTransferListener(transferListener)
+        return DefaultMediaSourceFactory(dataSources)
     }
 
-    private fun buildMediaItem(url: String, tag: String?): MediaItem {
+    private fun mediaSource(url: String, headers: Map<String, String>, tag: String?): MediaSource {
         val uri = if (url.startsWith("/")) Uri.fromFile(File(url)) else Uri.parse(url)
         val builder = MediaItem.Builder().setUri(uri)
         if (!tag.isNullOrEmpty()) {
             builder.setMediaId(tag)
         }
-        return builder.build()
+        val loopbackMp4 = Build.VERSION.SDK_INT >= 34 && !lowMemory &&
+            uri.scheme == "http" && uri.host == "127.0.0.1" &&
+            uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) == true
+        val sources = if (headers.isEmpty() && !loopbackMp4) {
+            defaultSources
+        } else {
+            sourceFactory(headers, loopbackMp4)
+        }
+        return sources.createMediaSource(builder.build())
     }
 
     private fun shouldPollProgress(): Boolean {
@@ -519,10 +540,33 @@ internal class ExoPlayerHost(
         )
     }
 
+    private fun sendVideoSize(width: Int, height: Int, rotation: Int) {
+        emit(
+            id,
+            hashMapOf(
+                "type" to "videoSize",
+                "width" to width,
+                "height" to height,
+                "rotation" to rotation,
+            ),
+        )
+    }
+
+    private fun sendPreopenLayout(tracks: Tracks) {
+        if (player.playWhenReady || lastVideoWidth != 0) return
+        val selected = tracks.groups.singleOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return
+        if (selected.length != 1) return
+        val format = selected.getTrackFormat(0)
+        if (format.width <= 0 || format.height <= 0 || format.rotationDegrees != 0 ||
+            format.pixelWidthHeightRatio != 1f || format.sampleMimeType?.startsWith("video/") != true
+        ) return
+        sendVideoSize(format.width, format.height, 0)
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (disposed) return
         val buffering = playbackState == Player.STATE_BUFFERING
-        val completed = playbackState == Player.STATE_ENDED
+        val completed = playbackState == Player.STATE_ENDED && player.mediaItemCount > 0
         emitProgress(force = true)
         emit(
             id,
@@ -623,7 +667,9 @@ internal class ExoPlayerHost(
             ),
         )
         emitTrackInfo(tracks)
-        emitVideoSize(player.videoSize)
+        val size = player.videoSize
+        if (size.width > 0 && size.height > 0) emitVideoSize(size)
+        else if (hasPlayableVideo) sendPreopenLayout(tracks)
         emitOutputState("tracks")
         updateFirstFrameWatchdog()
     }
@@ -725,6 +771,7 @@ internal class ExoPlayerHost(
         if (disposed) return
         disposed = true
         handler.removeCallbacks(progressPoller)
+        handler.removeCallbacks(stopIdle)
         cancelFirstFrameWatchdog()
         player.removeListener(this)
         activeSurface = null

@@ -107,11 +107,21 @@ extension _LocalStorePersistence on LocalStore {
   }
 
   Future<void> _saveSettings(Map<String, Object?> settings) async {
+    final oldOrder = sourceOrder;
+    final oldAdult = adultContent;
+    final oldSwitches = _settings['sourceSwitches'];
     await _write(_settingsFile, settings);
     _settings = settings;
-    SourceSite.setShowAdult(adultContent);
-    SourceSite.arrange(sourceOrder);
-    _notify();
+    final orderChanged = !listEquals(oldOrder, sourceOrder);
+    final adultChanged = oldAdult != adultContent;
+    if (adultChanged) SourceSite.setShowAdult(adultContent);
+    if (orderChanged) SourceSite.arrange(sourceOrder);
+    _notify(
+      preserveLibrary:
+          !orderChanged &&
+          !adultChanged &&
+          identical(oldSwitches, settings['sourceSwitches']),
+    );
   }
 
   Future<void> _setting(String key, Object value) =>
@@ -124,7 +134,7 @@ extension _LocalStorePersistence on LocalStore {
       final settings = {..._userSettings, key: value};
       await _write(_userFile(_current, 'settings'), settings);
       _userSettings = settings;
-      _notify();
+      _notify(preserveLibrary: true);
     });
   }
 
@@ -208,11 +218,17 @@ extension _LocalStorePersistence on LocalStore {
   });
 
   Future<void> _installBackup(Map<String, dynamic> data) async {
+    final subscriptions = LocalStore._readModuleSubscriptions(
+      data['moduleSubscriptions'] ?? const [],
+    );
     final profiles = LocalStore._readProfiles(data['profiles']);
     final libraries = data['libraries'] as Map;
+    final settings = _configurationError == null
+        ? _settings
+        : await _readMap(_settingsFile);
     final contents = <String, Object?>{
       _settingsFile: {
-        ..._settings,
+        ...settings,
         'displayMode': _displayModes.contains(data['displayMode'])
             ? data['displayMode']
             : 'auto',
@@ -276,6 +292,9 @@ extension _LocalStorePersistence on LocalStore {
     _restoredModules = [
       if (data['modules'] case final List modules) ...modules.cast<String>(),
     ];
+    _restoredModuleOrigins =
+        data['moduleOrigins'] as Map<String, String>? ?? const {};
+    _restoredSubscriptions = subscriptions;
     _epoch++;
     _notify();
   }

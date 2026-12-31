@@ -32,6 +32,7 @@ class ExploreFeed extends ChangeNotifier {
   CatalogCategory _tab = CatalogCategory.all;
   DramaFeed? _feed;
   final _feeds = <String, DramaFeed>{};
+  final _childIds = <String, String>{};
   final _rankings = <String, Map<String, int>>{};
   Object? _storeSignature;
   List<CatalogCategory>? _tabsCache;
@@ -40,12 +41,20 @@ class ExploreFeed extends ChangeNotifier {
   String? _resumeTab;
   int _resumeRevision = -1;
   WatchEntry? _resumeEntry;
+  List<Drama>? _featuredSource;
+  List<Drama> _featuredTail = const [];
   bool _disposed = false;
 
   Listenable get structure => _structure;
   SourceSite? get source => _catalog?.source;
   DramaFeed? get feed => _feed;
   CatalogCategory get tab => _tab;
+  CatalogCategory get selection => selectionFor(_tab);
+  CatalogCategory selectionFor(CatalogCategory parent) {
+    final child = _childIds[parent.id];
+    return child == null ? parent : parent.child(child) ?? parent;
+  }
+
   bool get recommending => _tab.id == recommendTab.id;
 
   Object _captureStoreSignature() {
@@ -89,10 +98,10 @@ class ExploreFeed extends ChangeNotifier {
     ];
   }
 
-  int? rankOf(Drama drama) => rankIn(_tab, drama);
+  int? rankOf(Drama drama) => rankIn(selection, drama);
   WatchEntry? get resume => resumeIn(_tab);
   Drama? get featured => featuredIn(_tab);
-  List<Drama> get items => itemsIn(_tab);
+  List<Drama> get items => itemsIn(selection);
 
   DramaFeed feedOf(CatalogCategory tab) => _feeds[tab.id] ?? _create(tab);
 
@@ -123,13 +132,30 @@ class ExploreFeed extends ChangeNotifier {
 
   List<Drama> itemsIn(CatalogCategory tab) {
     final items = _feeds[tab.id]?.items ?? const <Drama>[];
-    return featuredIn(tab) == null ? items : items.skip(1).toList();
+    if (featuredIn(tab) == null) return items;
+    if (!identical(_featuredSource, items)) {
+      _featuredSource = items;
+      _featuredTail = items.sublist(1);
+    }
+    return _featuredTail;
   }
 
   void select(String id) {
     if (id == _tab.id) return;
     final tab = tabs.where((tab) => tab.id == id).firstOrNull;
     if (tab != null) _select(tab);
+  }
+
+  void selectChild(String id) {
+    if (selection.id == id) return;
+    if (id == _tab.id) {
+      _childIds.remove(_tab.id);
+    } else if (_tab.child(id) != null) {
+      _childIds[_tab.id] = id;
+    } else {
+      return;
+    }
+    _select(_tab);
   }
 
   Future<void> refresh() async {
@@ -171,15 +197,19 @@ class ExploreFeed extends ChangeNotifier {
     } catch (_) {}
     if (_disposed || catalog != _catalog) return;
     _tabsCache = null;
+    final current = tabs.where((item) => item.id == _tab.id).firstOrNull;
+    if (current == null || selectionFor(current).id != selection.id) {
+      _select(current ?? tabs.first);
+      return;
+    }
+    _tab = current;
     _prefetch();
     _notify(structural: true);
   }
 
   void _select(CatalogCategory tab) {
-    if (recommending) unawaited(repository.cancelRecommendations());
     _tab = tab;
-    final kept = _feeds[tab.id];
-    final feed = _feed = kept ?? _create(tab);
+    final feed = _feed = feedOf(selection);
     if (feed.items.isEmpty && !feed.loading) unawaited(feed.reload());
     _prefetch();
     _notify(structural: true);
@@ -191,6 +221,7 @@ class ExploreFeed extends ChangeNotifier {
         .where((board) => rankingTab(board).id == tab.id)
         .firstOrNull;
     final ranks = _rankings[tab.id] = <String, int>{};
+    final lane = 'explore-${_feeds.length}';
     final feed = _feeds[tab.id] = tab.id == recommendTab.id
         ? DramaFeed(
             cumulative: true,
@@ -205,20 +236,12 @@ class ExploreFeed extends ChangeNotifier {
         : DramaFeed(
             cached: () => catalog.cached(tab),
             load: (page, force) => _saved(
-              catalog.fetch(tab, page: page, lane: _lane(tab), force: force),
+              catalog.fetch(tab, page: page, lane: lane, force: force),
             ),
           );
     unawaited(feed.reload());
     feed.addListener(() => _feedChanged(feed));
     return feed;
-  }
-
-  String _lane(CatalogCategory tab) {
-    if (tab.id == _tab.id) return '';
-    final tabs = this.tabs;
-    final index = tabs.indexWhere((item) => item.id == tab.id);
-    final current = tabs.indexWhere((item) => item.id == _tab.id);
-    return index < current ? 'behind' : 'ahead';
   }
 
   void _feedChanged(DramaFeed changed) {
@@ -240,7 +263,7 @@ class ExploreFeed extends ChangeNotifier {
     if (index < 0) return;
     for (final neighbor in [index - 1, index + 1]) {
       if (neighbor < 0 || neighbor >= tabs.length) continue;
-      final tab = tabs[neighbor];
+      final tab = selectionFor(tabs[neighbor]);
       if (_feeds.containsKey(tab.id)) continue;
       _create(tab);
     }
@@ -293,10 +316,13 @@ class ExploreFeed extends ChangeNotifier {
   }
 
   void _dropFeeds() {
+    _featuredSource = null;
+    _featuredTail = const [];
     for (final feed in _feeds.values) {
       feed.dispose();
     }
     _feeds.clear();
+    _childIds.clear();
     _rankings.clear();
     _feed = null;
   }

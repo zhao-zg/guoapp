@@ -4,6 +4,7 @@ import '../../core/app_language.dart';
 import '../../features/storage/local_store.dart';
 import '../../features/sources/module_category.dart';
 import '../../features/sources/module_updates.dart';
+import '../../features/sources/source_modules.dart';
 import '../app_scope.dart';
 import '../widgets/category_filter.dart';
 import '../widgets/content_rating_badge.dart';
@@ -39,9 +40,21 @@ Future<void> checkModuleUpdatesAtStartup(
       _checked = true;
       return;
     }
+    if (!allowed() || store.profileEpoch != epoch) return;
+    final sources = installed.map((module) => module.indexUrl).toSet();
+    final indexes = await Future.wait([
+      if (sources.contains(''))
+        repository.moduleIndex().catchError(
+          (Object _) => const ModuleStore([]),
+        ),
+      loadModuleIndexes(
+        store.moduleSubscriptions.where((s) => sources.contains(s.url)),
+        (url) => repository.moduleIndex(indexUrl: url),
+      ),
+    ]);
     updates = availableModuleUpdates(
       installed,
-      (await repository.moduleIndex()).entries,
+      [for (final index in indexes) ...index.entries],
       preferences.ignored,
     ).where((update) => store.adultContent || !update.latest.adult).toList();
     _checked = true;
@@ -113,14 +126,12 @@ Future<void> checkModuleUpdatesAtStartup(
           (_ModuleUpdateChoice.later, tr('稍后')),
         ])
           FocusRing(
-            radius: 20,
             child: TextButton(
               onPressed: () => Navigator.pop(dialog, choice),
               child: Text(label),
             ),
           ),
         FocusRing(
-          radius: 20,
           child: FilledButton(
             autofocus: true,
             onPressed: () => Navigator.pop(dialog, _ModuleUpdateChoice.update),
@@ -144,12 +155,13 @@ Future<void> checkModuleUpdatesAtStartup(
         store,
         [for (final update in updates) update.latest],
         enable: false,
+        updating: true,
         verb: tr('更新'),
         canContinue: () =>
             store.profile.admin && !store.locked && store.profileEpoch == epoch,
       );
       if (allowed() && store.profileEpoch == epoch) {
-        final text = result.succeeded == 0 && result.failed > 0
+        final text = result.succeeded == 0
             ? result.message
             : tr('更新完成：{0}', [result.message]);
         messenger.showSnackBar(SnackBar(content: Text(text)));

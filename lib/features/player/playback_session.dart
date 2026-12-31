@@ -23,9 +23,11 @@ import 'playback_preloader.dart';
 import 'playback_trace.dart';
 import 'playback_recovery.dart';
 import 'playback_timeline.dart';
+import '../system/runtime_diagnostics.dart';
 
 part 'playback_session_sync.dart';
 part 'playback_session_playback.dart';
+part 'playback_session_preload.dart';
 part 'playback_session_health.dart';
 part 'playback_session_skip.dart';
 part 'playback_session_controls.dart';
@@ -66,30 +68,6 @@ bool audioOnly(Tracks tracks) {
 }
 
 final _diagnosticAddress = RegExp(r'[a-z]+://\S+', caseSensitive: false);
-
-final _diagnosticSecret = RegExp(
-  r'''\b(?:authorization|cookie|token|decryption[_-]?key|key)["']?\s*[:=].*''',
-  caseSensitive: false,
-);
-final _diagnosticPath = RegExp(
-  r'''(?:[a-zA-Z]:[\\/]|\\\\|(?:^|[\s'"(=])/)[^'"\r\n]*''',
-);
-
-String _diagnostic(Object error, {PlaybackPlan? plan, int limit = 300}) {
-  var text = error is FileSystemException
-      ? '${error.message} ${error.osError ?? ''}'.trim()
-      : error.toString();
-  text = text
-      .replaceAll(_diagnosticAddress, '[地址]')
-      .replaceAll(_diagnosticSecret, '[已隐藏]')
-      .replaceAll(_diagnosticPath, '[路径]');
-  if (plan != null) {
-    for (final value in [plan.decryptionKey, ...plan.headers.values]) {
-      if (value.isNotEmpty) text = text.replaceAll(value, '[已隐藏]');
-    }
-  }
-  return text.length > limit ? text.substring(0, limit) : text;
-}
 
 String _diagnosticPlaybackTarget(String? address) {
   if (address == null || address.isEmpty) return 'unknown';
@@ -153,10 +131,19 @@ class PlaybackSession extends ChangeNotifier
       }
     }
     _bind();
-    _saveTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => saveProgress(quiet: true),
-    );
+    _saveTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      unawaited(saveProgress(quiet: true));
+      if (_shouldMonitorHealth &&
+          (player.state.playing || player.state.buffering)) {
+        _diary('[Play] 播放状态 $_playbackSummary', event: 'play.progress');
+        if (_usable &&
+            !store.locked &&
+            !incognito &&
+            RuntimeDiagnostics.instance.enabled) {
+          _sampleResources().ignore();
+        }
+      }
+    });
     if (Platform.isMacOS || Platform.isLinux) _exitTrackedSessions.add(this);
     unawaited(play(index, position: position, playWhenReady: autoplay));
   }
@@ -220,6 +207,15 @@ class PlaybackSession extends ChangeNotifier
   void onPlaybackPosition(Duration position) {
     _trace.position(position);
     if (!_closed && _openedIndex == _index && position > Duration.zero) {
+      final clock = _switchClock;
+      if (clock != null && position > Duration(seconds: _appliedIntroSeconds)) {
+        _diary(
+          '[Play] 切集进度开始 index=$_index elapsed_ms=${clock.elapsedMilliseconds}',
+          event: 'play.switch_progress',
+        );
+        _queueStartup = null;
+        _switchClock = null;
+      }
       if (!_isUnexpectedPositionDrop(position)) {
         _resumePosition = position.inMilliseconds / 1000;
       }
@@ -251,6 +247,7 @@ class PlaybackSession extends ChangeNotifier
 
   @override
   void onPlaybackPlaying(bool playing) {
+    if (playing) _logPlaybackStart();
     if (!playing) {
       endBoost();
       _networkSpeed = 0;
@@ -405,12 +402,12 @@ class PlaybackSession extends ChangeNotifier
   int _standbyIndex = -1;
   int _standbyIntroSeconds = 0;
   bool _standbyOpen = false;
-  DateTime _standbyAt = DateTime(2000);
+
   PlaybackPlan? _queuedPlan;
   int _queuedIndex = -1;
   int _queuedIntroSeconds = 0;
   String _queuedTag = '';
-  DateTime _queuedAt = DateTime(2000);
+
   int _queueSequence = 0;
   DramaSkipRange _skipRange = DramaSkipRange.none;
   final ValueNotifier<({int id, String message})?> skipNotice = ValueNotifier(
@@ -438,6 +435,32 @@ class PlaybackSession extends ChangeNotifier
 
   bool get _usable => !_closed && store.profileEpoch == _epoch;
   bool _current(int ticket) => _usable && ticket == _generation;
+
+  int _startedGeneration = -1;
+
+  ({String key, bool quiet, Future<void> write})? _pendingProgress;
+
+  StreamSubscription<String>? _standbyErrors;
+
+  ({Duration position, DateTime deadline})? _swapStartup;
+
+  DateTime _standbyDeadline = DateTime(2000);
+
+  Duration _queuedSourceDuration = Duration.zero;
+
+  DateTime _queuedDeadline = DateTime(2000);
+
+  bool get _exoQueue =>
+      _queuePlayer != null && player.platform is! IOSMpvQueuePlayer;
+
+  bool get _queuedExpired =>
+      _queuedPlan != null && !DateTime.now().isBefore(_queuedDeadline);
+
+  Stopwatch? _queuedAdvanceClock;
+
+  Stopwatch? _switchClock;
+
+  QueueStartup? _queueStartup;
 
   @override
   void dispose() {

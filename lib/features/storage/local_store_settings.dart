@@ -43,7 +43,10 @@ extension LocalStoreSettings on LocalStore {
     return _queue(() async {
       _requireAdmin();
       if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
-      final merged = {...order, ...sourceOrder}.take(100).toList();
+      final merged = {
+        ...order,
+        ...sourceOrder,
+      }.take(_maxModuleEntries).toList();
       await _saveSettings({..._settings, 'sourceOrder': merged});
     });
   }
@@ -66,6 +69,10 @@ extension LocalStoreSettings on LocalStore {
   bool get followSystemColor => _backupFlag('followSystemColor');
   ThemeColor get themeColor =>
       ThemeColor.byName(_settings['themeColor']) ?? ThemeColor.orange;
+  DesktopCardSize get desktopCardSize => DesktopCardSize.values.firstWhere(
+    (size) => size.name == _settings['desktopCardSize'],
+    orElse: () => DesktopCardSize.standard,
+  );
   bool get desktopSidebar => preferences.getBool('desktopSidebar') ?? false;
   bool get sideBarExpanded => preferences.getBool('sideBarExpanded') ?? true;
   PageAnimation get pageAnimation =>
@@ -249,7 +256,7 @@ extension LocalStoreSettings on LocalStore {
           searchDeletedAt: searchDeleted,
         ),
       );
-      _notify();
+      _notify(preserveLibrary: true);
       _notifySync();
     });
   }
@@ -378,7 +385,7 @@ extension LocalStoreSettings on LocalStore {
   });
   Future<void> setPlayerWide(bool value) => _queue(() async {
     await preferences.setBool('playerWide', value);
-    _notify();
+    _notify(preserveLibrary: true);
   });
   Future<void> setPlayerVolume(double value) =>
       _queue(() => preferences.setDouble('playerVolume', value));
@@ -392,7 +399,12 @@ extension LocalStoreSettings on LocalStore {
   );
   Future<void> setTelevisionKeyboard(bool value) =>
       _setting('televisionKeyboard', value);
+  bool get frameKeepAlive => _settings['frameKeepAlive'] == true;
+  Future<void> setFrameKeepAlive(bool value) =>
+      _setting('frameKeepAlive', value);
   Future<void> setHistoryTab(bool value) => _setting('historyTab', value);
+  Future<void> setDesktopCardSize(DesktopCardSize size) =>
+      _setting('desktopCardSize', size.name);
   Future<void> setExploreBanner(bool value) => _setting('exploreBanner', value);
   Future<void> setPureBlack(bool value) => _setting('pureBlack', value);
   Future<void> setDockPreferences(DockPreferences value) =>

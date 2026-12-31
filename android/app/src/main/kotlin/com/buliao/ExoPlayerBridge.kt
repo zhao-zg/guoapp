@@ -10,6 +10,9 @@ import android.util.SparseArray
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.MimeTypes
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import kotlin.concurrent.thread
 import com.buliao.player.DEFAULT_PROGRESS_INTERVAL_MS
 import com.buliao.player.DeviceOutputCapabilities
 import com.buliao.player.ExoPlayerHost
@@ -36,6 +39,7 @@ class ExoPlayerBridge(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val instances = SparseArray<ExoPlayerHost>()
     private var nextId = 1
+    private var codecsRequested = false
     private var surfaceProducerHandlesCrop: Boolean? = null
 
     private fun shouldUseImageReaderSurface(): Boolean {
@@ -55,6 +59,18 @@ class ExoPlayerBridge(
 
     private fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "warmUp" -> {
+                if (!codecsRequested && !isLowMemoryDevice()) {
+                    codecsRequested = true
+                    thread(name = "PlaybackCodecs", isDaemon = true) {
+                        MediaCodecUtil.warmDecoderInfoCache(MimeTypes.VIDEO_H264, false, false)
+                        MediaCodecUtil.warmDecoderInfoCache(MimeTypes.AUDIO_AAC, false, false)
+                        MediaCodecUtil.warmDecoderInfoCache(MimeTypes.VIDEO_H265, false, false)
+                        if (Build.VERSION.SDK_INT >= 34) LoopbackHttp.warmUp()
+                    }
+                }
+                result.success(null)
+            }
             "create" -> {
                 val id = nextId++
                 val software = call.argument<Boolean>("software") == true
@@ -143,7 +159,7 @@ class ExoPlayerBridge(
                 result.success(null)
             }
             "stop" -> withInstance(call, result) { instance ->
-                instance.stop()
+                instance.stop(replacing = call.argument<Boolean>("replacing") == true)
                 result.success(null)
             }
             "seek" -> withInstance(call, result) { instance ->

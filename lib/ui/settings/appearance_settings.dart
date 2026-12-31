@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
@@ -5,16 +8,18 @@ import '../../features/settings/content_translation.dart';
 import '../../features/storage/local_store.dart';
 import '../../storage/dock_preferences.dart';
 import '../../storage/header_preferences.dart';
-import '../../core/page_animation.dart';
 import '../../core/theme_color.dart';
 import '../app_scope.dart';
 import '../shell/navigation_dock.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
+import '../widgets/desktop_page_header.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/frosted_header.dart';
 import '../widgets/group_card.dart';
+import '../widgets/motion/motion_widgets.dart';
 import '../widgets/slider_tile.dart';
+import 'interface_scale_tile.dart';
 import 'settings_rows.dart';
 import 'translation_tile.dart';
 
@@ -49,6 +54,9 @@ class AppearanceSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AppScope.formFactorOf(context) == FormFactor.window) {
+      return _buildDesktop(context);
+    }
     final scope = AppScope.of(context);
     final following = scope.systemColorAvailable && store.followSystemColor;
     final colors = Theme.of(context).colorScheme;
@@ -134,18 +142,10 @@ class AppearanceSettings extends StatelessWidget {
                             color: Color(color.seed),
                             border: Border.all(color: colors.outlineVariant),
                           ),
-                          child: !following && store.themeColor == color
-                              ? Icon(
-                                  Icons.check_rounded,
-                                  color:
-                                      ThemeData.estimateBrightnessForColor(
-                                            Color(color.seed),
-                                          ) ==
-                                          Brightness.dark
-                                      ? Colors.white
-                                      : Colors.black,
-                                )
-                              : null,
+                          child: _swatchCheck(
+                            Color(color.seed),
+                            !following && store.themeColor == color,
+                          ),
                         ),
                       ),
                     ),
@@ -177,13 +177,7 @@ class AppearanceSettings extends StatelessWidget {
           onChanged: (value) =>
               saveSetting(context, () => store.setDisplayMode(value)),
         ),
-        ValueTile(
-          title: tr('页面动画'),
-          options: {for (final mode in PageAnimation.values) mode: mode.label},
-          value: store.pageAnimation,
-          onChanged: (value) =>
-              saveSetting(context, () => store.setPageAnimation(value)),
-        ),
+        if (Platform.isAndroid) const InterfaceScaleTile(),
       ],
     );
     final content = _Section(
@@ -196,13 +190,6 @@ class AppearanceSettings extends StatelessWidget {
           onChanged: (value) =>
               saveSetting(context, () => store.setExploreBanner(value)),
         ),
-        if (AppScope.formFactorOf(context) == FormFactor.window)
-          SwitchTile(
-            title: tr('窗口使用侧栏导航'),
-            value: store.desktopSidebar,
-            onChanged: (value) =>
-                saveSetting(context, () => store.setDesktopSidebar(value)),
-          ),
         SwitchTile(
           title: tr('在主页显示历史'),
           subtitle: tr('关闭后仍可在「我的」里打开观看记录'),
@@ -230,11 +217,17 @@ class AppearanceSettings extends StatelessWidget {
       builder: (context, box) {
         final gap = (box.maxWidth * .016).clamp(12.0, 32.0);
         if (box.maxWidth < 920) {
+          final items = [theme, palette, ?dock, ?header, interface, content];
           return Column(
             spacing: gap,
-            children: [theme, palette, ?dock, ?header, interface, content],
+            children: [
+              for (final (index, item) in items.indexed)
+                StaggerWave(wave: index, child: item),
+            ],
           );
         }
+        final left = [theme, palette, ?dock, ?header];
+        final right = [interface, content];
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: gap,
@@ -243,16 +236,303 @@ class AppearanceSettings extends StatelessWidget {
               flex: 6,
               child: Column(
                 spacing: gap,
-                children: [theme, palette, ?dock, ?header],
+                children: [
+                  for (final (index, item) in left.indexed)
+                    StaggerWave(wave: index, child: item),
+                ],
               ),
             ),
             Expanded(
               flex: 5,
-              child: Column(spacing: gap, children: [interface, content]),
+              child: Column(
+                spacing: gap,
+                children: [
+                  for (final (index, item) in right.indexed)
+                    StaggerWave(wave: index + 1, child: item),
+                ],
+              ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildDesktop(BuildContext context) {
+    final scope = AppScope.of(context);
+    final following = scope.systemColorAvailable && store.followSystemColor;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+
+    Widget modeSegment(String key, String label) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Text(
+        label,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: store.themeMode == key
+              ? colors.onSurface
+              : colors.onSurfaceVariant,
+        ),
+      ),
+    );
+
+    final items = [
+      SettingsGroupHeader(tr('主题'), first: true),
+      SettingsCard(
+        children: [
+          SettingsTile(
+            title: tr('主题模式'),
+            subtitle: tr('切换浅色、深色或跟随系统'),
+            trailing: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: CupertinoSlidingSegmentedControl<String>(
+                groupValue: store.themeMode,
+                proportionalWidth: true,
+                padding: const EdgeInsets.all(3),
+                backgroundColor: colors.onSurface.withValues(
+                  alpha: dark ? .07 : .06,
+                ),
+                thumbColor: dark
+                    ? Colors.white.withValues(alpha: .14)
+                    : Colors.white,
+                onValueChanged: (value) {
+                  if (value != null && value != store.themeMode) {
+                    saveSetting(context, () => store.setThemeMode(value));
+                  }
+                },
+                children: {
+                  for (final entry in themeModes.entries)
+                    entry.key: modeSegment(entry.key, entry.value),
+                },
+              ),
+            ),
+          ),
+          SwitchTile(
+            title: tr('纯黑深色'),
+            subtitle: tr('深色模式背景改为纯黑，适合 OLED'),
+            value: store.pureBlack,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setPureBlack(value)),
+          ),
+        ],
+      ),
+      SettingsGroupHeader(tr('主题色')),
+      SettingsCard(
+        children: [
+          SwitchTile(
+            title: tr('跟随系统取色'),
+            subtitle: scope.systemColorAvailable
+                ? tr('使用系统强调色作为应用主题色')
+                : tr('本机不支持，使用预设色板'),
+            value: following,
+            onChanged: scope.systemColorAvailable
+                ? (value) => saveSetting(
+                    context,
+                    () => store.setFollowSystemColor(value),
+                  )
+                : null,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Row(
+              children: [
+                for (final color in ThemeColor.values)
+                  Expanded(
+                    child: _DesktopColorSwatch(
+                      color: color,
+                      selected: !following && store.themeColor == color,
+                      onTap: () => saveSetting(
+                        context,
+                        () => store.setThemeColor(color, usePreset: true),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      SettingsGroupHeader(tr('界面与语言')),
+      SettingsCard(
+        children: [
+          ValueTile(
+            title: tr('语言'),
+            options: {
+              for (final key in appLanguages.keys) key: _languageLabel(key),
+            },
+            value: store.language,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setLanguage(value)),
+          ),
+          if (englishActive && ContentTranslation.supported)
+            TranslationTile(store: store),
+          ValueTile(
+            title: tr('界面模式'),
+            options: availableDisplayModes,
+            value: platformDisplayMode(store.displayMode),
+            onChanged: (value) =>
+                saveSetting(context, () => store.setDisplayMode(value)),
+          ),
+        ],
+      ),
+      SettingsGroupHeader(tr('页面内容')),
+      SettingsCard(
+        children: [
+          SettingsTile(
+            title: tr('视频卡片大小'),
+            trailing: DesktopSegmentedControl.segments<DesktopCardSize>(
+              context,
+              keyPrefix: 'desktop-card-size',
+              options: {
+                DesktopCardSize.small: tr('小'),
+                DesktopCardSize.standard: tr('默认'),
+                DesktopCardSize.large: tr('大'),
+                DesktopCardSize.extraLarge: tr('特大'),
+              },
+              selected: store.desktopCardSize,
+              onSelected: (size) =>
+                  saveSetting(context, () => store.setDesktopCardSize(size)),
+            ),
+          ),
+          SwitchTile(
+            title: tr('发现页横幅'),
+            subtitle: tr('显示继续观看与今日推荐'),
+            value: store.exploreBanner,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setExploreBanner(value)),
+          ),
+          SwitchTile(
+            title: tr('底栏显示历史'),
+            subtitle: tr('关闭后仍可在「我的」查看'),
+            value: store.historyTab,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setHistoryTab(value)),
+          ),
+        ],
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        for (final (index, item) in items.indexed)
+          StaggerWave(wave: index, child: item),
+      ],
+    );
+  }
+}
+
+Widget _swatchCheck(
+  Color swatch,
+  bool selected, {
+  double? size,
+}) => ToggleIconSwitcher(
+  child: selected
+      ? Icon(
+          Icons.check_rounded,
+          key: const ValueKey(true),
+          size: size,
+          color: ThemeData.estimateBrightnessForColor(swatch) == Brightness.dark
+              ? Colors.white
+              : Colors.black,
+        )
+      : const SizedBox.shrink(key: ValueKey(false)),
+);
+
+class _DesktopColorSwatch extends StatelessWidget {
+  const _DesktopColorSwatch({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ThemeColor color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final swatch = Color(color.seed);
+    final duration = Motion.of(context, Motion.short);
+    final shape = smoothShape(AppRadius.item);
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: color.label,
+      child: FocusRing(
+        radius: AppRadius.item,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Motion.standard,
+          decoration: ShapeDecoration(
+            color: selected
+                ? colors.primary.withValues(
+                    alpha: colors.brightness == Brightness.dark ? .16 : .10,
+                  )
+                : Colors.transparent,
+            shape: shape,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: shape,
+              splashFactory: NoSplash.splashFactory,
+              overlayColor: AppTheme.overlay(colors.onSurface),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                child: Column(
+                  spacing: 6,
+                  children: [
+                    AnimatedContainer(
+                      duration: duration,
+                      curve: Motion.standard,
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: swatch,
+                        border: Border.all(
+                          color: selected
+                              ? colors.onSurface.withValues(alpha: .65)
+                              : desktopSettingsBorderColor(colors),
+                          width: selected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: _swatchCheck(swatch, selected, size: 15),
+                    ),
+                    AnimatedDefaultTextStyle(
+                      duration: duration,
+                      curve: Motion.standard,
+                      style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                        fontSize: 11.5,
+                        color: selected
+                            ? colors.onSurface
+                            : colors.onSurfaceVariant,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                      child: Text(
+                        color.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -293,51 +573,12 @@ class _Choice extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: FocusRing(
-        radius: AppRadius.item,
-        child: Material(
-          color: selected
-              ? colors.accentOn(colors.surfaceContainer)
-              : Colors.transparent,
-          animationDuration: Duration.zero,
-          shape: smoothShape(
-            AppRadius.item,
-            side: BorderSide(
-              color: selected ? colors.primary : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
-              child: Column(
-                spacing: 8,
-                children: [
-                  preview,
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: selected
-                          ? colors.primary
-                          : colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _MaterialButton(
+    label: label,
+    selected: selected,
+    onTap: onTap,
+    preview: preview,
+  );
 }
 
 class _ModePreview extends StatelessWidget {
@@ -352,10 +593,12 @@ class _ModePreview extends StatelessWidget {
       builder: (context, box) => Container(
         height: (box.maxWidth * .46).clamp(54.0, 120.0),
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outlineVariant,
+        decoration: ShapeDecoration(
+          shape: smoothShape(
+            10,
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -468,7 +711,6 @@ class _DockSectionState extends State<_DockSection> {
       if (widget.store.historyTab)
         NavigationDestination(
           icon: const Icon(Icons.history_rounded),
-          selectedIcon: const Icon(Icons.history_rounded),
           label: tr('历史'),
         ),
       NavigationDestination(
@@ -580,10 +822,12 @@ class _DockPreview extends StatelessWidget {
     return Container(
       height: 116,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant),
+        shape: smoothShape(
+          AppRadius.item,
+          side: BorderSide(color: colors.outlineVariant),
+        ),
       ),
       child: Stack(
         fit: StackFit.expand,
@@ -597,9 +841,11 @@ class _DockPreview extends StatelessWidget {
                 for (final palette in cards)
                   Expanded(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(10),
+                      decoration: ShapeDecoration(
+                        shape: const RoundedSuperellipseBorder(
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(10),
+                          ),
                         ),
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
@@ -651,10 +897,9 @@ class _DockStylePreview extends StatelessWidget {
     return Container(
       height: 54,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.outlineVariant),
+        shape: smoothShape(10, side: BorderSide(color: colors.outlineVariant)),
       ),
       child: Align(
         alignment: Alignment.bottomCenter,
@@ -688,46 +933,79 @@ class _MaterialButton extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.preview,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final Widget? preview;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final duration = Motion.of(context, Motion.short);
+    final compact = preview == null;
+    final text = AnimatedDefaultTextStyle(
+      duration: duration,
+      curve: Motion.standard,
+      style: theme.textTheme.labelMedium!.copyWith(
+        color: selected ? colors.primary : colors.onSurfaceVariant,
+        fontWeight: compact
+            ? (selected ? FontWeight.w600 : FontWeight.w500)
+            : null,
+      ),
+      child: Text(
+        label,
+        maxLines: compact ? 1 : null,
+        overflow: compact ? TextOverflow.ellipsis : null,
+        textAlign: TextAlign.center,
+      ),
+    );
     return Semantics(
       selected: selected,
       button: true,
       child: FocusRing(
         radius: AppRadius.item,
-        child: Material(
-          color: selected
-              ? colors.accentOn(colors.surfaceContainer)
-              : colors.surfaceContainerLow,
-          animationDuration: Duration.zero,
-          shape: smoothShape(
-            AppRadius.item,
-            side: BorderSide(
-              color: selected ? colors.primary : colors.outlineVariant,
-              width: selected ? 1.5 : 1,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Motion.standard,
+          decoration: ShapeDecoration(
+            color: selected
+                ? colors.accentOn(colors.surfaceContainer)
+                : compact
+                ? colors.surfaceContainerLow
+                : Colors.transparent,
+            shape: smoothShape(AppRadius.item),
+          ),
+          foregroundDecoration: ShapeDecoration(
+            shape: smoothShape(
+              AppRadius.item,
+              side: BorderSide(
+                color: selected
+                    ? colors.primary
+                    : compact
+                    ? colors.outlineVariant
+                    : Colors.transparent,
+                width: selected || !compact ? 1.5 : 1,
+              ),
             ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected ? colors.primary : colors.onSurfaceVariant,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: smoothShape(AppRadius.item),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 6 : 5,
+                  vertical: 10,
                 ),
+                child: compact
+                    ? text
+                    : Column(spacing: 8, children: [preview!, text]),
               ),
             ),
           ),
@@ -789,8 +1067,9 @@ class _HeaderSectionState extends State<_HeaderSection> {
             ],
           ),
         ),
-        if (prefs.style == HeaderStyle.frostedGradient)
-          SliderTile(
+        CollapsibleBar(
+          visible: prefs.style == HeaderStyle.frostedGradient,
+          child: SliderTile(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
             title: tr('不透明度'),
             value: prefs.opacity,
@@ -801,6 +1080,7 @@ class _HeaderSectionState extends State<_HeaderSection> {
             onPreview: (value) => setState(() => _draftOpacity = value),
             onChanged: (value) => _save(prefs.copyWith(opacity: value)),
           ),
+        ),
       ],
     );
   }
@@ -886,10 +1166,14 @@ class _HeaderPreview extends StatelessWidget {
           for (final palette in cards)
             Expanded(
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: frosted
-                      ? const BorderRadius.vertical(bottom: Radius.circular(10))
-                      : BorderRadius.circular(10),
+                decoration: ShapeDecoration(
+                  shape: frosted
+                      ? const RoundedSuperellipseBorder(
+                          borderRadius: BorderRadius.vertical(
+                            bottom: Radius.circular(10),
+                          ),
+                        )
+                      : smoothShape(10),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -927,10 +1211,12 @@ class _HeaderPreview extends StatelessWidget {
     return Container(
       height: 124,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant),
+        shape: smoothShape(
+          AppRadius.item,
+          side: BorderSide(color: colors.outlineVariant),
+        ),
       ),
       child: frosted
           ? Stack(

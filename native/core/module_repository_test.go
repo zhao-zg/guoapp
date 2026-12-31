@@ -31,9 +31,9 @@ func TestModuleRepositorySwitchAndHistory(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	dataDir := t.TempDir()
-	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, cacheDirectory: t.TempDir(), directory: t.TempDir()}
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, moduleTransport: testModuleFixtureTransport(server), cacheDirectory: t.TempDir(), directory: t.TempDir()}
 	ctx := context.Background()
-	address := server.URL + "/index.json"
+	address := testModuleFixtureOrigin + "/index.json"
 
 	status, err := engine.switchModuleRepository(ctx, address)
 	if err != nil {
@@ -47,7 +47,7 @@ func TestModuleRepositorySwitchAndHistory(t *testing.T) {
 		t.Fatalf("history = %v", status["history"])
 	}
 
-	restarted := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, cacheDirectory: t.TempDir(), directory: engine.directory}
+	restarted := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, moduleTransport: testModuleFixtureTransport(server), cacheDirectory: t.TempDir(), directory: engine.directory}
 	if restarted.currentModuleRepositoryAddress() != address {
 		t.Fatalf("address after restart = %q", restarted.currentModuleRepositoryAddress())
 	}

@@ -23,10 +23,13 @@ import '../player/docked_playback_bar.dart';
 import '../../features/player/playback_handle.dart';
 import '../../features/player/playback_session.dart';
 import '../player/playback_page.dart';
+import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/focus_ring.dart';
+import '../widgets/motion/list_motion.dart';
 import '../widgets/motion/motion_widgets.dart';
+import '../widgets/motion/playback_route.dart';
 import '../widgets/status_view.dart';
 import 'download_actions.dart';
 import 'merge_actions.dart';
@@ -267,7 +270,6 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
           ),
           actions: [
             FocusRing(
-              radius: 20,
               child: TextButton(
                 onPressed: () => stopped = true,
                 child: Text(tr('停止')),
@@ -360,7 +362,8 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
       handle.session.start(index, position: position);
     }
     await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
+      buildPlaybackRoute<void>(
+        context,
         builder: (_) => PlaybackPage(store: widget.store, handle: handle),
       ),
     );
@@ -371,9 +374,9 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([widget.store, widget.downloads, _updater]),
     builder: (context, _) {
-      final item = downloadedDramas(
-        widget.downloads.jobs,
-      ).where((entry) => entry.drama.id == widget.drama.id).firstOrNull;
+      final item = widget.downloads.groups
+          .where((entry) => entry.drama.id == widget.drama.id)
+          .firstOrNull;
       final selection = item == null
           ? null
           : _selection?.intersection({for (final job in item.episodes) job.id});
@@ -392,7 +395,6 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
 
   Widget _textButton(String label, VoidCallback? onPressed, {IconData? icon}) =>
       FocusRing(
-        radius: 20,
         child: icon == null
             ? TextButton(onPressed: onPressed, child: Text(label))
             : TextButton.icon(
@@ -431,7 +433,6 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
     Set<String> selection, {
     bool compact = false,
   }) => FocusRing(
-    radius: 20,
     child: FilledButton.tonalIcon(
       style: compact
           ? FilledButton.styleFrom(
@@ -451,7 +452,6 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
     Set<String> selection, {
     bool compact = false,
   }) => FocusRing(
-    radius: 20,
     child: FilledButton.tonalIcon(
       style: compact
           ? FilledButton.styleFrom(
@@ -471,7 +471,6 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
     Set<String> selection, {
     bool compact = false,
   }) => FocusRing(
-    radius: 20,
     child: FilledButton.tonalIcon(
       style: compact
           ? FilledButton.styleFrom(
@@ -493,7 +492,6 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
   }) {
     final colors = Theme.of(context).colorScheme;
     return FocusRing(
-      radius: 20,
       child: FilledButton.icon(
         style: FilledButton.styleFrom(
           backgroundColor: colors.error,
@@ -739,7 +737,7 @@ class _DownloadedDramaPageState extends State<DownloadedDramaPage> {
           padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
           child: Material(
             color: colors.secondaryContainer,
-            borderRadius: BorderRadius.circular(12),
+            shape: smoothShape(AppRadius.control),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
               child: Row(
@@ -1027,29 +1025,41 @@ class _EpisodeListState extends State<_EpisodeList> {
               widget.inset,
               32,
             ),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: _columns,
-                crossAxisSpacing: _cardGap,
-                mainAxisSpacing: _cardGap,
-                mainAxisExtent: _cardHeight,
+            sliver: ListMotion(
+              ids: _episodes.map((job) => job.id),
+              filter: _columns,
+              builder: (changes) => SliverGrid.builder(
+                findChildIndexCallback: changes.indexOf,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: _columns,
+                  crossAxisSpacing: _cardGap,
+                  mainAxisSpacing: _cardGap,
+                  mainAxisExtent: _cardHeight,
+                ),
+                itemCount: _episodes.length,
+                itemBuilder: (context, index) {
+                  final job = _episodes[index];
+                  return changes.item(
+                    _EpisodeCard(
+                      key: ValueKey(job.id),
+                      job: job,
+                      watching:
+                          !selecting && job.episode.number == widget.watched,
+                      selected: selection?.contains(job.id),
+                      onTap: selecting
+                          ? () => _toggle(index)
+                          : () => widget.onPlay(index),
+                      onLongPress: widget.touch || selecting
+                          ? null
+                          : () => widget.onSelect({job.id}),
+                    ),
+                    position: (i) => Offset(
+                      (i % _columns) * (_cardWidth + _cardGap),
+                      (i ~/ _columns) * _rowExtent,
+                    ),
+                  );
+                },
               ),
-              itemCount: _episodes.length,
-              itemBuilder: (context, index) {
-                final job = _episodes[index];
-                return _EpisodeCard(
-                  key: ValueKey(job.id),
-                  job: job,
-                  watching: !selecting && job.episode.number == widget.watched,
-                  selected: selection?.contains(job.id),
-                  onTap: selecting
-                      ? () => _toggle(index)
-                      : () => widget.onPlay(index),
-                  onLongPress: widget.touch || selecting
-                      ? null
-                      : () => widget.onSelect({job.id}),
-                );
-              },
             ),
           ),
         ],
@@ -1097,7 +1107,6 @@ class _FillDialog extends StatelessWidget {
     DownloadFill? result,
     bool primary = false,
   }) => FocusRing(
-    radius: 20,
     child: primary
         ? FilledButton(
             onPressed: () => Navigator.pop(context, result),
@@ -1211,8 +1220,8 @@ class _EpisodeCard extends StatelessWidget {
         radius: 14,
         child: Material(
           color: colors.surfaceContainer,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+          shape: smoothShape(
+            AppRadius.item,
             side: selected == true
                 ? BorderSide(color: colors.primary, width: 2)
                 : BorderSide.none,

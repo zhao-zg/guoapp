@@ -32,6 +32,7 @@ abstract class AppRepository {
     Episode episode, {
     int quality = 0,
     bool online = false,
+    bool queueManaged = false,
   }) async => null;
   Future<List<CastDevice>> castDevices() async =>
       throw AppFailure(tr('当前环境不支持投屏'));
@@ -81,7 +82,7 @@ abstract class AppRepository {
   }) async => [CatalogCategory.all];
   bool get supportsSourceManagement => false;
   Future<List<SourceModule>> modules() async => const [];
-  Future<ModuleStore> moduleIndex() async =>
+  Future<ModuleStore> moduleIndex({String indexUrl = ''}) async =>
       throw AppFailure(tr('当前环境不支持模块商店'));
   Future<ModuleProbeResult> probeModule(String source) async =>
       throw AppFailure(tr('当前环境不支持检测站源'));
@@ -89,16 +90,21 @@ abstract class AppRepository {
     String file = '',
     String url = '',
     String indexed = '',
+    String indexUrl = '',
+    String revision = '',
     bool bundled = false,
     String category = '',
   }) async => throw AppFailure(tr('当前环境不支持安装模块'));
-  Future<String> installModule(String token) async =>
-      throw AppFailure(tr('当前环境不支持安装模块'));
+  Future<String> installModule(
+    String token, {
+    bool allowSourceChange = false,
+  }) async => throw AppFailure(tr('当前环境不支持安装模块'));
   Future<ModulePackResult> installModulePack(String token) async =>
       throw AppFailure(tr('当前环境不支持安装模块'));
   Future<void> uninstallModule(String id) async =>
       throw AppFailure(tr('当前环境不支持卸载模块'));
-  Future<bool> updateBundledModules() async => false;
+  late final bundledUpdates = BundledUpdateScheduler(updateBundledModules);
+  Future<List<BundledUpdate>> updateBundledModules() async => const [];
   Future<ModuleRepository> moduleRepository() async =>
       throw AppFailure(tr('当前环境不支持模块商店'));
   Future<ModuleRepository> switchModuleRepository(String url) async =>
@@ -211,6 +217,7 @@ abstract class AppRepository {
     bool force = false,
   });
   Future<CatalogPage> cached(String source, {String category = ''});
+  Future<CatalogPage> cachedForTagSearch(String source) => cached(source);
   Future<CoverAsset> cover(Drama drama, {bool force = false});
   bool coverCached(Drama drama) => false;
   String? knownCover(Drama drama) => null;

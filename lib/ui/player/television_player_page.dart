@@ -66,6 +66,7 @@ class TelevisionPlayerPage extends StatefulWidget {
 class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     with
         WidgetsBindingObserver,
+        SingleTickerProviderStateMixin,
         PlaybackTimelineBinding,
         PlaybackTimelineAdapter {
   final _surface = FocusNode(debugLabel: 'tv-player');
@@ -97,6 +98,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   bool _visible = true;
   bool _failed = false;
   _Menu? _menu;
+  _Menu? _displayedMenu;
+  late final AnimationController _menuController;
+  late final CurvedAnimation _menuAnimation;
   Duration? _seekTarget;
   Duration _seekFrom = Duration.zero;
   int _seekOffset = 0;
@@ -115,6 +119,13 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
   @override
   void initState() {
     super.initState();
+    _menuController = AnimationController(vsync: this);
+    _menuAnimation = CurvedAnimation(
+      parent: _menuController,
+      curve: Motion.enter,
+      reverseCurve: Motion.exit,
+    );
+    _menuController.addStatusListener(_menuAnimationStatusChanged);
     WidgetsBinding.instance.addObserver(this);
     _session.addListener(_changed);
     _session.skipNotice.addListener(_onSkipNotice);
@@ -130,6 +141,25 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
       }
       _onSkipNotice();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final duration = Motion.of(context, Motion.short);
+    _menuController
+      ..duration = duration
+      ..reverseDuration = duration;
+  }
+
+  void _menuAnimationStatusChanged(AnimationStatus status) {
+    if (status != AnimationStatus.dismissed ||
+        _menu != null ||
+        _displayedMenu == null ||
+        !mounted) {
+      return;
+    }
+    setState(() => _displayedMenu = null);
   }
 
   @override
@@ -171,6 +201,9 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
     _osdTimer?.cancel();
     _liveInfoTimer?.cancel();
     _noticeTimer?.cancel();
+    _menuController.removeStatusListener(_menuAnimationStatusChanged);
+    _menuAnimation.dispose();
+    _menuController.dispose();
     for (final node in [
       _surface,
       _bar,
@@ -662,12 +695,16 @@ class _TelevisionPlayerPageState extends State<TelevisionPlayerPage>
                     ),
                     if (!_visible && _seekShown)
                       _progress(bottom: 27, focusable: false),
-                    ExcludeFocus(
-                      excluding: !_visible || failed,
-                      child: Visibility(
-                        visible: _visible,
-                        maintainState: true,
-                        child: _controls(context),
+                    IgnorePointer(
+                      ignoring: !_visible || failed,
+                      child: ExcludeFocus(
+                        excluding: !_visible || failed,
+                        child: AnimatedOpacity(
+                          opacity: _visible ? 1 : 0,
+                          duration: Motion.of(context, Motion.short),
+                          curve: _visible ? Motion.enter : Motion.exit,
+                          child: _controls(context),
+                        ),
                       ),
                     ),
                     if (!_visible && _osdChannel != null)

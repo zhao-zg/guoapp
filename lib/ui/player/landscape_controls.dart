@@ -330,8 +330,8 @@ extension _LandscapeControls on _LandscapePlayerPageState {
             return const LiveBadge(fontSize: 12);
           }
           final state = _session.player.state;
-          final position = _seekValue != null
-              ? Duration(milliseconds: _seekValue!.round())
+          final position = _seek.value != null
+              ? Duration(milliseconds: _seek.value!.round())
               : state.position;
           return Text(
             '${formatClock(position)} / ${formatClock(state.duration)}',
@@ -426,7 +426,7 @@ extension _LandscapeControls on _LandscapePlayerPageState {
     final max = duration.inMilliseconds > 0
         ? duration.inMilliseconds.toDouble()
         : 1.0;
-    final position = (_seekValue ?? state.position.inMilliseconds.toDouble())
+    final position = (_seek.value ?? state.position.inMilliseconds.toDouble())
         .clamp(0.0, max);
     final colors = Theme.of(context).colorScheme;
     final skip = skipTrackFractions(session.skipRange, duration);
@@ -458,31 +458,13 @@ extension _LandscapeControls on _LandscapePlayerPageState {
               formatClock(Duration(milliseconds: value.round())),
           onChangeStart: seekable
               ? (value) {
-                  _seekTimer?.cancel();
-                  _seekTarget = null;
+                  _seek.begin(value);
                   _hideTimer?.cancel();
-                  _setState(() {
-                    _dragging = true;
-                    _seekValue = value;
-                  });
                 }
               : null,
-          onChanged: seekable
-              ? (value) => _setState(() => _seekValue = value)
-              : null,
+          onChanged: seekable ? _seek.update : null,
           onChangeEnd: (value) {
-            _dragging = false;
-            if (seekable) {
-              _seekTarget = value;
-              _seekTimer?.cancel();
-              _seekTimer = Timer(const Duration(seconds: 2), () {
-                if (mounted) _setState(_endSeek);
-              });
-              unawaited(session.seekTo(Duration(milliseconds: value.round())));
-              _setState(() {});
-            } else {
-              _setState(_endSeek);
-            }
+            _seek.finish(value);
             _scheduleHide();
           },
         ),

@@ -11,6 +11,35 @@ abstract class _NativeRepositoryBase extends AppRepository {
   final _activeReads = <String, int>{};
   bool _initialized = false;
 
+  void attachDiagnostics({required Future<void> Function() clearRun}) {
+    DiaryService.attach(
+      background: background,
+      hidden: (source) {
+        final store = access;
+        if (store == null) return !background;
+        if (store.locked) return true;
+        if (store.incognitoBrowse == 'adult' && !SourceSite.isKnown(source)) {
+          return true;
+        }
+        return store.isIncognito(source);
+      },
+      write: (rows) async {
+        await _call({
+          'action': BridgeAction.recordDiagnostics,
+          'diagnostics': rows,
+        }).timeout(const Duration(seconds: 5));
+      },
+      erase: () async {
+        await Future.wait([
+          clearRun(),
+          _call({
+            'action': BridgeAction.clearDiagnostics,
+          }).timeout(const Duration(seconds: 5)),
+        ]);
+      },
+    );
+  }
+
   void _adminPermission() {
     if (access != null && (access!.locked || !access!.profile.admin)) {
       throw AppFailure(tr('仅管理员可修改本机资源设置'));

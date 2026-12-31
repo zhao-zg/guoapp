@@ -14,6 +14,7 @@ import '../../features/player/playback_session.dart';
 import '../../features/player/playback_timeline.dart';
 import '../../features/sources/source_account.dart';
 import 'player_timeline_binding.dart';
+import '../../features/player/playback_seek_preview.dart';
 import '../app_scope.dart';
 import '../settings/source_account_view.dart';
 import '../theme/motion.dart';
@@ -31,6 +32,7 @@ import 'player_video.dart';
 import 'skip_settings.dart';
 import 'source_switch_sheet.dart';
 import 'swipe_controls.dart';
+import 'window_opacity.dart';
 import '../../features/storage/local_store.dart';
 
 part 'player_surface_controls.dart';
@@ -85,7 +87,17 @@ class LiveBadge extends StatelessWidget {
   }
 }
 
-enum _Popup { quality, speed, fit, skip, sleep, volume, audio, subtitle }
+enum _Popup {
+  quality,
+  speed,
+  fit,
+  skip,
+  sleep,
+  volume,
+  audio,
+  subtitle,
+  opacity,
+}
 
 class PlayerSurface extends StatefulWidget {
   const PlayerSurface({
@@ -117,10 +129,10 @@ class PlayerSurface extends StatefulWidget {
   final ValueChanged<String> onSay;
 
   @override
-  State<PlayerSurface> createState() => _PlayerSurfaceState();
+  State<PlayerSurface> createState() => PlayerSurfaceState();
 }
 
-class _PlayerSurfaceState extends State<PlayerSurface>
+class PlayerSurfaceState extends State<PlayerSurface>
     with PlaybackTimelineBinding, PlaybackTimelineAdapter {
   final _links = {for (final popup in _Popup.values) popup: LayerLink()};
   Timer? _hideTimer;
@@ -137,28 +149,29 @@ class _PlayerSurfaceState extends State<PlayerSurface>
   int _streakTaps = 0;
   bool _holding = false;
   bool _visible = true;
+  bool _desktopPaused = false;
   bool _overBar = false;
+  bool _draggingOpacity = false;
+  bool _overOpacity = false;
+  final _opacityClick = Stopwatch();
   bool _pointer = false;
   _Popup? _popup;
-  double? _seekValue;
-  double? _seekTarget;
-  Timer? _seekTimer;
+  bool _hoverPopup = false;
+  late final _seek = PlaybackSeekPreview(
+    () => _session,
+    onSettled: () {
+      if (_desktopPaused) _scheduleHide();
+    },
+  );
   Player? _bound;
   final _textWidthCache = <(String, bool, TextScaler), double>{};
 
   PlaybackSession get _session => widget.handle.session;
 
-  void _setState(VoidCallback fn) => setState(fn);
-
-  void _endSeek() {
-    _seekTimer?.cancel();
-    _seekTarget = null;
-    _seekValue = null;
-  }
-
   @override
   void initState() {
     super.initState();
+    _seek.addListener(_refresh);
     _session.addListener(_bind);
     _session.skipNotice.addListener(_onSkipNotice);
     _bind();
@@ -175,6 +188,8 @@ class _PlayerSurfaceState extends State<PlayerSurface>
       _session.skipNotice.addListener(_onSkipNotice);
       _bind();
       WidgetsBinding.instance.addPostFrameCallback((_) => _onSkipNotice());
+    } else if (oldWidget.touch != widget.touch) {
+      _bind();
     }
   }
 
@@ -185,19 +200,19 @@ class _PlayerSurfaceState extends State<PlayerSurface>
   }
 
   void _bind() {
+    _seek.syncSource();
+    final paused = !widget.touch && _session.ready && _session.paused;
+    if (paused != _desktopPaused) {
+      _desktopPaused = paused;
+      if (paused) {
+        _visible = true;
+        _scheduleHide();
+      }
+    }
     final player = _session.player;
     if (identical(player, _bound)) return;
     _bound = player;
     bindPlaybackTimeline(player);
-  }
-
-  @override
-  void onPlaybackPosition(Duration position) {
-    final target = _seekTarget;
-    if (target != null && (position.inMilliseconds - target).abs() < 1000) {
-      _endSeek();
-      _refresh();
-    }
   }
 
   @override
@@ -222,7 +237,7 @@ class _PlayerSurfaceState extends State<PlayerSurface>
     _hideTimer?.cancel();
     _pointerTimer?.cancel();
     _closeTimer?.cancel();
-    _seekTimer?.cancel();
+    _seek.dispose();
     _tapTimer?.cancel();
     _streakTimer?.cancel();
     if (_holding) _session.endBoost();
@@ -236,7 +251,10 @@ class _PlayerSurfaceState extends State<PlayerSurface>
 
   bool get _controlsVisible =>
       !_session.locked &&
-      (_visible || _session.paused || _session.stalled || !_session.ready);
+      (_visible ||
+          (widget.touch && _session.paused) ||
+          _session.stalled ||
+          !_session.ready);
 
   bool get _lockable => widget.touch && widget.fullscreen && !desktopPlatform;
 
@@ -260,14 +278,16 @@ class _PlayerSurfaceState extends State<PlayerSurface>
 
   void _scheduleHide() {
     _hideTimer?.cancel();
-    _hideTimer = Timer(Duration(milliseconds: widget.touch ? 3000 : 500), () {
+    final delay = _desktopPaused
+        ? const Duration(seconds: 2)
+        : Duration(milliseconds: widget.touch ? 3000 : 500);
+    _hideTimer = Timer(delay, () {
+      if (!mounted) return;
       final state = _session.player.state;
-      if (!mounted ||
-          _overBar ||
-          _popup != null ||
-          _seekValue != null ||
-          !state.playing ||
-          state.buffering ||
+      if (_popup != null ||
+          _seek.value != null ||
+          (!_desktopPaused &&
+              (_overBar || !state.playing || state.buffering)) ||
           _session.boosting) {
         return;
       }
@@ -276,6 +296,7 @@ class _PlayerSurfaceState extends State<PlayerSurface>
   }
 
   void _movePointer() {
+    if (_desktopPaused && !_overBar) _show();
     if (!_pointer) setState(() => _pointer = true);
     _pointerTimer?.cancel();
     _pointerTimer = Timer(const Duration(seconds: 1), () {
@@ -289,22 +310,94 @@ class _PlayerSurfaceState extends State<PlayerSurface>
     _scheduleHide();
   }
 
-  void _open(_Popup popup) {
+  void _openOpacity() {
+    if (_opacityClick.isRunning && _opacityClick.elapsed <= kDoubleTapTimeout) {
+      _opacityClick.stop();
+      resetWindowOpacity();
+    } else {
+      _opacityClick
+        ..reset()
+        ..start();
+    }
+    _open(_Popup.opacity);
+  }
+
+  void _open(_Popup popup, {bool hover = false}) {
+    if (_draggingOpacity) return;
     _closeTimer?.cancel();
-    if (_popup != popup) setState(() => _popup = popup);
+    if (_popup != popup) {
+      setState(() {
+        _popup = popup;
+        _hoverPopup = hover;
+      });
+    }
     _show();
   }
 
-  void _closeLater() {
+  void _closeLater(_Popup popup) {
+    if (_draggingOpacity || _popup != popup || (widget.touch && !_hoverPopup)) {
+      return;
+    }
     _closeTimer?.cancel();
     _closeTimer = Timer(const Duration(milliseconds: 200), _close);
+  }
+
+  bool dismissPopup() {
+    if (_popup == null) return false;
+    _close();
+    return true;
   }
 
   void _close() {
     _closeTimer?.cancel();
     if (!mounted || _popup == null) return;
+    _draggingOpacity = false;
     setState(() => _popup = null);
     _scheduleHide();
+  }
+
+  Widget _popupLayer(BuildContext context, _Popup anchor, bool active) {
+    final verticalSlider = anchor == _Popup.volume || anchor == _Popup.opacity;
+    final right = anchor == _Popup.skip || (!widget.touch && !verticalSlider);
+    return LayoutBuilder(
+      builder: (context, constraints) => Align(
+        alignment: Alignment.topLeft,
+        child: CompositedTransformFollower(
+          link: _links[anchor]!,
+          showWhenUnlinked: false,
+          targetAnchor: right ? Alignment.topRight : Alignment.topCenter,
+          followerAnchor: right
+              ? Alignment.bottomRight
+              : Alignment.bottomCenter,
+          offset: const Offset(0, -6),
+          child: FadePresence(
+            scaleFrom: .92,
+            alignment: Alignment.bottomCenter,
+            child: !active
+                ? null
+                : MouseRegion(
+                    onEnter: (_) {
+                      if (anchor == _Popup.opacity) _overOpacity = true;
+                      _closeTimer?.cancel();
+                    },
+                    onExit: (_) {
+                      if (anchor == _Popup.opacity) _overOpacity = false;
+                      _closeLater(anchor);
+                    },
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: (constraints.maxHeight - 74).clamp(
+                          0.0,
+                          double.infinity,
+                        ),
+                      ),
+                      child: _popupBody(context, anchor),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _toggleControls() {
@@ -354,6 +447,7 @@ class _PlayerSurfaceState extends State<PlayerSurface>
 
   void _desktopPointerDown(PointerDownEvent event) {
     _pointerDown(event);
+    if (dismissPopup()) return;
     if (event.buttons == kPrimaryMouseButton) {
       _primaryPointer = event.pointer;
       _primaryDown = event.position;
@@ -546,9 +640,11 @@ class _PlayerSurfaceState extends State<PlayerSurface>
                 onPointerDown: _pointerDown,
                 child: SwipeControls(
                   session: _session,
-                  enabled: widget.fullscreen && !locked,
+                  enabled: !locked,
                   levels: _session.store.playbackPreferences.swipeLevels,
-                  episodes: _session.store.playbackPreferences.swipeEpisodes,
+                  episodes:
+                      widget.fullscreen &&
+                      _session.store.playbackPreferences.swipeEpisodes,
                   child: LayoutBuilder(
                     builder: (context, constraints) => GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -595,7 +691,9 @@ class _PlayerSurfaceState extends State<PlayerSurface>
                 null => null,
               },
             ),
-            _pausedMark(_session.ready && _session.paused),
+            _pausedMark(
+              _session.ready && _session.paused && (widget.touch || !visible),
+            ),
             FadePresence(
               scaleFrom: .9,
               child: _streak != 0 ? _streakBadge() : null,
@@ -607,8 +705,8 @@ class _PlayerSurfaceState extends State<PlayerSurface>
                   excluding: !visible,
                   child: AnimatedOpacity(
                     opacity: visible ? 1 : 0,
-                    duration: state.playing
-                        ? const Duration(milliseconds: 180)
+                    duration: state.playing || _desktopPaused
+                        ? Motion.of(context, const Duration(milliseconds: 180))
                         : Duration.zero,
                     child: Listener(
                       onPointerDown: widget.touch
@@ -635,31 +733,12 @@ class _PlayerSurfaceState extends State<PlayerSurface>
                 },
               ),
             ),
-            if (popup != null && widget.touch)
+            if (popup != null && widget.touch && !_hoverPopup)
               GestureDetector(behavior: HitTestBehavior.opaque, onTap: _close),
-            if (popup != null)
-              Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _links[popup]!,
-                  showWhenUnlinked: false,
-                  targetAnchor: popup == _Popup.skip
-                      ? Alignment.topRight
-                      : Alignment.topCenter,
-                  followerAnchor: popup == _Popup.skip
-                      ? Alignment.bottomRight
-                      : Alignment.bottomCenter,
-                  offset: const Offset(0, -6),
-                  child: MouseRegion(
-                    onEnter: (_) => _closeTimer?.cancel(),
-                    onExit: (_) => _closeLater(),
-                    child: _PopupEnter(
-                      key: ValueKey(popup),
-                      child: _popupBody(context, popup),
-                    ),
-                  ),
-                ),
+            for (final anchor in _Popup.values)
+              Positioned.fill(
+                key: ValueKey(anchor),
+                child: _popupLayer(context, anchor, popup == anchor),
               ),
             _hint(),
             if (_session.saveWarning case final warning?) _saveWarning(warning),

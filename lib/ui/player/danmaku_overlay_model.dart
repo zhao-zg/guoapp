@@ -77,7 +77,7 @@ TextStyle danmakuTextStyle({
       fontSize: fontSize,
       height: 1.2,
       fontWeight: weight,
-      fontFamilyFallback: AppTheme.cjkFontFallback,
+      fontFamilyFallback: AppTheme.cjkTextStyle.fontFamilyFallback,
       foreground: Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = style.stroke
@@ -89,7 +89,7 @@ TextStyle danmakuTextStyle({
     fontSize: fontSize,
     height: 1.2,
     fontWeight: weight,
-    fontFamilyFallback: AppTheme.cjkFontFallback,
+    fontFamilyFallback: AppTheme.cjkTextStyle.fontFamilyFallback,
     color: style.color.withValues(alpha: alpha),
     shadows: style.hasShadow
         ? [

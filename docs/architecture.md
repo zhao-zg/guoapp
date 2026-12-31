@@ -41,5 +41,5 @@
 ## 上游与检查
 
 - PR、推送 `main` 和发布流程都会运行 `.github/workflows/checks.yml`；发布任务要求 checks 成功。
-- 上游同步工作流只更新 `sync/upstream` 分支并创建 PR，冲突时停止，不再直接推 `main`。
+- 上游同步工作流为每次同步创建独立的 `sync/upstream-*` 分支和 PR。遇到冲突时开草稿 PR，已有同步 PR 时保留该分支等待维护者处理。
 - 目录和文件移动必须同步更新 `docs/feature-inventory.md`；该清单中的路径由架构检查校验。

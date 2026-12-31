@@ -157,11 +157,13 @@ extension _SessionSyncMethods on PlaybackSession {
       _dropQueuedNext();
       return;
     }
+    if (_loading && _preloader.handingOff) return;
     if (!_foreground ||
         !ready ||
         _openedIndex != _index ||
         !_usable ||
         !_engaged ||
+        live ||
         store.locked ||
         !hasNext) {
       _tracePreload('ineligible');
@@ -174,12 +176,14 @@ extension _SessionSyncMethods on PlaybackSession {
     final position = state.position.inMilliseconds;
     final ahead = state.buffer.inMilliseconds - position;
     final localReady = !state.buffering && !state.completed;
+    var preloadDelay = const Duration(milliseconds: 600);
+    var queueManaged = false;
     if (_standby != null) {
-      if (_standbyOpen &&
-          DateTime.now().difference(_standbyAt) > const Duration(minutes: 8)) {
-        _dropStandby();
+      if (_standbyOpen && !DateTime.now().isBefore(_standbyDeadline)) {
+        _failStandby('expired');
       }
       if (_standbyIndex >= 0 ||
+          DateTime.now().isBefore(_queueRetryAt) ||
           duration <= 0 ||
           effectiveEnd - position > 45000 ||
           (local ? !localReady : ahead < 3000)) {
@@ -191,24 +195,38 @@ extension _SessionSyncMethods on PlaybackSession {
         return;
       }
       if (_sleepAtEpisodeEnd || !preferences.autoAdvance) {
+        _preloader.clear();
         _dropQueuedNext();
         return;
       }
-      if (_queuedIndex >= 0 &&
-          DateTime.now().difference(_queuedAt) > const Duration(minutes: 8)) {
+      if (_queuedExpired && (duration > 0 || !_exoQueue)) {
         _dropQueuedNext();
       }
-      final canPrepare = player.platform is IOSMpvQueuePlayer
+      final iosQueue = player.platform is IOSMpvQueuePlayer;
+      final remaining = effectiveEnd - position;
+      final bufferedToEnd =
+          duration > 0 && state.buffer.inMilliseconds >= effectiveEnd - 100;
+      if (!iosQueue && !local && state.buffering && ahead < 1000) {
+        _preloader.pause();
+        return;
+      }
+      final canPrepare = iosQueue
           ? state.playing && !state.buffering && _playIntent && position >= 2000
-          : local
-          ? localReady
-          : ahead >= 3000;
+          : localReady && (local || bufferedToEnd || ahead >= 3000);
       if (_queuedIndex >= 0 ||
           duration <= 0 ||
-          effectiveEnd - position > 45000 ||
+          remaining > 45000 ||
           !canPrepare) {
         _tracePreload(_queuedIndex >= 0 ? 'queued' : 'wait');
         return;
+      }
+      if (!iosQueue && remaining <= 12000) {
+        queueManaged =
+            effectiveEnd == duration ||
+            state.buffer.inMilliseconds >= duration - 100;
+        preloadDelay = bufferedToEnd
+            ? Duration.zero
+            : const Duration(milliseconds: 120);
       }
     } else {
       if (!state.playing || state.buffering || !_playIntent) {
@@ -228,6 +246,8 @@ extension _SessionSyncMethods on PlaybackSession {
       detail.episodes[_index + 1],
       quality: _quality,
       online: _online,
+      delay: preloadDelay,
+      queueManaged: queueManaged,
     );
   }
 
@@ -236,15 +256,6 @@ extension _SessionSyncMethods on PlaybackSession {
     final key = '$_generation:$_index:$decision';
     if (_preloadDecision == key) return;
     _preloadDecision = key;
-    final state = player.state;
-    unawaited(
-      _recordVideoDiagnostic(
-        'preload $decision index=$_index position_ms=${state.position.inMilliseconds} '
-        'duration_ms=${state.duration.inMilliseconds} buffer_ms=${state.buffer.inMilliseconds} '
-        'ahead_ms=${(state.buffer - state.position).inMilliseconds} '
-        'playing=${state.playing} buffering=${state.buffering} foreground=$_foreground '
-        'engaged=$_engaged local=${_plan?.local}',
-      ).catchError((Object _) {}),
-    );
+    unawaited(_recordVideoDiagnostic('preload $decision $_playbackSummary'));
   }
 }

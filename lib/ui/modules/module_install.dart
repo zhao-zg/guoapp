@@ -5,6 +5,7 @@ import '../../features/bridge/core_bridge.dart';
 import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
 import '../../features/sources/source_modules.dart';
+import '../../features/sources/module_updates.dart';
 import '../app_scope.dart';
 import '../widgets/content_rating_badge.dart';
 import '../widgets/focus_ring.dart';
@@ -44,8 +45,20 @@ Future<String?> applyModuleInstall(
   LocalStore store,
   SourceModule module, {
   bool enable = true,
+  bool bundled = false,
+  bool allowSourceChange = false,
 }) async {
-  final id = await repository.installModule(module.token);
+  if (module.indexUrl.isNotEmpty &&
+      !store.moduleSubscriptions.any(
+        (s) => s.enabled && s.url == module.indexUrl,
+      )) {
+    throw AppFailure(tr('仓库已停用或移除'));
+  }
+  final id = await repository.installModule(
+    module.token,
+    allowSourceChange: allowSourceChange,
+  );
+  if (bundled) repository.bundledUpdates.afterInstall();
   if (enable && !module.installed) {
     await store.setSourceEnabled(id, true);
   }
@@ -80,41 +93,72 @@ Future<({int succeeded, int failed, String message})> installIndexedModules(
   LocalStore store,
   List<ModuleIndexEntry> entries, {
   bool enable = true,
+  bool updating = false,
+  void Function(ModuleIndexEntry)? onUnsupported,
   String? verb,
   bool Function()? canContinue,
   void Function(ModuleIndexEntry entry, int done, int total)? onProgress,
 }) async {
   final failures = <String>[];
   final notices = <String>[];
+  var skipped = 0;
   var succeeded = 0;
   for (final entry in entries) {
     if (canContinue != null && !canContinue()) break;
     onProgress?.call(entry, succeeded + failures.length, entries.length);
     try {
+      if (entry.indexUrl.isNotEmpty &&
+          !store.moduleSubscriptions.any(
+            (s) => s.enabled && s.url == entry.indexUrl,
+          )) {
+        throw AppFailure(tr('仓库已停用或移除'));
+      }
       final prepared = await repository.prepareModule(
         indexed: entry.id,
         bundled: entry.bundled,
+        indexUrl: entry.indexUrl,
+        revision: entry.revision,
         category: entry.category,
       );
       if (prepared is! PreparedModule) {
-        throw AppFailure(tr('仓库里返回了安装包，请改用本地安装包导入'));
+        throw AppFailure(tr("仓库里返回了安装包，请改用本地安装包导入"));
+      }
+      final module = prepared.module;
+      if (canContinue != null && !canContinue()) break;
+      if (module.installed != updating ||
+          module.changesSource ||
+          !entry.matches(module) ||
+          module.version != entry.version ||
+          module.adult != entry.adult ||
+          (updating &&
+              !isNewerModuleVersion(module.version, module.previous))) {
+        throw AppFailure(tr('模块信息已变化，请刷新后重试'));
       }
       final warning = await applyModuleInstall(
         repository,
         store,
-        prepared.module,
+        module,
         enable: enable,
+        bundled: entry.bundled,
       );
       succeeded++;
       if (warning != null) notices.add(warning);
     } catch (failure) {
+      if (failure is AppFailure &&
+          failure.code == 'unsupported_module_capability') {
+        skipped++;
+        onUnsupported?.call(entry);
+        continue;
+      }
       failures.add(tr('{0}：{1}', [entry.name, failure]));
     }
   }
-  final message = succeeded == 0 && failures.isNotEmpty
+  final message = succeeded == 0 && skipped == 0 && failures.isNotEmpty
       ? tr('站源{0}失败：{1}', [verb ?? tr('安装'), failures.join(tr('；'))])
       : [
-          tr('已{0} {1} 个站源', [verb ?? tr('安装'), succeeded]),
+          if (succeeded > 0 || skipped == 0)
+            tr('已{0} {1} 个站源', [verb ?? tr('安装'), succeeded]),
+          if (skipped > 0) tr('已跳过 {0} 个不支持的模块', [skipped]),
           if (failures.isNotEmpty)
             tr('{0} 个失败：{1}', [failures.length, failures.join(tr('；'))]),
           ...notices,
@@ -126,45 +170,115 @@ Future<void> offerRestoredModules(
   BuildContext context,
   LocalStore store,
 ) async {
-  final wanted = store.takeRestoredModules();
-  if (wanted.isEmpty || !store.profile.admin || store.locked) return;
+  if (!store.profile.admin || store.locked) return;
   final epoch = store.profileEpoch;
+  bool current() =>
+      context.mounted &&
+      store.profile.admin &&
+      !store.locked &&
+      store.profileEpoch == epoch;
   final repository = AppScope.of(context).repository;
   final messenger = ScaffoldMessenger.of(context);
+  final incoming = store.takeRestoredSubscriptions();
+  if (incoming.isNotEmpty) {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(tr('添加备份中的仓库？')),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Text(tr('仅添加信任的仓库。仓库提供的模块会在应用内运行。')),
+            for (final source in incoming)
+              Text('${source.name}\n${source.url}'),
+          ],
+        ),
+        actions: [
+          FocusRing(
+            child: TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(tr('跳过')),
+            ),
+          ),
+          FocusRing(
+            child: FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(tr('添加')),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!current()) return;
+    if (accepted == true) {
+      try {
+        final selected = store.selectedModuleIndexUrl;
+        await store.setModuleSubscriptions([
+          ...store.moduleSubscriptions,
+          ...incoming,
+        ], selectedUrl: selected.isEmpty ? incoming.first.url : selected);
+      } catch (error) {
+        if (current()) {
+          messenger.showSnackBar(SnackBar(content: Text('$error')));
+        }
+      }
+    }
+  }
+  if (!current()) return;
+  final wanted = store.takeRestoredModules();
+  final origins = store.takeRestoredModuleOrigins();
+  if (wanted.isEmpty) return;
   final List<ModuleIndexEntry> entries;
   final List<String> unknown;
   try {
     final installed = {
       for (final module in await repository.modules()) module.id,
     };
-    final index = (await repository.moduleIndex()).entries;
+    final missing = wanted.toSet().difference(installed);
+    if (missing.isEmpty || !current()) return;
+    final sources = {for (final id in missing) ?origins[id]};
+    final bundled = await repository.moduleIndex();
+    if (!current()) return;
+    final online = await loadModuleIndexes(
+      store.moduleSubscriptions.where((s) => sources.contains(s.url)),
+      (url) => repository.moduleIndex(indexUrl: url),
+    );
+    final all = [...online.entries, ...bundled.entries];
     final hidden = {
-      for (final entry in index)
+      for (final entry in all)
         if (!store.adultContent && entry.adult) entry.id,
     };
-    final latest = <String, ModuleIndexEntry>{};
-    for (final entry in index) {
-      if (hidden.contains(entry.id)) continue;
-      final current = latest[entry.id];
-      if (current == null ||
-          isNewerModuleVersion(entry.version, current.version)) {
-        latest[entry.id] = entry;
-      }
-    }
-    final missing = [
-      for (final id in wanted)
-        if (!installed.contains(id)) id,
-    ];
+    final latest = {
+      for (final entry in online.entries)
+        if (!hidden.contains(entry.id) &&
+            entry.indexUrl.isNotEmpty &&
+            entry.indexUrl == origins[entry.id])
+          entry.id: entry,
+      for (final entry in bundled.entries)
+        if (!hidden.contains(entry.id) &&
+            (entry.bundled || (origins[entry.id] ?? "").isEmpty))
+          entry.id: entry,
+    };
     entries = [for (final id in missing) ?latest[id]];
     unknown = [
       for (final id in missing)
         if (!latest.containsKey(id) && !hidden.contains(id)) id,
     ];
   } catch (failure) {
+    if (!current()) return;
     messenger.showSnackBar(
       SnackBar(content: Text(tr('无法读取模块仓库，备份里的模块未安装：{0}', [failure]))),
     );
     return;
+  }
+  if (current() && entries.isEmpty && unknown.isNotEmpty) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(tr('未找到原仓库，请手动安装：{0}', [unknown.join(tr('、'))]))),
+    );
   }
   if (entries.isEmpty ||
       !context.mounted ||
@@ -179,9 +293,12 @@ Future<void> offerRestoredModules(
       entries: entries,
       title: tr('安装备份里的模块？'),
       message: [
-        tr('备份里有 {0} 个模块本机还没有安装，安装后按备份里的站源开关启用。', [entries.length]),
-        if (unknown.isNotEmpty) tr('另有 {0} 个模块不在仓库里，需要手动安装。', [unknown.length]),
-      ].join(''),
+        tr('可恢复 {0} 个模块，安装后沿用备份中的站源开关。', [entries.length]),
+        ...entries
+            .map((entry) => entry.bundled ? tr('内置') : entry.indexUrl)
+            .toSet(),
+        if (unknown.isNotEmpty) tr('未找到原仓库，请手动安装：{0}', [unknown.join(tr('、'))]),
+      ].join('\n'),
     ),
   );
   if (accepted != true ||
@@ -251,7 +368,6 @@ class BatchInstallDialog extends StatelessWidget {
       ),
       actions: [
         FocusRing(
-          radius: 20,
           child: TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context, false),
@@ -259,7 +375,6 @@ class BatchInstallDialog extends StatelessWidget {
           ),
         ),
         FocusRing(
-          radius: 20,
           child: FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(tr('全部安装')),

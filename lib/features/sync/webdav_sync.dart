@@ -41,13 +41,43 @@ class WebDavSyncController extends ChangeNotifier {
     this.debounceDelay = const Duration(seconds: 8),
     this.progressDelay = const Duration(minutes: 5),
     this.resumeCooldown = const Duration(seconds: 60),
-  }) : _clientFactory = clientFactory ?? WebDavClient.new,
+  }) : _clientFactory =
+           clientFactory ??
+           ((config) => WebDavClient(config, preferences: store.preferences)),
        _clock = clock ?? DateTime.now,
        _knownEpoch = store.profileEpoch {
     _loadConfig();
+    _controllers.add(this);
     store.addListener(_onStoreChanged);
     store.addSyncListener(_onSyncDataChanged);
     if (_canAutoSync) _schedule(startDelay);
+  }
+
+  static final _controllers = <WebDavSyncController>{};
+
+  static Future<void> prepareForExit({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final active = <Future<void>>[];
+    for (final controller in _controllers) {
+      controller._closing = true;
+      controller._cancelTimers();
+      if (controller._active case final task?) active.add(task);
+    }
+    if (active.isNotEmpty) {
+      try {
+        await Future.wait(active).timeout(timeout);
+      } on TimeoutException {
+        DiaryService.add('[WebDAV] 退出等待超时');
+      }
+    }
+  }
+
+  static void cancelExit() {
+    for (final controller in _controllers) {
+      controller._closing = false;
+      controller.onResumed();
+    }
   }
 
   final LocalStore store;
@@ -64,6 +94,15 @@ class WebDavSyncController extends ChangeNotifier {
   bool _syncing = false;
   bool _dirty = false;
   bool _disposed = false;
+  bool _closing = false;
+  bool _damaged = false;
+  WebDavClient? _client;
+
+  WebDavClient _clientFor(WebDavConfig config) {
+    if (_client?.config != config) _client = _clientFactory(config);
+    return _client!;
+  }
+
   int _knownEpoch;
   int _localMutationSeq = 0;
   ({String etag, SyncSnapshot snapshot})? _baseline;
@@ -78,7 +117,12 @@ class WebDavSyncController extends ChangeNotifier {
   bool get syncing => _syncing;
   bool get configured => _config.configured;
   bool get _canAutoSync =>
-      !_disposed && !store.locked && _config.configured && _config.autoSync;
+      !_disposed &&
+      !_closing &&
+      !_damaged &&
+      !store.locked &&
+      _config.configured &&
+      _config.autoSync;
 
   void _loadConfig() {
     final raw = store.preferences.getString(_configKey);
@@ -106,6 +150,8 @@ class WebDavSyncController extends ChangeNotifier {
     if (_disposed) return;
     if (store.profileEpoch == _knownEpoch) return;
     _knownEpoch = store.profileEpoch;
+    _damaged = false;
+    _lastError = null;
     _baseline = null;
     _dirty = false;
     _cancelTimers();
@@ -177,6 +223,8 @@ class WebDavSyncController extends ChangeNotifier {
     );
     await store.preferences.setString(_configKey, jsonEncode(cleaned.toJson()));
     _config = cleaned;
+    _client = null;
+    _damaged = false;
     _baseline = null;
     _lastError = null;
     _cancelTimers();
@@ -202,6 +250,8 @@ class WebDavSyncController extends ChangeNotifier {
     }
     _cancelTimers();
     _config = const WebDavConfig();
+    _client = null;
+    _damaged = false;
     _baseline = null;
     await store.preferences.remove(_configKey);
     await store.preferences.remove(_lastSyncKey);
@@ -267,12 +317,10 @@ class WebDavSyncController extends ChangeNotifier {
     final startSeq = _localMutationSeq;
     final snapshot = await store.exportSyncSnapshot();
     if (!_current(config, epoch)) throw StateError(tr('当前用户已变更，请重试'));
-    final etag = await _clientFactory(
-      config,
-    ).upload(fileName, snapshot.encode());
+    final etag = await _clientFor(config).upload(fileName, snapshot.encode());
     if (!_current(config, epoch)) throw StateError(tr('当前用户已变更，请重试'));
     await _recordSuccess(startSeq, etag, snapshot);
-    DiaryService.add('[WebDAV] 已用本机记录覆盖云端（$fileName）');
+    DiaryService.add('[WebDAV] 已用本机记录覆盖云端');
   });
 
   Future<void> pullOverwrite() => _runExclusive(() async {
@@ -281,11 +329,11 @@ class WebDavSyncController extends ChangeNotifier {
     final epoch = store.profileEpoch;
     final profileId = store.profile.id;
     final fileName = _fileName(profileId);
-    final downloaded = await _clientFactory(config).download(fileName);
+    final downloaded = await _clientFor(config).download(fileName);
     if (downloaded.notFound || downloaded.content == null) {
       throw WebDavException(tr('云端暂无当前用户的同步记录'));
     }
-    final remote = SyncSnapshot.decode(downloaded.content!);
+    final remote = downloaded.decodeSnapshot();
     final startSeq = _localMutationSeq;
     final applied = await store.applySyncSnapshot(
       remote,
@@ -296,7 +344,7 @@ class WebDavSyncController extends ChangeNotifier {
       throw StateError(tr('当前用户已变更，请重试'));
     }
     await _recordSuccess(startSeq, downloaded.etag, remote);
-    DiaryService.add('[WebDAV] 已用云端记录覆盖本机（$fileName）');
+    DiaryService.add('[WebDAV] 已用云端记录覆盖本机');
   });
 
   Future<void> _autoSync() async {
@@ -316,10 +364,12 @@ class WebDavSyncController extends ChangeNotifier {
   }
 
   Future<T> _runExclusive<T>(Future<T> Function() action) async {
-    while (_active != null) {
+    while (!_closing && _active != null) {
       await _active;
-      if (_disposed) throw StateError(tr('同步服务已关闭'));
     }
+    if (_disposed || _closing) throw StateError(tr('同步服务已关闭'));
+    final config = _config;
+    final epoch = store.profileEpoch;
     final completer = Completer<void>();
     _active = completer.future;
     _syncing = true;
@@ -329,8 +379,20 @@ class WebDavSyncController extends ChangeNotifier {
       _lastError = null;
       return result;
     } catch (failure) {
+      if (!_current(config, epoch)) rethrow;
+      if (failure is WebDavDamagedFile) {
+        _damaged = true;
+        _cancelTimers();
+        _baseline = null;
+        await store.preferences.remove(_cacheKey);
+      }
       _lastError = '$failure';
-      DiaryService.add('[WebDAV] 同步失败：$failure');
+      final status = failure is WebDavException ? failure.statusCode : null;
+      DiaryService.add(
+        '[WebDAV] 同步失败：${failure.runtimeType}${status == null ? '' : ' HTTP $status'}',
+        event: 'webdav.failure',
+        level: 'error',
+      );
       rethrow;
     } finally {
       _syncing = false;
@@ -354,9 +416,11 @@ class WebDavSyncController extends ChangeNotifier {
     final config = _config;
     final epoch = store.profileEpoch;
     final fileName = _fileName(store.profile.id);
-    final client = _clientFactory(config);
+    final client = _clientFor(config);
     const skipped = WebDavSyncResult(skipped: true);
 
+    String? rejectedEtag;
+    var checkProperties = false;
     for (var attempt = 0; ; attempt++) {
       var local = await store.exportSyncSnapshot();
       if (!_current(config, epoch)) return skipped;
@@ -370,6 +434,10 @@ class WebDavSyncController extends ChangeNotifier {
           baseline = local;
         }
       }
+      final propertyTag = checkProperties
+          ? await client.propertyEtag(fileName)
+          : null;
+      if (!_current(config, epoch)) return skipped;
       final result = await client.download(
         fileName,
         ifNoneMatch: baseline == null ? null : validator?.etag,
@@ -392,21 +460,37 @@ class WebDavSyncController extends ChangeNotifier {
           ? baseline!
           : result.notFound
           ? SyncSnapshot.empty()
-          : SyncSnapshot.decode(result.content!);
+          : result.decodeSnapshot();
       final merged = mergeSyncSnapshots(local, remote, now: _clock());
       final uploaded = result.notFound || merged.remoteChanged;
       if (uploaded) {
+        final readTag = WebDavClient.writeEtag(etag);
+        final match = result.notFound ? null : propertyTag ?? readTag;
+        if (!result.notFound && match == null) {
+          if (attempt != 0) {
+            throw WebDavException(tr('无法确认 WebDAV 文件版本，已停止上传以避免覆盖云端记录'));
+          }
+          DiaryService.add('[WebDAV] GET 无可用版本，尝试 PROPFIND');
+          checkProperties = true;
+          continue;
+        }
         try {
           etag = await client.upload(
             fileName,
             merged.merged.encode(),
-            ifMatch: etag != null && etag.startsWith('"') && etag.endsWith('"')
-                ? etag
-                : null,
+            ifMatch: match,
             createOnly: result.notFound,
+            preferPut:
+                match != null && (match == rejectedEtag || match != readTag),
           );
         } on WebDavException catch (error) {
-          if (error.statusCode != 412 || !_current(config, epoch)) rethrow;
+          final createConflict = result.notFound && error.statusCode == 409;
+          if ((!createConflict && error.statusCode != 412) ||
+              !_current(config, epoch)) {
+            rethrow;
+          }
+          rejectedEtag = match;
+          checkProperties = match != null;
           _dirty = true;
           _baseline = null;
           await store.preferences.remove(_cacheKey);
@@ -427,9 +511,7 @@ class WebDavSyncController extends ChangeNotifier {
       }
       await _recordSuccess(seq, etag, uploaded ? merged.merged : remote);
       if (downloaded || uploaded) {
-        DiaryService.add(
-          '[WebDAV] 同步完成（$fileName，拉取：$downloaded，上传：$uploaded）',
-        );
+        DiaryService.add('[WebDAV] 同步完成（拉取：$downloaded，上传：$uploaded）');
       }
       return WebDavSyncResult(downloaded: downloaded, uploaded: uploaded);
     }
@@ -447,6 +529,7 @@ class WebDavSyncController extends ChangeNotifier {
     final cache = _rememberRemote(etag, remote);
     final now = _clock();
     _lastSyncAt = now;
+    _damaged = false;
     _lastError = null;
     await Future.wait([
       cache,
@@ -458,6 +541,7 @@ class WebDavSyncController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _controllers.remove(this);
     _disposed = true;
     _cancelTimers();
     store.removeListener(_onStoreChanged);

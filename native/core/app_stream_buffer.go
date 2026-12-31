@@ -39,6 +39,9 @@ func (session *nativeStreamSession) recordOrder(playlist string, ids []string) {
 		return
 	}
 	session.mu.Lock()
+	if session.orders == nil {
+		session.orders = make(map[string][]string)
+	}
 	session.orders[playlist] = ids
 	session.mu.Unlock()
 }

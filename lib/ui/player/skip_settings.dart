@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/app_language.dart';
 import '../../features/player/drama_skip_range.dart';
 import '../../features/player/playback_session.dart';
+import '../theme/app_theme.dart';
 import 'player_surface.dart';
 
 part 'skip_controls.dart';
@@ -293,12 +294,14 @@ class SkipSettingsPanel extends StatelessWidget {
     required this.session,
     required this.onFailure,
     this.overlay = false,
+    this.desktopMenu = false,
     this.onFeedback,
   });
 
   final PlaybackSession session;
   final VoidCallback onFailure;
   final bool overlay;
+  final bool desktopMenu;
   final ValueChanged<String>? onFeedback;
 
   Future<void> _apply(Future<void> Function() change, [String? message]) async {
@@ -343,6 +346,7 @@ class SkipSettingsPanel extends StatelessWidget {
             ? Colors.white.withValues(alpha: .07)
             : colors.surfaceContainerHigh.withValues(alpha: .72);
         final muted = colors.onSurfaceVariant;
+        const divider = Divider(height: 1, thickness: 1, color: Colors.white12);
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -356,9 +360,10 @@ class SkipSettingsPanel extends StatelessWidget {
               outroTrigger: outroTrigger,
               introIgnored: introIgnored,
               outroIgnored: outroIgnored,
-              cardColor: cardColor,
+              cardColor: desktopMenu ? null : cardColor,
             ),
             _SkipCard(
+              desktopMenu: desktopMenu,
               icon: Icons.first_page_rounded,
               accent: colors.primary,
               title: tr('跳过片头'),
@@ -391,9 +396,11 @@ class SkipSettingsPanel extends StatelessWidget {
               onClear: () =>
                   _apply(() => session.setIntroSeconds(0), tr('已关闭跳过片头')),
             ),
+            if (desktopMenu) divider,
             _SkipCard(
+              desktopMenu: desktopMenu,
               icon: Icons.last_page_rounded,
-              accent: colors.tertiary,
+              accent: desktopMenu ? colors.primary : colors.tertiary,
               title: tr('跳过片尾'),
               seconds: range.outroSeconds,
               detail: outroIgnored
@@ -427,15 +434,25 @@ class SkipSettingsPanel extends StatelessWidget {
               onClear: () =>
                   _apply(() => session.setOutroSeconds(0), tr('已关闭跳过片尾')),
             ),
+            if (desktopMenu) divider,
             Row(
               children: [
+                if (desktopMenu) const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     tr('仅对当前剧集生效'),
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                 ),
-                if (range.enabled)
+                if (desktopMenu)
+                  TextButton(
+                    style: _menuButtonStyle(colors.primary),
+                    onPressed: range.enabled
+                        ? () => _apply(session.clearSkipRange, tr('已关闭跳过片头片尾'))
+                        : null,
+                    child: Text(tr('重置全部')),
+                  )
+                else if (range.enabled)
                   TextButton.icon(
                     onPressed: () =>
                         _apply(session.clearSkipRange, tr('已关闭跳过片头片尾')),
@@ -480,7 +497,7 @@ class _TimelinePreview extends StatelessWidget {
   final int? outroTrigger;
   final bool introIgnored;
   final bool outroIgnored;
-  final Color cardColor;
+  final Color? cardColor;
 
   @override
   Widget build(BuildContext context) {
@@ -499,10 +516,12 @@ class _TimelinePreview extends StatelessWidget {
         (introEffective > 0 || outroTrigger != null) &&
         contentLength > 0;
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
+      padding: cardColor == null
+          ? const EdgeInsets.fromLTRB(8, 6, 8, 0)
+          : const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: ShapeDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(12),
+        shape: smoothShape(AppRadius.control),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

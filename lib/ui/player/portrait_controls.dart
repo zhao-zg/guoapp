@@ -140,9 +140,9 @@ extension _PortraitControls on _PortraitPlayerPageState {
           bottom: bottom + 140,
           child: FadePresence(
             scaleFrom: .9,
-            child: _dragging
+            child: _seek.dragging
                 ? IgnorePointer(
-                    child: Center(child: _seekBubble(_seekValue ?? 0)),
+                    child: Center(child: _seekBubble(_seek.value ?? 0)),
                   )
                 : null,
           ),
@@ -362,9 +362,9 @@ extension _PortraitControls on _PortraitPlayerPageState {
     final max = duration.inMilliseconds > 0
         ? duration.inMilliseconds.toDouble()
         : 1.0;
-    final position = (_seekValue ?? state.position.inMilliseconds.toDouble())
+    final position = (_seek.value ?? state.position.inMilliseconds.toDouble())
         .clamp(0.0, max);
-    final dragging = _dragging;
+    final dragging = _seek.dragging;
     final colors = Theme.of(context).colorScheme;
     final skip = skipTrackFractions(session.skipRange, duration);
     return SliderTheme(
@@ -397,31 +397,13 @@ extension _PortraitControls on _PortraitPlayerPageState {
               formatClock(Duration(milliseconds: value.round())),
           onChangeStart: seekable
               ? (value) {
-                  _seekTimer?.cancel();
-                  _seekTarget = null;
-                  _setState(() {
-                    _dragging = true;
-                    _seekValue = value;
-                  });
+                  _seek.begin(value);
                 }
               : null,
-          onChanged: seekable
-              ? (value) => _setState(() => _seekValue = value)
-              : null,
+          onChanged: seekable ? _seek.update : null,
           onChangeEnd: (value) {
-            _dragging = false;
+            _seek.finish(value);
             _wake();
-            if (seekable) {
-              _seekTarget = value;
-              _seekTimer?.cancel();
-              _seekTimer = Timer(const Duration(seconds: 2), () {
-                if (mounted) _setState(_endSeek);
-              });
-              unawaited(session.seekTo(Duration(milliseconds: value.round())));
-              _setState(() {});
-            } else {
-              _setState(_endSeek);
-            }
           },
         ),
       ),

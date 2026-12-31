@@ -7,6 +7,7 @@ import '../../core/app_language.dart';
 import '../../features/sync/lan_webdav_server.dart';
 import '../../features/sync/webdav_sync_data.dart';
 import '../app_scope.dart';
+import '../theme/app_theme.dart';
 import '../widgets/focus_ring.dart';
 
 Future<WebDavConfig?> showLanWebDavDialog(
@@ -92,9 +93,9 @@ class _LanWebDavDialogState extends State<_LanWebDavDialog> {
     } else {
       final qr = Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          shape: smoothShape(AppRadius.control),
         ),
         child: _QrCodeView(data: currentUrl, size: television ? 200 : 180),
       );
@@ -146,7 +147,6 @@ class _LanWebDavDialogState extends State<_LanWebDavDialog> {
       actions: [
         if (urls.length > 1)
           FocusRing(
-            radius: 20,
             child: TextButton(
               onPressed: _nextAddress,
               child: Text(
@@ -155,7 +155,6 @@ class _LanWebDavDialogState extends State<_LanWebDavDialog> {
             ),
           ),
         FocusRing(
-          radius: 20,
           child: TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context),

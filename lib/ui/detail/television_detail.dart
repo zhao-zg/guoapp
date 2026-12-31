@@ -9,6 +9,8 @@ import '../../features/settings/content_translation.dart';
 import '../../features/catalog/drama_details.dart';
 import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/television_style.dart';
 import '../widgets/translated_text.dart';
@@ -83,12 +85,14 @@ class TelevisionDetail extends StatefulWidget {
 class TelevisionDetailState extends State<TelevisionDetail> {
   final _focus = FocusNode();
   final _statusFocus = FocusNode(canRequestFocus: false, skipTraversal: true);
+  final _seasonStripKey = GlobalKey();
   final _seasonKeys = <GlobalKey>[];
   final _rangeKeys = <GlobalKey>[];
   _Row _row = _Row.actions;
   int _action = 0;
   int? _season;
   int _range = 0;
+  Offset _rangeEntry = Offset.zero;
   int _top = 0;
   int? _cell;
   Object? _located;
@@ -118,14 +122,10 @@ class TelevisionDetailState extends State<TelevisionDetail> {
       (widget.onSwitchSource == null ? 0 : 1) +
       (_details.drama.description.isEmpty ? 0 : 1);
 
-  int get _seasonIndex =>
-      _season ??
-      math.max(
-        0,
-        _details.seasons.indexWhere(
-          (season) => season.drama.id == _details.drama.id,
-        ),
-      );
+  int get _selectedSeason => _details.seasons.indexWhere(
+    (season) => season.drama.id == _details.drama.id,
+  );
+  int get _seasonIndex => _season ?? math.max(0, _selectedSeason);
 
   List<_Row> get _available => [
     _Row.actions,
@@ -164,10 +164,19 @@ class TelevisionDetailState extends State<TelevisionDetail> {
     _cell = null;
     _season = null;
     _show(_details.currentIndex ?? 0);
+    _rangeEntry = Offset.zero;
+  }
+
+  void _setRange(int range, {bool down = false}) {
+    if (range == _range) return;
+    _rangeEntry = down
+        ? const Offset(0, 10)
+        : Offset(range > _range ? 16 : -16, 0);
+    _range = range;
   }
 
   void _show(int index) {
-    _range = index ~/ _rangeSize;
+    _setRange(index ~/ _rangeSize);
     _keep(index);
   }
 
@@ -269,7 +278,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
       _cell = math.min(cell + delta, _end - 1);
     } else if (_range + 1 < _rangeCount) {
       final column = (cell - _start) % _columns;
-      _range++;
+      _setRange(_range + 1, down: true);
       _top = 0;
       _cell = math.min(_start + column, _end - 1);
     }
@@ -286,14 +295,14 @@ class TelevisionDetailState extends State<TelevisionDetail> {
       case _Row.ranges:
         final range = (_range + delta).clamp(0, _rangeCount - 1);
         if (range != _range) {
-          _range = range;
+          _setRange(range);
           _top = 0;
         }
       case _Row.grid:
         final cell = (_cell! + delta).clamp(0, _episodes.length - 1);
         final range = cell ~/ _rangeSize;
         if (range != _range) {
-          _range = range;
+          _setRange(range);
           _top = delta > 0 ? 0 : _maxTop;
         }
         _cell = cell;
@@ -333,7 +342,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
         case _Row.seasons:
           _season = index;
         case _Row.ranges:
-          _range = index;
+          _setRange(index);
           _top = 0;
         case _Row.grid:
           _cell = index;
@@ -362,8 +371,14 @@ class TelevisionDetailState extends State<TelevisionDetail> {
       final box = target?.findRenderObject();
       if (target == null || box == null) continue;
       unawaited(
-        Scrollable.maybeOf(target, axis: Axis.horizontal)?.position
-            .ensureVisible(box, alignment: .5, duration: tvFocusDuration),
+        Scrollable.maybeOf(
+          target,
+          axis: Axis.horizontal,
+        )?.position.ensureVisible(
+          box,
+          alignment: .5,
+          duration: Motion.of(context, Motion.short),
+        ),
       );
     }
   });
@@ -553,9 +568,9 @@ class TelevisionDetailState extends State<TelevisionDetail> {
         Align(
           alignment: Alignment.topLeft,
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: const [
+            decoration: ShapeDecoration(
+              shape: smoothShape(10),
+              shadows: const [
                 BoxShadow(
                   color: Color(0x73000000),
                   blurRadius: 30,
@@ -616,9 +631,9 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                     children: [
                       for (final tag in drama.tags.take(12))
                         DecoratedBox(
-                          decoration: BoxDecoration(
+                          decoration: ShapeDecoration(
                             color: Colors.white.withValues(alpha: .08),
-                            borderRadius: BorderRadius.circular(4),
+                            shape: smoothShape(4),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -778,21 +793,45 @@ class TelevisionDetailState extends State<TelevisionDetail> {
     required double spacing,
     required List<Widget> children,
     double trail = _inset,
-  }) => ClipRect(
-    clipper: const _BleedClip(),
-    child: SizedBox(
-      height: height,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        padding: EdgeInsets.only(left: lead, right: trail),
-        child: Row(spacing: spacing, children: children),
+    int? selectedSeason,
+  }) {
+    final row = Row(spacing: spacing, children: children);
+    return ClipRect(
+      clipper: const _BleedClip(),
+      child: SizedBox(
+        height: height,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: EdgeInsets.only(left: lead, right: trail),
+          child: selectedSeason == null || selectedSeason < 0
+              ? row
+              : TweenAnimationBuilder<double>(
+                  tween: Tween(end: selectedSeason.toDouble()),
+                  duration: Motion.of(context, Motion.short),
+                  curve: Motion.standard,
+                  child: row,
+                  builder: (context, position, child) => CustomPaint(
+                    key: _seasonStripKey,
+                    foregroundPainter: _SeasonIndicator(
+                      _seasonStripKey,
+                      _seasonKeys,
+                      position,
+                      children.length,
+                      Theme.of(context).colorScheme.primary,
+                    ),
+                    child: child,
+                  ),
+                ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _seasonTabs() {
     final focusedRow = _focused(_Row.seasons);
+    final selectedIndex = _selectedSeason;
+    final focusedIndex = _seasonIndex;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) => const LinearGradient(
@@ -803,13 +842,14 @@ class TelevisionDetailState extends State<TelevisionDetail> {
         height: 36,
         lead: _inset - 12,
         spacing: 6,
+        selectedSeason: selectedIndex,
         children: [
           for (final (index, season) in _details.seasons.indexed)
             Builder(
               key: _key(_seasonKeys, index),
               builder: (context) {
-                final focused = focusedRow && _seasonIndex == index;
-                final selected = season.drama.id == _details.drama.id;
+                final focused = focusedRow && focusedIndex == index;
+                final selected = index == selectedIndex;
                 return TelevisionSurface(
                   focused: focused,
                   scale: 1.06,
@@ -835,14 +875,7 @@ class TelevisionDetailState extends State<TelevisionDetail> {
                           selected ? FontWeight.w700 : FontWeight.w400,
                         ),
                       ),
-                      Container(
-                        width: 16,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: selected ? tvAccent : Colors.transparent,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
+                      const SizedBox(width: 16, height: 3),
                     ],
                   ),
                 );
@@ -936,14 +969,32 @@ class TelevisionDetailState extends State<TelevisionDetail> {
   }
 
   Widget _grid() {
+    final entry = _rangeEntry;
+    final duration = Motion.of(context, Motion.short);
+    return TweenAnimationBuilder<double>(
+      key: ValueKey((_details.drama.id, _range)),
+      tween: Tween(begin: entry == Offset.zero ? 1.0 : 0.0, end: 1.0),
+      duration: duration,
+      curve: Motion.enter,
+      builder: (context, progress, child) {
+        final t = duration == Duration.zero ? 1.0 : progress;
+        return Transform.translate(
+          offset: entry * (1 - t),
+          child: Opacity(opacity: .5 + .5 * t, child: child),
+        );
+      },
+      child: _gridRows(),
+    );
+  }
+
+  Widget _gridRows() {
     final current = _details.currentIndex;
     final focusedRow = _focused(_Row.grid);
     return SizedBox(
       height: _cellHeight * 3 + _rowGap * 2,
       child: TweenAnimationBuilder<double>(
-        key: ValueKey((_details.drama.id, _range)),
         tween: Tween(end: _top.toDouble()),
-        duration: tvFocusDuration,
+        duration: Motion.of(context, Motion.short),
         curve: Curves.easeOut,
         builder: (context, offset, _) => Stack(
           clipBehavior: Clip.none,
@@ -985,6 +1036,55 @@ class TelevisionDetailState extends State<TelevisionDetail> {
       ),
     );
   }
+}
+
+class _SeasonIndicator extends CustomPainter {
+  const _SeasonIndicator(
+    this.strip,
+    this.tabs,
+    this.position,
+    this.count,
+    this.color,
+  );
+
+  final Color color;
+
+  final GlobalKey strip;
+  final List<GlobalKey> tabs;
+  final double position;
+  final int count;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final parent = strip.currentContext?.findRenderObject();
+    if (parent is! RenderBox) return;
+    Offset? center(int index) {
+      final tab = tabs[index].currentContext?.findRenderObject();
+      if (tab is! RenderBox || !tab.hasSize) return null;
+      return tab.localToGlobal(tab.size.center(Offset.zero), ancestor: parent);
+    }
+
+    final value = position.clamp(0.0, count - 1.0);
+    final from = center(value.floor());
+    if (from == null) return;
+    final to = center(value.ceil()) ?? from;
+    final point = Offset.lerp(from, to, value - value.floor())!;
+    final rect = Rect.fromCenter(
+      center: point.translate(0, 11.5),
+      width: 16,
+      height: 3,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(2)),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SeasonIndicator oldDelegate) =>
+      position != oldDelegate.position ||
+      count != oldDelegate.count ||
+      color != oldDelegate.color;
 }
 
 class _BleedClip extends CustomClipper<Rect> {

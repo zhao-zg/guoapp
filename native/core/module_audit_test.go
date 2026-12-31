@@ -21,12 +21,12 @@ type auditHost struct {
 }
 
 func (h *auditHost) Reserve(context.Context, string, string) (uint64, error) { return 0, nil }
-func (h *auditHost) Retries() int                                               { return 2 }
-func (h *auditHost) MaxPages() int                                              { return 100 }
+func (h *auditHost) Retries() int                                            { return 2 }
+func (h *auditHost) MaxPages() int                                           { return 100 }
 func (h *auditHost) ResolveRedirect(_ context.Context, raw string) (string, error) {
 	return raw, nil
 }
-func (h *auditHost) BaseURL(string) string     { return "" }
+func (h *auditHost) BaseURL(string) string       { return "" }
 func (h *auditHost) PreferredSite(string) string { return "" }
 func (h *auditHost) RememberSite(string, string) {}
 func (h *auditHost) LoadState(name string) ([]byte, error) {
@@ -46,7 +46,7 @@ func (h *auditHost) PrepareWebMedia(_ context.Context, media ProviderMedia, _ st
 func (h *auditHost) FinishMedia(_ context.Context, media ProviderMedia, _ string) (ProviderMedia, error) {
 	return media, nil
 }
-func (h *auditHost) FetchPlaylist(_ context.Context, address, referer string, _ *MediaCredentials) (string, string, error) {
+func (h *auditHost) FetchPlaylist(_ context.Context, address, referer string, _ *MediaCredentials, _ MediaTransform) (string, string, error) {
 	body, final, err := auditGet(address, referer, "", "")
 	return string(body), final, err
 }

@@ -251,12 +251,15 @@ class _InstalledCard extends StatelessWidget {
 
 class _IndexCard extends StatelessWidget {
   const _IndexCard({
+    super.key,
+    this.switching = false,
     required this.entry,
     required this.records,
     required this.requirements,
     required this.onInstall,
   });
   final ModuleIndexEntry entry;
+  final bool switching;
   final String? records;
   final List<String> requirements;
   final VoidCallback? onInstall;
@@ -287,7 +290,7 @@ class _IndexCard extends StatelessWidget {
           style: _cardButton(colors, primary: true),
           onPressed: onInstall,
           icon: const Icon(Icons.download_rounded),
-          label: Text(tr('安装')),
+          label: Text(tr(switching ? '换源' : '安装')),
         ),
       ),
     );

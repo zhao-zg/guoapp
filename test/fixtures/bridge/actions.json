@@ -49,6 +49,10 @@
       "timeoutMs": 60000,
       "read": "readNone"
     },
+    "clearDiagnostics": {
+      "timeoutMs": 60000,
+      "read": "readNone"
+    },
     "comicImage": {
       "timeoutMs": 60000,
       "read": "readNone"
@@ -220,6 +224,10 @@
     "recommendations": {
       "timeoutMs": 60000,
       "read": "readWithSession"
+    },
+    "recordDiagnostics": {
+      "timeoutMs": 60000,
+      "read": "readNone"
     },
     "recordVideoDiagnostic": {
       "timeoutMs": 60000,

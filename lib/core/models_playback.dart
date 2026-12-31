@@ -3,12 +3,14 @@ part of 'models.dart';
 class CatalogPage {
   CatalogPage(
     this.items, {
+    this.cumulative = false,
     this.hasMore = false,
     this.warning = '',
     this.page = 1,
     this.fresh = false,
   });
   final List<Drama> items;
+  final bool cumulative;
   final bool hasMore;
   final String warning;
   final int page;
@@ -104,7 +106,7 @@ class WatchEntry {
     'updatedAt': updatedAt.toIso8601String(),
   };
   factory WatchEntry.fromJson(Map<String, dynamic> json) => WatchEntry(
-    drama: Drama.fromJson(Map<String, dynamic>.from(json['drama'] as Map)),
+    drama: Drama.fromJson(_jsonMap(json['drama'])),
     episode: intValue(json['episode']),
     position: (json['position'] as num?)?.toDouble() ?? 0,
     duration: (json['duration'] as num?)?.toDouble() ?? 0,
@@ -152,6 +154,27 @@ class DownloadJob {
   bool get active => state == 'queued' || state == 'downloading';
   bool get resumable => state == 'paused' || state == 'failed';
   bool get converting => state == 'converting';
+  bool sameSnapshot(DownloadJob other) =>
+      identical(this, other) ||
+      id == other.id &&
+          state == other.state &&
+          progress == other.progress &&
+          bytes == other.bytes &&
+          total == other.total &&
+          revision == other.revision &&
+          created == other.created &&
+          archived == other.archived &&
+          durationMs == other.durationMs &&
+          quality == other.quality &&
+          actualQuality == other.actualQuality &&
+          error == other.error &&
+          danmakuCached == other.danmakuCached &&
+          danmakuCount == other.danmakuCount &&
+          episode.number == other.episode.number &&
+          episode.title == other.episode.title &&
+          sameDrama(drama, other.drama) &&
+          mapEquals(episode.raw, other.episode.raw);
+
   String get stateLabel => switch (state) {
     'queued' => tr('等待下载'),
     'downloading' => tr('正在下载'),
@@ -164,11 +187,8 @@ class DownloadJob {
   };
   factory DownloadJob.fromJson(Map<String, dynamic> value) => DownloadJob(
     id: value['id'] as String? ?? '',
-    drama: Drama.fromJson(Map<String, dynamic>.from(value['drama'] as Map)),
-    episode: Episode(
-      Map<String, dynamic>.from(value['chapter'] as Map),
-      intValue(value['index']),
-    ),
+    drama: Drama.fromJson(_jsonMap(value['drama'])),
+    episode: Episode(_jsonMap(value['chapter']), intValue(value['index'])),
     state: value['state'] as String? ?? 'failed',
     bytes: intValue(value['bytes']),
     total: intValue(value['total']),

@@ -63,24 +63,22 @@ func init() {
 		engine.cancelRead(envelope.Session, envelope.Sequence)
 		return true, nil
 	})
-	registerAction("updateSystemProxy", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request systemProxyRequest) (bool, error) {
-		return true, engine.updateSystemProxy(request.SystemProxy)
+	registerAction("updateSystemProxy", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request systemProxyRequest) (map[string]bool, error) {
+		changed, err := engine.updateSystemProxy(request.SystemProxy)
+		return map[string]bool{"changed": changed}, err
 	})
-	registerAction("resetNetwork", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, _ emptyRequest) (bool, error) {
+	registerAction("resetNetwork", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request resetNetworkRequest) (bool, error) {
 		engine.resetNetwork()
+		reason := request.Reason
+		if reason != "network_changed" && reason != "resumed" {
+			reason = "manual"
+		}
+		engine.downloader.recordDiagnostic(diagnosticEvent{Event: "network.reset", Level: "info", Message: "reason=" + reason})
 		return true, nil
 	})
-	registerAction("recordVideoDiagnostic", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request diagnosticRequest) (bool, error) {
-		if engine.downloader == nil || engine.downloader.diagnostics == nil ||
-			engine.downloader.incognitoMode() == "all" ||
-			(request.Source != "" && engine.downloader.isIncognito(request.Source)) {
-			return true, nil
-		}
-		message := Truncate(redactErrorString(request.Message), 4096)
-		return true, engine.downloader.diagnostics.write(diagnosticEvent{
-			Event: "video.decoder", Level: "info", Source: request.Source, Message: message,
-		})
-	})
+	registerAction("recordVideoDiagnostic", 0, readNone, dispatchDiagnostics)
+	registerAction("recordDiagnostics", 0, readNone, dispatchDiagnostics)
+	registerAction("clearDiagnostics", 0, readNone, dispatchDiagnostics)
 	registerAction("setIncognito", 0, readNone, func(_ *nativeEngine, _ context.Context, _ actionEnvelope, _ emptyRequest) (bool, error) {
 		return true, nil
 	})
@@ -116,8 +114,11 @@ func init() {
 		items, err := engine.modules()
 		return map[string]any{"items": items}, err
 	})
-	registerAction("moduleIndex", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, _ emptyRequest) (map[string]any, error) {
-		return engine.moduleStore(ctx)
+	registerAction("moduleIndex", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request moduleIndexRequest) (map[string]any, error) {
+		if request.IndexURL != "" {
+			return engine.moduleStore(ctx, request.IndexURL)
+		}
+		return engine.defaultModuleStore(ctx)
 	})
 	registerAction("moduleProbe", 45*time.Second, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request moduleProbeRequest) (moduleProbeResult, error) {
 		return engine.probeModule(ctx, request.Source)
@@ -145,10 +146,13 @@ func init() {
 		return engine.webVerifyStatus(), nil
 	})
 	registerAction("prepareModule", 0, readNone, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request prepareModuleRequest) (any, error) {
+		if request.IndexURL != "" || request.Revision != "" {
+			return engine.prepareModule(ctx, request.File, request.URL, request.Source, request.Bundled, request.IndexURL, request.Revision)
+		}
 		return engine.prepareModuleRequest(ctx, request.File, request.URL, request.Source, request.Bundled, request.Category)
 	})
 	registerAction("installModule", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request tokenRequest) (map[string]any, error) {
-		return engine.installModule(request.Token)
+		return engine.installModule(request.Token, request.AllowSourceChange)
 	})
 	registerAction("installModulePack", 0, readNone, func(engine *nativeEngine, _ context.Context, _ actionEnvelope, request tokenRequest) (map[string]any, error) {
 		return engine.installModulePack(request.Token)
@@ -261,7 +265,7 @@ func init() {
 		if !ValidNativeCategory(canonicalProviderSource(request.Source), request.Category) {
 			return nil, errors.New("内容分类无效")
 		}
-		return engine.nativeCached(nativeCatalogKey(request.Source, request.Category)), nil
+		return engine.nativeCached(nativeCatalogKey(request.Source, request.Category), request.AllCategories && request.Category == ""), nil
 	})
 	registerAction("categories", 0, readWithSession, func(engine *nativeEngine, ctx context.Context, _ actionEnvelope, request categoriesRequest) (map[string]any, error) {
 		items, err := engine.nativeCategories(ctx, request.Source, request.Force)
