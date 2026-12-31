@@ -33,10 +33,14 @@ mixin _ModulesRepository on _NativeRepositoryBase {
   }
 
   @override
-  Future<ModuleProbeResult> probeModule(String source) async {
+  Future<ModuleProbeResult> probeModule(
+    String source, {
+    bool deep = false,
+  }) async {
     final result = await _call({
       'action': BridgeAction.moduleProbe,
       'source': source,
+      if (deep) 'deep': true,
     });
     return ModuleProbeResult.fromJson({
       ...result,

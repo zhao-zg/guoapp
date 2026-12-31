@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -185,5 +186,69 @@ func TestVerifiedCatalogItemsCountsOnlyUniqueValidIDs(t *testing.T) {
 	}
 	if got := verifiedCatalogItems(nil); got != 0 {
 		t.Fatalf("empty verified item count = %d", got)
+	}
+}
+
+type deepProbeProvider struct {
+	Provider
+	descriptor  SourceDescriptor
+	calls       []string
+	categoryHit bool
+	searchHit   bool
+	blocked     bool
+}
+
+func (p *deepProbeProvider) Descriptor() SourceDescriptor { return p.descriptor }
+func (p *deepProbeProvider) Categories(context.Context, bool) ([]Category, error) {
+	p.calls = append(p.calls, "categories")
+	return []Category{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}, nil
+}
+func (p *deepProbeProvider) CatalogPage(_ context.Context, _ int, category string) ([]Drama, bool, error) {
+	p.calls = append(p.calls, "catalog:"+category)
+	if p.blocked {
+		return nil, false, errors.New("upstream HTTP 403")
+	}
+	if p.categoryHit && category == "c" {
+		return []Drama{{ID: "third"}}, false, nil
+	}
+	return nil, false, nil
+}
+func (p *deepProbeProvider) Search(_ context.Context, _ int, query string) ([]Drama, bool, error) {
+	p.calls = append(p.calls, "search:"+query)
+	if p.searchHit {
+		return []Drama{{ID: "found"}, {ID: "found"}, {ID: " "}}, false, nil
+	}
+	return nil, false, nil
+}
+
+func TestDeepProbeSearchIsPositiveOnly(t *testing.T) {
+	p := &deepProbeProvider{descriptor: SourceDescriptor{ID: "deepcomic", Kind: "comic"}, searchHit: true}
+	if got := probeProvider(context.Background(), "deepcomic", p); got.State != moduleProbeEmpty || strings.Contains(strings.Join(p.calls, ","), "search:") {
+		t.Fatalf("quick probe = %+v, calls %v", got, p.calls)
+	}
+	p.calls = nil
+	if got := probeProviderWithDepth(context.Background(), "deepcomic", p, true); got.State != moduleProbeOK || got.Items != 1 || !strings.Contains(strings.Join(p.calls, ","), "search:漫画") {
+		t.Fatalf("deep probe = %+v, calls %v", got, p.calls)
+	}
+	p.calls = nil
+	p.searchHit = false
+	if got := probeProviderWithDepth(context.Background(), "deepcomic", p, true); got.State != moduleProbeEmpty {
+		t.Fatalf("empty search = %+v", got)
+	}
+}
+
+func TestDeepProbeThirdCategoryWithoutAdultSearch(t *testing.T) {
+	p := &deepProbeProvider{descriptor: SourceDescriptor{ID: "deepcategory", Adult: true}, categoryHit: true, searchHit: true}
+	got := probeProviderWithDepth(context.Background(), "deepcategory", p, true)
+	if got.State != moduleProbeOK || got.Items != 1 || strings.Join(p.calls, ",") != "catalog:,categories,catalog:a,catalog:b,catalog:c" {
+		t.Fatalf("deep categories = %+v, calls %v", got, p.calls)
+	}
+}
+
+func TestDeepProbeStopsOnRestriction(t *testing.T) {
+	p := &deepProbeProvider{descriptor: SourceDescriptor{ID: "restricted"}, blocked: true, searchHit: true}
+	got := probeProviderWithDepth(context.Background(), "restricted", p, true)
+	if got.State != moduleProbeFailed || !strings.Contains(got.Error, "403") || len(p.calls) != 1 {
+		t.Fatalf("restricted probe = %+v, calls %v", got, p.calls)
 	}
 }

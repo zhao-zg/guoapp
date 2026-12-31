@@ -18,6 +18,7 @@ class ModuleHealthRunner extends ChangeNotifier {
     this.maxAge = moduleHealthMaxAge,
     this.concurrency = 8,
     this.probeTimeout = const Duration(seconds: 50),
+    this.deepProbeTimeout = const Duration(seconds: 95),
     this.flushInterval = const Duration(milliseconds: 300),
   }) : _now = now ?? DateTime.now;
 
@@ -26,6 +27,7 @@ class ModuleHealthRunner extends ChangeNotifier {
   final Duration maxAge;
   final int concurrency;
   final Duration probeTimeout;
+  final Duration deepProbeTimeout;
 
   /// 探测结果写入本地设置的最小间隔，避免每完成一个就写一次设置文件。
   final Duration flushInterval;
@@ -115,7 +117,7 @@ class ModuleHealthRunner extends ChangeNotifier {
         final source = pending[next++];
         _active.add(source);
         _notify();
-        final health = await _probe(source);
+        final health = await _probe(source, deep: force);
         processed++;
         if (stale()) {
           // Closing a picker stops scheduling new work, but a completed
@@ -155,11 +157,13 @@ class ModuleHealthRunner extends ChangeNotifier {
     _notify();
   }
 
-  Future<ModuleHealth> _probe(String source) async {
+  Future<ModuleHealth> _probe(String source, {required bool deep}) async {
     // The start time orders overlapping probes against newer real usage.
     final startedAt = _now();
     try {
-      final result = await repository.probeModule(source).timeout(probeTimeout);
+      final result = await repository
+          .probeModule(source, deep: deep)
+          .timeout(deep ? deepProbeTimeout : probeTimeout);
       return ModuleHealth(
         state: result.state,
         checkedAt: startedAt,

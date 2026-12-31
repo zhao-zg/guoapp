@@ -11,11 +11,13 @@ import 'support/fakes.dart';
 
 class _ProbeRepository extends FakeRepository {
   final calls = <String>[];
+  final deepCalls = <String>[];
   final responses = <String, Future<ModuleProbeResult> Function()>{};
 
   @override
-  Future<ModuleProbeResult> probeModule(String source) {
+  Future<ModuleProbeResult> probeModule(String source, {bool deep = false}) {
     calls.add(source);
+    if (deep) deepCalls.add(source);
     final handler = responses[source];
     if (handler == null) {
       return Future.value(
@@ -52,6 +54,7 @@ void main() {
     final probed = await runner.run(['fresh', 'missing', 'missing']);
     expect(probed, 1);
     expect(repository.calls, ['missing']);
+    expect(repository.deepCalls, isEmpty);
     expect(store.moduleHealth['missing']!.state, ModuleProbeState.ok);
     expect(store.moduleHealth['missing']!.items, 3);
 
@@ -59,6 +62,7 @@ void main() {
     final forced = await runner.run(['fresh', 'missing'], force: true);
     expect(forced, 2);
     expect(repository.calls.toSet(), {'fresh', 'missing'});
+    expect(repository.deepCalls.toSet(), {'fresh', 'missing'});
   });
 
   test('自动检测有数量上限，探测失败会记录原因', () async {
