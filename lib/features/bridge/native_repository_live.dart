@@ -32,7 +32,7 @@ mixin _LiveRepository on _NativeRepositoryBase {
           source: source,
         ),
     ];
-    this._recordVerifiedModuleHealth(source, items.length);
+    _recordVerifiedModuleHealth(source, items.length);
     return items;
   }
 
