@@ -84,8 +84,10 @@ abstract class AppRepository {
   Future<List<SourceModule>> modules() async => const [];
   Future<ModuleStore> moduleIndex({String indexUrl = ''}) async =>
       throw AppFailure(tr('当前环境不支持模块商店'));
-  Future<ModuleProbeResult> probeModule(String source) async =>
-      throw AppFailure(tr('当前环境不支持检测站源'));
+  Future<ModuleProbeResult> probeModule(
+    String source, {
+    bool deep = false,
+  }) async => throw AppFailure(tr('当前环境不支持检测站源'));
   Future<ModulePreparation> prepareModule({
     String file = '',
     String url = '',

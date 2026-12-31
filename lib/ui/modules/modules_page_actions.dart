@@ -7,6 +7,30 @@ extension _ModulesPageActions on _ModulesPageState {
       !_healthRunning &&
       (_modules?.any(_probeReady) ?? false);
 
+  Widget? _probeButton() {
+    if (_tabs.index != 0 || !_store.profile.admin || _store.locked) return null;
+    final runner = _health;
+    final label = runner != null && runner.running
+        ? tr('检查中 {0}/{1}', [runner.done, runner.total])
+        : tr('检测站源可用性');
+    final onPressed = _canProbe ? _probeAll : null;
+    if (AppScope.formFactorOf(context) == FormFactor.window) {
+      return Tooltip(
+        message: label,
+        child: DesktopToolbarButton(
+          onPressed: onPressed,
+          horizontalPadding: 0,
+          child: const Icon(Icons.network_check_rounded, size: 20),
+        ),
+      );
+    }
+    return BarButton(
+      icon: Icons.network_check_rounded,
+      tooltip: label,
+      onPressed: onPressed,
+    );
+  }
+
   static bool _probeReady(SourceModule module) =>
       module.error.isEmpty && SourceSite.isAvailable(module.id);
 
