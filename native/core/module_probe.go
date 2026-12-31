@@ -11,7 +11,8 @@ const (
 	moduleProbeEmpty  = "empty"
 	moduleProbeFailed = "failed"
 
-	moduleProbeCallTimeout = 6 * time.Second
+	moduleProbeCallTimeout   = 6 * time.Second
+	moduleProbeCategoryLimit = 2
 )
 
 type moduleProbeRequest struct {
@@ -40,11 +41,9 @@ func (engine *nativeEngine) probeModule(ctx context.Context, source string) (mod
 	return probeProvider(ctx, source, provider), nil
 }
 
-// probeProvider 简化探测：只请求一次首页目录，返回任一条目即视为可用。
-// 首页为空且没有报错记为未返回内容，报错记为检测失败。
-// 不再额外拉分类列表，单模块最多一次 6 秒的网络调用。
-func probeProvider(ctx context.Context, source string, provider Provider) moduleProbeResult {
-	result := moduleProbeResult{Source: source}
+// 首页没有内容时，抽查少量分类。直播站源走频道接口。
+func probeProvider(ctx context.Context, source string, provider Provider) (result moduleProbeResult) {
+	result.Source = source
 	started := time.Now()
 	defer func() { result.ElapsedMS = time.Since(started).Milliseconds() }()
 	if provider == nil {
@@ -52,11 +51,9 @@ func probeProvider(ctx context.Context, source string, provider Provider) module
 		result.Error = "模块未能加载"
 		return result
 	}
-	pageCtx, cancel := context.WithTimeout(ctx, moduleProbeCallTimeout)
-	defer cancel()
-	items, _, err := provider.CatalogPage(pageCtx, 1, "")
-	if len(items) > 0 {
-		result.State, result.Items = moduleProbeOK, len(items)
+	items, err := probeModuleContent(ctx, source, provider)
+	if items > 0 {
+		result.State, result.Items = moduleProbeOK, items
 		return result
 	}
 	if err != nil {

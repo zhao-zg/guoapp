@@ -18,7 +18,7 @@ void main() {
   setUp(() => applyLanguage('zh'));
   tearDown(() => applyLanguage('zh'));
 
-  testWidgets('选择面板给不可用模块标出不可用', (tester) async {
+  testWidgets('选择面板给待复检模块标出待复检', (tester) async {
     await tester.pumpWidget(
       _host(
         (context) => TextButton(
@@ -27,7 +27,7 @@ void main() {
             title: '全部站源',
             options: const [
               ChoiceOption('ok', '可用源'),
-              ChoiceOption('bad', '坏源', unavailable: true),
+              ChoiceOption('bad', '待复检源', needsRecheck: true),
             ],
             selected: null,
             grid: ChoiceGrid.sources,
@@ -39,11 +39,11 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('可用源'), findsOneWidget);
-    expect(find.text('坏源'), findsOneWidget);
-    expect(find.text('不可用'), findsOneWidget);
+    expect(find.text('待复检源'), findsOneWidget);
+    expect(find.text('待复检'), findsOneWidget);
   });
 
-  testWidgets('选择面板在后台检测结果更新后刷新不可用标记', (tester) async {
+  testWidgets('选择面板在后台检测结果更新后刷新待复检标记', (tester) async {
     final revision = ValueNotifier<int>(0);
     addTearDown(revision.dispose);
     await tester.pumpWidget(
@@ -54,7 +54,7 @@ void main() {
             title: '全部站源',
             optionsBuilder: () => [
               const ChoiceOption('ok', '可用源'),
-              ChoiceOption('bad', '坏源', unavailable: revision.value > 0),
+              ChoiceOption('bad', '待复检源', needsRecheck: revision.value > 0),
             ],
             rebuild: revision,
             selected: null,
@@ -66,9 +66,9 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('不可用'), findsNothing);
+    expect(find.text('待复检'), findsNothing);
     revision.value = 1;
     await tester.pumpAndSettle();
-    expect(find.text('不可用'), findsOneWidget);
+    expect(find.text('待复检'), findsOneWidget);
   });
 }

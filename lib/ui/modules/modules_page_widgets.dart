@@ -7,7 +7,6 @@ class _ModuleCard extends StatelessWidget {
     required this.version,
     required this.id,
     required this.body,
-    this.unavailable = false,
     this.trailing,
     this.leading = const [],
     this.actions = const [],
@@ -18,7 +17,6 @@ class _ModuleCard extends StatelessWidget {
   final String version;
   final String id;
   final List<Widget> body;
-  final bool unavailable;
   final Widget? trailing;
   final List<Widget> leading;
   final List<Widget> actions;
@@ -46,7 +44,7 @@ class _ModuleCard extends StatelessWidget {
       children: [
         DefaultTextStyle.merge(
           style: theme.textTheme.titleMedium?.copyWith(fontSize: 18),
-          child: _ModuleTitle(name, adult: adult, unavailable: unavailable),
+          child: _ModuleTitle(name, adult: adult),
         ),
         const SizedBox(height: 2),
         Text(
@@ -177,7 +175,6 @@ class _InstalledCard extends StatelessWidget {
       adult: module.adult,
       version: module.version,
       id: module.id,
-      unavailable: moduleHealthUnavailable(health),
       body: [
         if (module.error.isNotEmpty)
           Text(module.error, style: TextStyle(color: colors.error))
@@ -257,13 +254,11 @@ class _IndexCard extends StatelessWidget {
     required this.entry,
     required this.records,
     required this.requirements,
-    required this.health,
     required this.onInstall,
   });
   final ModuleIndexEntry entry;
   final String? records;
   final List<String> requirements;
-  final ModuleHealth? health;
   final VoidCallback? onInstall;
 
   @override
@@ -274,7 +269,6 @@ class _IndexCard extends StatelessWidget {
       adult: entry.adult,
       version: entry.version,
       id: entry.id,
-      unavailable: moduleHealthUnavailable(health),
       body: [
         if (requirements.isNotEmpty) ...[
           ModuleRequirementBadges(requirements: requirements),
@@ -301,21 +295,15 @@ class _IndexCard extends StatelessWidget {
 }
 
 class _ModuleTitle extends StatelessWidget {
-  const _ModuleTitle(
-    this.text, {
-    required this.adult,
-    this.unavailable = false,
-  });
+  const _ModuleTitle(this.text, {required this.adult});
   final String text;
   final bool adult;
-  final bool unavailable;
 
   @override
   Widget build(BuildContext context) => Row(
     spacing: 8,
     children: [
       Flexible(child: Text(text)),
-      if (unavailable) const ModuleUnavailableBadge(),
       ContentRatingBadge(adult: adult),
     ],
   );

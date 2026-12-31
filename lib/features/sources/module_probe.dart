@@ -94,6 +94,8 @@ class ModuleHealth {
   final int items;
   final String error;
 
+  bool get needsRecheck => state != ModuleProbeState.ok;
+
   Map<String, Object?> toJson() => {
     'state': moduleProbeStateName(state),
     'checkedAt': checkedAt.toIso8601String(),
@@ -104,17 +106,14 @@ class ModuleHealth {
 
 const moduleHealthMaxAge = Duration(hours: 12);
 
-/// 已检测但没能确认可用：选择列表和卡片上统一标成「不可用」。
-bool moduleHealthUnavailable(ModuleHealth? health) =>
-    health != null && health.state != ModuleProbeState.ok;
-
 bool moduleHealthIsStale(
   ModuleHealth? health,
   DateTime now, {
   Duration maxAge = moduleHealthMaxAge,
 }) {
   if (health == null) return true;
-  return now.difference(health.checkedAt) > maxAge;
+  final age = now.difference(health.checkedAt);
+  return age >= maxAge || (health.needsRecheck && age.inMinutes >= 5);
 }
 
 String moduleHealthAge(DateTime checkedAt, DateTime now) {

@@ -18,7 +18,7 @@ class ChoiceOption<T> {
     this.translate,
     this.group,
     this.adult,
-    this.unavailable = false,
+    this.needsRecheck = false,
   });
   final T value;
   final String label;
@@ -26,8 +26,8 @@ class ChoiceOption<T> {
   final String? group;
   final bool? adult;
 
-  /// 已知不可用的模块：单元格里在名称下方标出「不可用」。
-  final bool unavailable;
+  /// 最近一次检测未确认可用，在名称下方提示待复检。
+  final bool needsRecheck;
 }
 
 class ChoiceGrid {
@@ -63,7 +63,7 @@ class ChoiceGrid {
 typedef ChoiceAction = ({String label, IconData icon, VoidCallback onPressed});
 
 /// 选择面板；传 [optionsBuilder] 与 [rebuild] 时，[rebuild] 每次通知都会按最新数据
-/// 重新生成选项（例如后台检测出新的不可用站源后即时刷新标记）。
+/// 重新生成选项（例如后台检测完成后即时刷新标记）。
 Future<T?> showChoicePanel<T>({
   required BuildContext context,
   required String title,
@@ -84,7 +84,7 @@ Future<T?> showChoicePanel<T>({
   Widget panel(BuildContext context) {
     Widget build(List<ChoiceOption<T>> list) {
       final twoLine = list.any(
-        (option) => option.translate != null || option.unavailable,
+        (option) => option.translate != null || option.needsRecheck,
       );
       return _ChoicePanel<T>(
         form: form,
@@ -485,19 +485,17 @@ class _ChoiceCell<T> extends StatelessWidget {
                                         : colors.onSecondaryContainer
                                   : adult
                                   ? colors.error
-                                  : option.unavailable
-                                  ? colors.onSurfaceVariant
                                   : colors.onSurface,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    if (option.unavailable)
+                    if (option.needsRecheck)
                       Padding(
                         padding: const EdgeInsets.only(top: 1),
                         child: Text(
-                          tr('不可用'),
+                          tr('待复检'),
                           style: TextStyle(
                             fontSize: form == FormFactor.television ? 12 : 10,
                             fontWeight: FontWeight.w600,
@@ -505,7 +503,7 @@ class _ChoiceCell<T> extends StatelessWidget {
                                 ? adult
                                       ? colors.onErrorContainer
                                       : colors.onSecondaryContainer
-                                : colors.error,
+                                : colors.onSurfaceVariant,
                           ),
                         ),
                       ),
