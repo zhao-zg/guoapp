@@ -193,8 +193,12 @@ func moduleMedia(media ProviderMedia) jsMedia {
 }
 
 func (module *jsModule) provider(host Host) Provider {
+	limit := moduleInstanceLimit
+	if module.capabilities[reflect.TypeFor[CatalogStateful]()] {
+		limit = 1
+	}
 	p := &jsProvider{module: module, host: host, exclusive: make(chan struct{}, 1), cache: map[string]moduleCacheEntry{},
-		slots: make(chan struct{}, moduleInstanceLimit), idle: make(chan *jsInstance, moduleInstanceLimit)}
+		slots: make(chan struct{}, limit), idle: make(chan *jsInstance, limit)}
 	module.active.Store(p)
 	return p
 }

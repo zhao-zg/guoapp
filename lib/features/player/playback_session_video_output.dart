@@ -28,7 +28,7 @@ extension _SessionVideoOutputMethods on PlaybackSession {
           final plan = _plan;
           await _recordVideoDiagnostic(
             'backend=${info['backend']} software=${info['software']} '
-            'low_memory=${info['lowMemory']} session=$session '
+            'low_memory=${info['lowMemory']} index=$_index '
             'decrypt=${plan?.decryptedUrl.isNotEmpty ?? false} '
             'local=${plan?.local ?? false} '
             'video=${info['videoCodec']} audio=${info['audioCodec']} '
@@ -80,7 +80,7 @@ extension _SessionVideoOutputMethods on PlaybackSession {
       if (pending && _videoOutputAttempts < 5) return;
       _videoOutputSession = session;
       await _recordVideoDiagnostic(
-        'decoder=$decoder session=$session hwdec=$current '
+        'decoder=$decoder index=$_index hwdec=$current '
         'hwdec_option=${values['hwdec']} '
         'vo=${values['current-vo']} codec=${values['video-codec']} '
         'fps=${values['container-fps']} format=${parameters.pixelformat} '

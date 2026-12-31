@@ -43,7 +43,10 @@ extension LocalStoreSettings on LocalStore {
     return _queue(() async {
       _requireAdmin();
       if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
-      final merged = {...order, ...sourceOrder}.take(100).toList();
+      final merged = {
+        ...order,
+        ...sourceOrder,
+      }.take(_maxModuleEntries).toList();
       await _saveSettings({..._settings, 'sourceOrder': merged});
     });
   }
@@ -253,7 +256,7 @@ extension LocalStoreSettings on LocalStore {
           searchDeletedAt: searchDeleted,
         ),
       );
-      _notify();
+      _notify(preserveLibrary: true);
       _notifySync();
     });
   }
@@ -382,7 +385,7 @@ extension LocalStoreSettings on LocalStore {
   });
   Future<void> setPlayerWide(bool value) => _queue(() async {
     await preferences.setBool('playerWide', value);
-    _notify();
+    _notify(preserveLibrary: true);
   });
   Future<void> setPlayerVolume(double value) =>
       _queue(() => preferences.setDouble('playerVolume', value));

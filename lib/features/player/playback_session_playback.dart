@@ -26,7 +26,7 @@ extension _SessionPlaybackMethods on PlaybackSession {
   Future<void> _playNextSeason() async {
     final season = detail.nextSeason;
     if (season == null) return;
-    _diary('[Play] 本季播完，切换到${season.label}');
+    _diary('[Play] 自动切季 season=${season.number}', event: 'play.season');
     await _switchSeason(season, resume: false);
   }
 
@@ -69,7 +69,11 @@ extension _SessionPlaybackMethods on PlaybackSession {
       return true;
     } catch (error) {
       _outroAdvancing = false;
-      _diary('[Play] 切换${season.label}失败：${_diagnostic(error)}');
+      _diary(
+        '[Play] 切季失败 season=${season.number} error=${error.runtimeType}',
+        event: 'play.season_failed',
+        level: 'error',
+      );
       if (_current(ticket)) _stop();
       _notify();
       return false;
@@ -123,7 +127,7 @@ extension _SessionPlaybackMethods on PlaybackSession {
         final role = identical(target, _player) ? 'active' : 'standby';
         unawaited(
           _recordVideoDiagnostic(
-            'configure player=$role session=${plan.session} '
+            'configure player=$role '
             'decoder=${decoder.name} hwdec_requested=$hwdec '
             'hwdec_option=$configured',
           ),
@@ -158,243 +162,6 @@ extension _SessionPlaybackMethods on PlaybackSession {
     if (Platform.isIOS) {
       await platform.setProperty('vid', _videoHidden ? 'no' : 'auto');
     }
-  }
-
-  Future<void> _swap(int index, bool playWhenReady) async {
-    _trace.beginOpen();
-    final plan = _standbyPlan!;
-    final next = _standby!;
-    final introSeconds = _standbyIntroSeconds;
-    final previous = _player;
-    final previousPlan = _plan;
-    final volume = previous.state.volume;
-    unawaited(saveProgress());
-    _preloader.clear();
-    final ticket = ++_generation;
-    _seekSequence++;
-    _seekWatchdog?.cancel();
-    _pendingError = false;
-    _errorTimer?.cancel();
-    _health.reset();
-    _recovery.reset();
-    _resetSkipEpisodeState();
-    _playIntent = playWhenReady;
-    _requestedStart = 0;
-    _resumePosition = introSeconds.toDouble();
-    _seekAllowDropUntil = null;
-    _index = index;
-    _audioDetected = false;
-    _error = null;
-    _localFailure = false;
-    _loginRequired = false;
-    _loading = false;
-    _standbyPlan = null;
-    _standbyIndex = -1;
-    _standbyIntroSeconds = 0;
-    _standbyOpen = false;
-    _player = next;
-    _standby = previous;
-    _plan = plan;
-    _bind();
-    _openedIndex = index;
-    _acceptErrors = true;
-    _applyIntroNotice(introSeconds);
-    final stopping = previous.stop().catchError((Object _) {});
-    if (previousPlan != null) unawaited(_release(previousPlan.session));
-    danmaku.setPlan(plan);
-    _notify();
-    _syncDanmaku();
-    try {
-      await _limitCache(next, false);
-      await next.setVolume(volume);
-      await _setRate(_rate);
-      await stopping;
-      await _selectAudio(next, true);
-      if (_current(ticket) && _foreground && _playIntent) await next.play();
-    } catch (error, stack) {
-      if (_current(ticket)) {
-        _logOpenFailure('swap', error, stack, plan);
-        _queueRecovery('open_exception');
-      }
-    } finally {
-      _trace.endOpen();
-      _trace.endSwitch();
-    }
-  }
-
-  void _prime() {
-    final next = _index + 1;
-    if (_closed || !_preloader.ready || next >= detail.episodes.length) {
-      return;
-    }
-    final queue = _queuePlayer;
-    if (queue != null) {
-      if (_queuedIndex >= 0 ||
-          _sleepAtEpisodeEnd ||
-          !store.playbackPreferences.autoAdvance ||
-          !ready ||
-          _openedIndex != _index) {
-        return;
-      }
-      final plan = _preloader.take(
-        detail.drama,
-        detail.episodes[next],
-        quality: _quality,
-        online: _online,
-      );
-      if (plan == null) return;
-      final tag = 'ep:$next:${++_queueSequence}';
-      final intro = _skipRange.intro;
-      _queuedIndex = next;
-      _queuedIntroSeconds = _skipRange.introSeconds;
-      _queuedPlan = plan;
-      _queuedTag = tag;
-      _queuedAt = DateTime.now();
-      unawaited(
-        (queue is IOSMpvQueuePlayer
-                ? queue.setNextPlan(plan, tag: tag, start: intro)
-                : queue.setNextItem(
-                    _mediaUrl(player, plan),
-                    headers: plan.headers,
-                    tag: tag,
-                    start: intro,
-                  ))
-            .then((_) {
-              if (queue is IOSMpvQueuePlayer && _queuedTag == tag) {
-                _diary('[Play] mpv 下一集已提前入队 index=$next');
-                unawaited(
-                  _recordVideoDiagnostic(
-                    'queue ready index=$next prefetched_bytes=${plan.prefetchedBytes} mpv=${queue.runtimeVersion}',
-                  ).catchError((Object _) {}),
-                );
-              }
-            })
-            .catchError((Object error) {
-              unawaited(
-                _recordVideoDiagnostic(
-                  'queue failed index=$next error=${_diagnostic(error)}',
-                ).catchError((Object _) {}),
-              );
-              if (_queuedTag == tag) {
-                _queueRetryAt = DateTime.now().add(const Duration(seconds: 30));
-                _dropQueuedNext();
-              }
-            }),
-      );
-      return;
-    }
-    final standby = _standby;
-    if (standby == null || _standbyIndex >= 0) {
-      return;
-    }
-    _standbyIndex = next;
-    final plan = _preloader.take(
-      detail.drama,
-      detail.episodes[next],
-      quality: _quality,
-      online: _online,
-    );
-    if (plan == null) {
-      _standbyIndex = -1;
-      return;
-    }
-    _standbyPlan = plan;
-    final intro = _skipRange.intro;
-    _standbyIntroSeconds = _skipRange.introSeconds;
-    unawaited(_open(standby, plan, start: intro));
-  }
-
-  void _commitQueuedTransition({
-    required int index,
-    required bool playWhenReady,
-    required bool auto,
-  }) {
-    final plan = _queuedPlan;
-    if (plan == null || _closed) return;
-    _trace.preloadHit();
-    _trace.beginOpen();
-    final introSeconds = _queuedIntroSeconds;
-    _queueRetryAt = DateTime(2000);
-    final previousPlan = _plan;
-    if (auto) {
-      unawaited(saveProgress());
-    }
-    _queuedPlan = null;
-    _queuedIndex = -1;
-    _queuedIntroSeconds = 0;
-    _queuedTag = '';
-    _preloader.clear();
-    ++_generation;
-    _seekSequence++;
-    _seekWatchdog?.cancel();
-    _pendingError = false;
-    _errorTimer?.cancel();
-    _health.reset();
-    _recovery.reset();
-    _resetSkipEpisodeState();
-    _playIntent = playWhenReady;
-    _requestedStart = 0;
-    _resumePosition = introSeconds.toDouble();
-    _seekAllowDropUntil = null;
-    _index = index;
-    _openedIndex = index;
-    _audioDetected = false;
-    _error = null;
-    _localFailure = false;
-    _loginRequired = false;
-    _loading = false;
-    _plan = plan;
-    _acceptErrors = true;
-    if (introSeconds > 0) {
-      _awaitingQueuedDuration = true;
-      _queuedPreviousDuration = player.state.duration;
-    }
-    _applyIntroNotice(introSeconds, deferGuard: true);
-    if (previousPlan != null) unawaited(_release(previousPlan.session));
-    danmaku.setPlan(plan);
-    _notify();
-    _syncDanmaku();
-    _trace.endOpen();
-    _trace.endSwitch();
-  }
-
-  Future<void> _open(
-    Player standby,
-    PlaybackPlan plan, {
-    Duration start = Duration.zero,
-  }) async {
-    try {
-      await _configure(standby, plan);
-      await _limitCache(standby, true);
-      await _selectAudio(standby, false);
-      await standby.open(
-        Media(
-          plan.url,
-          httpHeaders: plan.headers,
-          start: start > Duration.zero ? start : null,
-        ),
-        play: false,
-      );
-    } catch (_) {
-      if (identical(_standbyPlan, plan)) _dropStandby();
-      return;
-    }
-    if (_closed || !identical(_standbyPlan, plan)) return;
-    _standbyOpen = true;
-    _standbyAt = DateTime.now();
-    _notify();
-  }
-
-  void _dropStandby() {
-    _cancelStandbyIdle();
-    final plan = _standbyPlan;
-    final opened = _standbyOpen || plan != null;
-    _standbyPlan = null;
-    _standbyIndex = -1;
-    _standbyIntroSeconds = 0;
-    _standbyOpen = false;
-    if (opened) unawaited(_standby?.stop().catchError((Object _) {}));
-    if (plan != null) unawaited(_release(plan.session));
   }
 
   Future<void> _limitCache(Player target, bool limited) async {
@@ -567,6 +334,10 @@ extension _SessionPlaybackMethods on PlaybackSession {
   void _setVisible(bool visible) {
     if (_visible == visible) return;
     _visible = visible;
+    if (!visible) {
+      _queueStartup = null;
+      _switchClock = null;
+    }
     if (!visible && _backgroundPlayback) {
       _diary('[Play] 应用不可见，后台继续播放');
     }

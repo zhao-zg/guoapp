@@ -214,7 +214,7 @@ extension LocalStoreProfiles on LocalStore {
     }
     if (data['sourceSwitches'] case final Object switches) {
       if (switches is! Map ||
-          switches.length > 100 ||
+          switches.length > _maxModuleEntries ||
           switches.entries.any(
             (entry) =>
                 entry.key is! String ||
@@ -226,21 +226,21 @@ extension LocalStoreProfiles on LocalStore {
     }
     if (data['sourceOrder'] case final Object order) {
       if (order is! List ||
-          order.length > 100 ||
+          order.length > _maxModuleEntries ||
           order.any((id) => id is! String || !validSourceId(id))) {
         throw FormatException(tr('备份站源顺序无效'));
       }
     }
     if (data['modules'] case final Object modules) {
       if (modules is! List ||
-          modules.length > 100 ||
+          modules.length > _maxModuleEntries ||
           modules.any((id) => id is! String || !validSourceId(id))) {
         throw FormatException(tr('备份模块列表无效'));
       }
     }
     if (data.containsKey('moduleOrigins')) {
       final origins = data['moduleOrigins'];
-      if (origins is! Map || origins.length > 100) {
+      if (origins is! Map || origins.length > _maxModuleEntries) {
         throw FormatException(tr('备份模块来源无效'));
       }
       final ids = _list(data['modules']).toSet();

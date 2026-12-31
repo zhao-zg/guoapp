@@ -295,7 +295,8 @@ void main() {
         session.saveProgress(quiet: true),
         session.saveProgress(),
       ]);
-      expect(files.historyWrites, [true, true, true, false, true]);
+      expect(files.historyWrites, [true, true, true, true]);
+      expect(store.watched(_show.id)?.position, 35);
     },
   );
 

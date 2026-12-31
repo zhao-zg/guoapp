@@ -85,7 +85,7 @@ extension PlaybackSessionSkipLive on PlaybackSession {
 
   Future<bool> playSeason(DramaSeason season) async {
     if (season.drama.id == detail.drama.id) return true;
-    _diary('[Play] 手动切换到${season.label}');
+    _diary('[Play] 手动切季 season=${season.number}', event: 'play.season');
     return _switchSeason(season, resume: true);
   }
 

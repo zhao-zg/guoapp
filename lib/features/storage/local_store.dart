@@ -45,6 +45,7 @@ enum DesktopCardSize {
 
 const _usersFile = LocalFiles.marker;
 const _settingsFile = 'settings.json';
+const _maxModuleEntries = 1024;
 const _displayModes = {'auto', 'television', 'phone', 'pad', 'window'};
 const _themeModes = {'light', 'dark', 'system'};
 const _languages = {'system', 'zh', 'en'};
@@ -227,17 +228,19 @@ class LocalStore extends ChangeNotifier {
   var _libraryRevision = 0;
   int get libraryRevision => _libraryRevision;
 
-  void _invalidateCaches() {
-    _libraryRevision++;
-    _cachedHistory = null;
-    _cachedFavorites = null;
+  void _invalidateCaches({bool preserveLibrary = false}) {
+    if (!preserveLibrary) {
+      _libraryRevision++;
+      _cachedHistory = null;
+      _cachedFavorites = null;
+      _cachedSources = null;
+      _cachedSourceValues = null;
+    }
     _cachedPlayback = null;
     _cachedDownload = null;
     _cachedDock = null;
     _cachedHeader = null;
     _cachedProfile = null;
-    _cachedSources = null;
-    _cachedSourceValues = null;
   }
 
   Object _appConfigSignature() => (
@@ -285,8 +288,8 @@ class LocalStore extends ChangeNotifier {
     return profiles;
   }
 
-  void _notify() {
-    _invalidateCaches();
+  void _notify({bool preserveLibrary = false}) {
+    _invalidateCaches(preserveLibrary: preserveLibrary);
     if (_disposed) return;
     final nextConfig = _appConfigSignature();
     final configChanged = nextConfig != _appConfigKey;
