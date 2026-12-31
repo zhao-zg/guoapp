@@ -159,7 +159,9 @@ Flutter 界面 + Go 原生核心。站源请求、解析、签名、缓存、下
 
 格式、分析、测试、架构检查全部通过且所有平台构建成功后才创建 tag 和 Release（正式版）或更新滚动 `app-pre-release`（测试版），任一检查或平台失败就不发布，正式版已有 Release 不会被覆盖。
 
-上游同步由 `.github/workflows/sync-upstream.yml` 每天运行：把 `Xanerix/guoapp` 合入 `sync/upstream` 分支（冲突则中止、不推送），更新 `docs/upstream-status.md` 后创建或更新 PR，并由工作流直接运行 checks。必须配置 `SYNC_TOKEN` Secret（带 `contents` 与 `pull-requests` 写权限）；缺失时同步工作流会直接失败，避免 PR 无法触发检查。上游合并仍遵守 `docs/feature-inventory.md` 的三方核对规则。
+上游同步由 `.github/workflows/sync-upstream.yml` 每天运行。自动合并成功时，工作流更新 `docs/upstream-status.md`，创建同步 PR 并运行 checks。自动合并遇到冲突时，工作流根据本次上游提交创建草稿 PR，保留冲突处理入口。已有同步 PR 打开时，后续运行会等待该 PR 处理完成。
+
+处理冲突时，从最新 `main` 建本地分支，以 `git merge --no-ff` 合入草稿 PR 的分支。按 `docs/feature-inventory.md` 逐项核对两边改动，重新生成同步状态，再把合并提交推送到草稿 PR 的分支触发 checks。检查通过后，使用合并提交合入 `main`，保留上游提交历史。工作流使用 `SYNC_TOKEN` Secret 推送分支和创建 PR，需要 `contents` 与 `pull-requests` 写权限。同步涉及工作流文件变动时，GitHub 还要求凭证有更新工作流的权限。
 
 Android 签名只用仓库 Secrets：`SIGNING_KEYSTORE_BASE64`、`SIGNING_KEYSTORE_PASSWORD`、`SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`，另需仓库变量 `SIGNING_CERT_SHA256`（证书 SHA-256，冒号和大小写不限），缺任意一项都会失败。CI 通过环境变量把签名传给 Gradle；本机读 `android/key.properties`（不入库）。
 
