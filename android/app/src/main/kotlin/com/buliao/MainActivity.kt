@@ -9,6 +9,7 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.os.Build
+import android.os.Environment
 import android.os.SystemClock
 import android.os.Bundle
 import android.os.Handler
@@ -29,7 +30,9 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Rect
 import android.media.AudioManager
+import android.media.MediaScannerConnection
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.WindowManager
