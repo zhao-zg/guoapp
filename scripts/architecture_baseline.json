@@ -18,7 +18,7 @@
     "lib/features/bridge/bridge_types.dart": 37,
     "lib/features/bridge/core_bridge.dart": 68,
     "lib/features/bridge/native_bindings.dart": 72,
-    "lib/features/bridge/native_repository_base.dart": 271,
+    "lib/features/bridge/native_repository_base.dart": 272,
     "lib/features/bridge/native_repository_cast.dart": 57,
     "lib/features/bridge/native_repository_catalog.dart": 197,
     "lib/features/bridge/native_repository_cover.dart": 146,

@@ -32,8 +32,9 @@ abstract class _NativeRepositoryBase extends AppRepository {
       erase: () async {
         await Future.wait([
           clearRun(),
-          _call({'action': BridgeAction.clearDiagnostics})
-              .timeout(const Duration(seconds: 5)),
+          _call({
+            'action': BridgeAction.clearDiagnostics,
+          }).timeout(const Duration(seconds: 5)),
         ]);
       },
     );
