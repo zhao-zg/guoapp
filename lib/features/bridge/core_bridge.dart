@@ -38,6 +38,7 @@ part 'native_workers.dart';
 part 'bridge_types.dart';
 part 'app_repository.dart';
 part 'native_repository_base.dart';
+part 'native_repository_health.dart';
 part 'native_repository_settings.dart';
 part 'native_repository_playback.dart';
 part 'native_repository_cast.dart';

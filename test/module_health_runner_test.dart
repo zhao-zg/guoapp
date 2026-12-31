@@ -160,4 +160,60 @@ void main() {
     expect(await future, 4);
     expect(store.moduleHealth['slow'], isNotNull);
   });
+
+  test('关闭换源面板后仍保存已经开始的同一用户探测结果', () async {
+    final store = await openStore();
+    final repository = _ProbeRepository();
+    final gate = Completer<ModuleProbeResult>();
+    repository.responses['hongguo'] = () => gate.future;
+    final runner = ModuleHealthRunner(
+      repository: repository,
+      store: store,
+      concurrency: 1,
+    );
+    final pending = runner.run(['hongguo', 'later']);
+    runner.dispose();
+    gate.complete(
+      const ModuleProbeResult(
+        source: 'hongguo',
+        state: ModuleProbeState.ok,
+        items: 20,
+      ),
+    );
+    await pending;
+    expect(repository.calls, ['hongguo']);
+    expect(store.moduleHealth['hongguo']!.state, ModuleProbeState.ok);
+    expect(store.moduleHealth['later'], isNull);
+  });
+
+  test('前台成功发生在检测途中，旧检测失败不会回写待复检', () async {
+    final store = await openStore();
+    final repository = _ProbeRepository();
+    final gate = Completer<ModuleProbeResult>();
+    repository.responses['hongguo'] = () => gate.future;
+    var now = DateTime(2026, 12, 31, 7);
+    final runner = ModuleHealthRunner(
+      repository: repository,
+      store: store,
+      now: () => now,
+    );
+    addTearDown(runner.dispose);
+    final pending = runner.run(['hongguo']);
+    now = now.add(const Duration(seconds: 5));
+    await store.setModuleHealth(
+      'hongguo',
+      ModuleHealth(state: ModuleProbeState.ok, checkedAt: now, items: 20),
+    );
+    now = now.add(const Duration(seconds: 5));
+    gate.complete(
+      const ModuleProbeResult(
+        source: 'hongguo',
+        state: ModuleProbeState.failed,
+        error: '检测超时',
+      ),
+    );
+    await pending;
+    expect(store.moduleHealth['hongguo']!.state, ModuleProbeState.ok);
+    expect(store.moduleHealth['hongguo']!.items, 20);
+  });
 }

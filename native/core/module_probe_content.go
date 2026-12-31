@@ -26,7 +26,11 @@ func probeModuleContent(ctx context.Context, source string, provider Provider) (
 		return list(callCtx, category)
 	}
 	var firstErr error
+	// Continuous feeds (e.g. Hongguo) can load many home lanes at once.
+	// Sample one category first instead of timing out on an expensive mixed feed.
+	continuous := provider.Descriptor().ContinuousFeed
 	if live, ok := providerAs[LiveProvider](provider); ok {
+		continuous = false
 		list = func(ctx context.Context, category string) (int, error) {
 			items, err := live.LiveChannels(ctx, category)
 			return len(sanitizeLiveChannels(source, items)), err
@@ -39,7 +43,7 @@ func probeModuleContent(ctx context.Context, source string, provider Provider) (
 			}
 			return result, err
 		}
-	} else {
+	} else if !continuous {
 		count, err := read("")
 		if count > 0 {
 			return count, nil
@@ -64,6 +68,15 @@ func probeModuleContent(ctx context.Context, source string, provider Provider) (
 		}
 		seen[id] = true
 		count, err := read(id)
+		if count > 0 {
+			return count, nil
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	if continuous && ctx.Err() == nil {
+		count, err := read("")
 		if count > 0 {
 			return count, nil
 		}
