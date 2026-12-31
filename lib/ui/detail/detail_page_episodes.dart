@@ -398,35 +398,6 @@ extension _DetailPageEpisodes on _DetailPageState {
     return math.max(base, MediaQuery.textScalerOf(context).scale(text) + 24);
   }
 
-  Widget _grid(DramaDetails details, _Metrics m) {
-    final extent = _cellExtent(details, m);
-    final body = Builder(
-      builder: (context) {
-        final fade = Motion.of(context, Motion.medium);
-        return TweenAnimationBuilder<double>(
-          tween: Tween(begin: fade == Duration.zero ? 1 : 0, end: 1),
-          duration: fade,
-          curve: Motion.standard,
-          builder: (context, value, child) =>
-              Opacity(opacity: value, child: child),
-          child: _groupRows(
-            details,
-            m,
-            details.group,
-            _EpisodeColumnsScope.of(context),
-            extent,
-          ),
-        );
-      },
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) => _EpisodeColumnsScope(
-        columns: _columnsFor(details, m, constraints.maxWidth),
-        child: body,
-      ),
-    );
-  }
-
   Widget _groupRows(
     DramaDetails details,
     _Metrics m,
@@ -435,7 +406,7 @@ extension _DetailPageEpisodes on _DetailPageState {
     double extent,
   ) {
     final current = details.currentIndex;
-    final start = group * episodeGroupSize;
+    final start = group * details.groupSize;
     final episodes = details.episodesIn(group);
     final named = episodesNamed(details.episodes);
     Widget cell(int offset) {

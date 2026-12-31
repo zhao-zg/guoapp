@@ -80,6 +80,24 @@ void main() {
     }
   });
 
+  test('portrait fit preserves the client height and explicit orientation', () {
+    expect(wideTargetAspect(9 / 16, VideoFit.ratio4x3), 3 / 4);
+    expect(wideTargetAspect(3 / 4, VideoFit.ratio16x9), 9 / 16);
+    Size? fit(double ratio, {Size? display}) => computePortraitWindowSize(
+      outerSize: _outer,
+      clientSize: _client,
+      aspectRatio: ratio,
+      displaySize: display,
+    );
+    expect(fit(9 / 16), const Size(466, 840));
+    expect(fit(3 / 4), const Size(616, 840));
+    expect(fit(9 / 16, display: const Size(1366, 768)), const Size(398.5, 720));
+    expect(fit(9 / 21, display: const Size(1280, 720)), const Size(380, 672));
+    for (final ratio in [0.0, 1.0, 16 / 9, double.nan, double.infinity]) {
+      expect(fit(ratio), isNull);
+    }
+  });
+
   group('computeWideWindowSize', () {
     Size? fit(
       double aspect, {
@@ -267,17 +285,24 @@ void main() {
       'Windows aligns entry and restoration for native pixel truncation',
       () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-        const original = Size(1000, 800.8);
+        const original = Size(788, 800.8);
         final w = _Window()
           ..outer = original
           ..dpr = 1.25;
-        await w.fit(16 / 9, client: const Size(984, 760.8));
-        expect(w.outer * w.dpr, const Size(1250, 742));
-        expect(w.writes.single.$2.height * w.dpr, closeTo(742.25, 1e-9));
+        await w.fit(16 / 9, client: const Size(772, 760.8));
+        expect(w.outer * w.dpr, const Size(985, 593));
+        expect(w.writes.last.$2.height * w.dpr, closeTo(593.25, 1e-9));
         await w.wide.restore();
         expect(w.outer, original);
-        expect(w.writes.last.$2.height * w.dpr, closeTo(1001.25, 1e-9));
-        expect(w.writes.map((call) => call.$1), ['size', 'size']);
+        expect(w.writes[2].$2.height * w.dpr, closeTo(1001.25, 1e-9));
+        expect(w.writes.map((call) => call.$1), [
+          'minimum',
+          'size',
+          'size',
+          'minimum',
+        ]);
+        expect(w.writes.first.$2.width, desktopMinimumSize.width);
+        expect(w.writes.last, ('minimum', const Size(720, 480)));
       },
     );
 

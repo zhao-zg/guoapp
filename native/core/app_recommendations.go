@@ -8,10 +8,22 @@ import (
 )
 
 type nativeRecommendationState struct {
+	StateID string          `json:"stateId,omitempty"`
 	Query   json.RawMessage `json:"query"`
 	Seen    []string        `json:"seen,omitempty"`
 	Page    int             `json:"page"`
 	HasMore bool            `json:"hasMore"`
+}
+
+func recommendationStateID(recommender Recommender) string {
+	if js, ok := recommender.(*jsProvider); ok {
+		return js.module.origin.StateID
+	}
+	return ""
+}
+
+func (state nativeRecommendationState) matches(recommender Recommender) bool {
+	return state.StateID == recommendationStateID(recommender)
 }
 
 func nativeRecommendationKey(source, genre string) string {
@@ -96,6 +108,7 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input rec
 	cached := engine.cachedRecommendationsRaw(source, genre, false)
 	engine.mu.Lock()
 	state, found := engine.recommendations[key]
+	found = found && state.matches(recommender)
 	engine.mu.Unlock()
 	if !input.Force && found && len(cached.Items) > 0 && (input.Command != "more" || !state.HasMore) {
 		cached.CoverPaths = engine.covers.cachedPaths(cached.Items)
@@ -106,7 +119,7 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input rec
 		return cached, nil
 	}
 	if input.Force || !found {
-		state = nativeRecommendationState{HasMore: true}
+		state = nativeRecommendationState{HasMore: true, StateID: recommendationStateID(recommender)}
 	}
 	page, err := recommender.Recommendations(ctx, genre, state.Query, state.Seen)
 	if err != nil {
@@ -149,7 +162,9 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input rec
 		engine.mu.Unlock()
 		return nativeCatalogResult{}, errors.New("暂时没有新的推荐，已保留上次位置；可重试或刷新推荐")
 	}
-	items := mergeNativeCatalog(previous, fresh)
+	items := make([]LibraryDrama, len(previous), len(previous)+len(fresh))
+	copy(items, previous)
+	items = append(items, fresh...)
 	identifiers := make([]string, 0, min(540, len(items)))
 	for _, drama := range items[max(0, len(items)-540):] {
 		identifiers = append(identifiers, drama.ID)
@@ -158,13 +173,11 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input rec
 	state.Page++
 	state.HasMore = page.HasMore
 	engine.recommendations[key] = state
-	engine.catalogs[key] = items
-	engine.invalidateCatalogIndexLocked(key)
-	engine.catalogs[source] = mergeNativeCatalog(engine.catalogs[source], fresh)
-	engine.invalidateCatalogIndexLocked(source)
+	engine.replaceCatalogLocked(key, items)
+	engine.replaceCatalogLocked(source, mergeNativeCatalog(engine.catalogs[source], fresh))
 	engine.commitProviderStateLocked(source)
 	engine.catalogStates[key] = nativeCatalogState{UpdatedAt: time.Now(), Page: state.Page, HasMore: state.HasMore}
-	result := nativeCatalogResult{Items: append([]LibraryDrama{}, items...), Page: state.Page, HasMore: state.HasMore, Fresh: true}
+	result := nativeCatalogResult{Items: engine.shareCatalogLocked(key), Page: state.Page, HasMore: state.HasMore, Fresh: true}
 	if engine.downloader.isIncognito(source) {
 		engine.markIncognitoSourceLocked(source)
 		engine.mu.Unlock()

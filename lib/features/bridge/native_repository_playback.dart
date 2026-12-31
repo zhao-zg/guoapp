@@ -13,6 +13,7 @@ mixin _PlaybackRepository on _NativeRepositoryBase {
     Episode episode, {
     int quality = 0,
     bool online = false,
+    bool queueManaged = false,
   }) async => PlaybackPlan.fromJson(
     await _read('preload', {
       'action': BridgeAction.preload,
@@ -21,6 +22,7 @@ mixin _PlaybackRepository on _NativeRepositoryBase {
       'index': episode.number,
       'quality': quality,
       'force': online || access?.canDownload == false,
+      if (queueManaged) 'queueManaged': true,
     }),
   );
 

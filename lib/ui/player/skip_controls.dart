@@ -1,7 +1,33 @@
 part of 'skip_settings.dart';
 
+ButtonStyle _menuButtonStyle(Color color) =>
+    TextButton.styleFrom(
+      foregroundColor: color,
+      disabledForegroundColor: Colors.white38,
+      minimumSize: const Size(36, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: smoothShape(8),
+      visualDensity: VisualDensity.standard,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      splashFactory: NoSplash.splashFactory,
+      textStyle: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    ).copyWith(
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.pressed)) return Colors.white24;
+        if (states.contains(WidgetState.hovered)) {
+          return Colors.white.withValues(alpha: .14);
+        }
+        return null;
+      }),
+    );
+
 class _SkipCard extends StatelessWidget {
   const _SkipCard({
+    required this.desktopMenu,
     required this.icon,
     required this.accent,
     required this.title,
@@ -16,6 +42,7 @@ class _SkipCard extends StatelessWidget {
     required this.onClear,
   });
 
+  final bool desktopMenu;
   final IconData icon;
   final Color accent;
   final String title;
@@ -29,18 +56,91 @@ class _SkipCard extends StatelessWidget {
   final VoidCallback onCapture;
   final VoidCallback onClear;
 
+  Widget _desktopSection(ColorScheme colors) {
+    final active = seconds > 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text.rich(
+                TextSpan(
+                  text: '$title  ',
+                  children: [
+                    TextSpan(
+                      text: active ? formatSkipClock(seconds) : tr('关闭'),
+                      style: TextStyle(
+                        color: active ? accent : colors.onSurfaceVariant,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            TextButton(
+              style: _menuButtonStyle(accent),
+              onPressed: canCapture ? onCapture : null,
+              child: Text(captureLabel),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            for (final delta in const [-15, -5, 5, 15])
+              _RepeatStepButton(
+                desktopMenu: true,
+                label: '${delta > 0 ? '+' : ''}${delta}s',
+                enabled: delta < 0 ? active : seconds < dramaSkipMaxSeconds,
+                onStep: () => onStep(delta),
+              ),
+            Tooltip(
+              message: '${tr('清除')} · $title',
+              child: TextButton(
+                style: _menuButtonStyle(Colors.white),
+                onPressed: active ? onClear : null,
+                child: const Icon(Icons.close_rounded, size: 17),
+              ),
+            ),
+          ],
+        ),
+        if (warning && detail != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+            child: Text(
+              detail!,
+              style: TextStyle(fontSize: 12, color: colors.error),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    if (desktopMenu) return _desktopSection(colors);
     final active = seconds > 0;
     return Container(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: active
-            ? Border.all(color: accent.withValues(alpha: .36))
-            : null,
+        shape: smoothShape(
+          AppRadius.control,
+          side: active
+              ? BorderSide(color: accent.withValues(alpha: .36))
+              : BorderSide.none,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -119,9 +219,9 @@ class _SkipCard extends StatelessWidget {
               Expanded(
                 child: Container(
                   height: 30,
-                  decoration: BoxDecoration(
+                  decoration: ShapeDecoration(
                     color: colors.onSurface.withValues(alpha: .07),
-                    borderRadius: BorderRadius.circular(8),
+                    shape: smoothShape(8),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: Row(
@@ -158,7 +258,7 @@ class _SkipCard extends StatelessWidget {
                   message: tr('清除'),
                   child: Material(
                     color: colors.onSurface.withValues(alpha: .08),
-                    borderRadius: BorderRadius.circular(8),
+                    shape: smoothShape(8),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: onClear,
@@ -247,8 +347,10 @@ class _RepeatStepButton extends StatefulWidget {
     required this.label,
     required this.enabled,
     required this.onStep,
+    this.desktopMenu = false,
   });
 
+  final bool desktopMenu;
   final String label;
   final bool enabled;
   final VoidCallback onStep;
@@ -302,22 +404,33 @@ class _RepeatStepButtonState extends State<_RepeatStepButton> {
         onLongPressStart: widget.enabled ? (_) => _startRepeat() : null,
         onLongPressEnd: (_) => _stop(),
         onLongPressCancel: _stop,
-        child: InkWell(
-          onTap: widget.enabled ? _fire : null,
-          child: Center(
-            child: Text(
-              widget.label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: widget.enabled
-                    ? colors.onSurface
-                    : colors.onSurfaceVariant.withValues(alpha: .38),
-                fontFeatures: const [FontFeature.tabularFigures()],
+        child: widget.desktopMenu
+            ? TextButton(
+                style: _menuButtonStyle(Colors.white).copyWith(
+                  padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                ),
+                onPressed: widget.enabled ? _fire : null,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(widget.label),
+                ),
+              )
+            : InkWell(
+                onTap: widget.enabled ? _fire : null,
+                child: Center(
+                  child: Text(
+                    widget.label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: widget.enabled
+                          ? colors.onSurface
+                          : colors.onSurfaceVariant.withValues(alpha: .38),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }

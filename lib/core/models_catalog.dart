@@ -175,7 +175,30 @@ class LibraryPage {
   final List<Drama> items;
 }
 
+bool sameDrama(Drama a, Drama b) =>
+    identical(a, b) ||
+    a.id == b.id &&
+        a.source == b.source &&
+        a.sourceId == b.sourceId &&
+        a.kind == b.kind &&
+        a.remark == b.remark &&
+        a.quality == b.quality &&
+        a.title == b.title &&
+        a.description == b.description &&
+        a.cover == b.cover &&
+        a.episodes == b.episodes &&
+        a.category == b.category &&
+        a.vipStatus == b.vipStatus &&
+        a.heat == b.heat &&
+        a.views == b.views &&
+        a.onlineDate == b.onlineDate &&
+        a.score == b.score &&
+        a.releaseStatus == b.releaseStatus &&
+        a.badge == b.badge &&
+        listEquals(a.tags, b.tags);
+
 bool _sameImage(String a, String b) {
+  if (a == b) return true;
   if (a.isEmpty) return false;
   final left = Uri.tryParse(a);
   final right = Uri.tryParse(b);

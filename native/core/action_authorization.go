@@ -1,11 +1,15 @@
 package core
 
+import "time"
+
 type actionEnvelope struct {
-	Action    string `json:"action"`
-	Incognito string `json:"incognito"`
-	Clear     bool   `json:"clear"`
-	Session   string `json:"session"`
-	Sequence  int64  `json:"sequence"`
+	Action       string `json:"action"`
+	Incognito    string `json:"incognito"`
+	Clear        bool   `json:"clear"`
+	Session      string `json:"session"`
+	Sequence     int64  `json:"sequence"`
+	started      time.Time
+	privacyEpoch uint64
 }
 
 type actionAuthorization struct {

@@ -19,6 +19,7 @@ import '../../core/models.dart';
 import '../../core/page_animation.dart';
 import '../player/playback_preferences.dart';
 import '../sources/module_probe.dart';
+import '../sources/source_modules.dart';
 import '../../core/theme_color.dart';
 import '../sync/webdav_sync_data.dart';
 
@@ -31,6 +32,16 @@ part 'local_store_sync.dart';
 part 'local_store_profiles.dart';
 
 enum SyncChange { deferred, progress, edit }
+
+enum DesktopCardSize {
+  small(140),
+  standard(164),
+  large(196),
+  extraLarge(228);
+
+  const DesktopCardSize(this.columnStride);
+  final double columnStride;
+}
 
 const _usersFile = LocalFiles.marker;
 const _settingsFile = 'settings.json';
@@ -238,6 +249,7 @@ class LocalStore extends ChangeNotifier {
     themeMode,
     followSystemColor,
     themeColor,
+    desktopCardSize,
     pureBlack,
     translateContent,
     adultContent,
@@ -250,6 +262,7 @@ class LocalStore extends ChangeNotifier {
     sideBarExpanded,
     desktopSidebar,
     pageAnimation,
+    frameKeepAlive,
     dockPreferences,
     headerPreferences,
     source,
@@ -394,12 +407,93 @@ class LocalStore extends ChangeNotifier {
     _ => true,
   };
 
+  static List<ModuleSubscription> _readModuleSubscriptions(Object? rows) {
+    if (rows is! List) throw FormatException(tr('仓库信息无效'));
+    if (rows.length > maxModuleSubscriptions) {
+      throw FormatException(tr('最多可订阅 {0} 个仓库', [maxModuleSubscriptions]));
+    }
+    final urls = <String>{};
+    final subscriptions = <ModuleSubscription>[];
+    for (final row in rows) {
+      if (row is! Map) throw FormatException(tr('仓库信息无效'));
+      final subscription = ModuleSubscription.fromJson(
+        Map<String, dynamic>.from(row),
+      );
+      if (!urls.add(subscription.url)) {
+        throw FormatException(tr('仓库地址重复'));
+      }
+      subscriptions.add(subscription);
+    }
+    return subscriptions;
+  }
+
+  List<ModuleSubscription> get moduleSubscriptions {
+    final rows = _settings['moduleSubscriptions'];
+    if (rows == null) return const [];
+    try {
+      return List.unmodifiable(_readModuleSubscriptions(rows));
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  String get selectedModuleIndexUrl {
+    final selected = _settings['selectedModuleIndexUrl'];
+    if (selected is! String || selected.isEmpty) return '';
+    return moduleSubscriptions.any((item) => item.url == selected)
+        ? selected
+        : '';
+  }
+
+  Future<void> setModuleSubscriptions(
+    List<ModuleSubscription> subscriptions, {
+    required String selectedUrl,
+  }) {
+    final epoch = _epoch;
+    final rows = [for (final item in subscriptions) item.toJson()];
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final normalized = _readModuleSubscriptions(rows);
+      final selected = selectedUrl.isEmpty
+          ? ''
+          : normalizeModuleIndexUrl(selectedUrl);
+      if (selected.isNotEmpty &&
+          !normalized.any((item) => item.url == selected)) {
+        throw FormatException(tr('所选仓库未订阅'));
+      }
+      await _saveSettings({
+        ..._settings,
+        'moduleSubscriptions': [for (final item in normalized) item.toJson()],
+        'selectedModuleIndexUrl': selected,
+      });
+    });
+  }
+
   List<String> _restoredModules = const [];
+  Map<String, String> _restoredModuleOrigins = const {};
+  List<ModuleSubscription> _restoredSubscriptions = const [];
 
   List<String> takeRestoredModules() {
+    if (locked || !profile.admin) return const [];
     final modules = _restoredModules;
     _restoredModules = const [];
     return modules;
+  }
+
+  Map<String, String> takeRestoredModuleOrigins() {
+    if (locked || !profile.admin) return const {};
+    final origins = _restoredModuleOrigins;
+    _restoredModuleOrigins = const {};
+    return origins;
+  }
+
+  List<ModuleSubscription> takeRestoredSubscriptions() {
+    if (locked || !profile.admin) return const [];
+    final existing = {for (final item in moduleSubscriptions) item.url};
+    final pending = _restoredSubscriptions;
+    _restoredSubscriptions = const [];
+    return pending.where((item) => !existing.contains(item.url)).toList();
   }
 
   Future<void> reload() => _queue(() async {

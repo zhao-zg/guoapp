@@ -126,6 +126,9 @@ func (transport *huangguoBrowserTransport) client(request *http.Request) (browse
 		proxyURL = proxy.String()
 	}
 	key := request.URL.Scheme + "://" + strings.ToLower(request.URL.Host) + "|" + proxyURL
+	if scope, ok := request.Context().Value(moduleStateKey{}).(string); ok {
+		key += "|" + scope
+	}
 	if client := transport.clients[key]; client != nil {
 		return client, nil
 	}

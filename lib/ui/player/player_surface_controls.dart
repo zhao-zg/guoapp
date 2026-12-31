@@ -1,6 +1,6 @@
 part of 'player_surface.dart';
 
-extension _PlayerSurfaceControls on _PlayerSurfaceState {
+extension _PlayerSurfaceControls on PlayerSurfaceState {
   Widget _pausedMark(bool shown) => Positioned(
     right: 20,
     bottom: 92,
@@ -159,7 +159,7 @@ extension _PlayerSurfaceControls on _PlayerSurfaceState {
     final max = duration.inMilliseconds > 0
         ? duration.inMilliseconds.toDouble()
         : 1.0;
-    final position = (_seekValue ?? state.position.inMilliseconds.toDouble())
+    final position = (_seek.value ?? state.position.inMilliseconds.toDouble())
         .clamp(0.0, max);
     final skip = skipTrackFractions(_session.skipRange, duration);
     return SliderTheme(
@@ -188,26 +188,16 @@ extension _PlayerSurfaceControls on _PlayerSurfaceState {
           semanticFormatterCallback: (value) =>
               formatClock(Duration(milliseconds: value.round())),
           onChangeStart: _session.ready && duration > Duration.zero
-              ? (_) {
+              ? (value) {
+                  _seek.begin(value);
                   _hideTimer?.cancel();
-                  _seekTimer?.cancel();
-                  _seekTarget = null;
                 }
               : null,
           onChanged: _session.ready && duration > Duration.zero
-              ? (value) => _setState(() => _seekValue = value)
+              ? _seek.update
               : null,
           onChangeEnd: (value) {
-            if (_session.ready && duration > Duration.zero) {
-              _seekTarget = value;
-              _seekTimer?.cancel();
-              _seekTimer = Timer(const Duration(seconds: 2), () {
-                if (mounted) _setState(_endSeek);
-              });
-              unawaited(_session.seekTo(Duration(milliseconds: value.round())));
-            } else {
-              _setState(_endSeek);
-            }
+            _seek.finish(value);
             widget.onSurface();
             _scheduleHide();
           },
@@ -331,8 +321,8 @@ extension _PlayerSurfaceControls on _PlayerSurfaceState {
               );
             }
             final current = _session.player.state;
-            final position = _seekValue != null
-                ? Duration(milliseconds: _seekValue!.round())
+            final position = _seek.value != null
+                ? Duration(milliseconds: _seek.value!.round())
                 : current.position;
             return Text(
               '${formatClock(position)} / ${formatClock(current.duration)}',
@@ -451,6 +441,12 @@ extension _PlayerSurfaceControls on _PlayerSurfaceState {
             ),
             color: _session.backgroundPlayback ? colors.primary : null,
             animated: true,
+          ),
+        if (!widget.fullscreen &&
+            defaultTargetPlatform == TargetPlatform.windows)
+          _popupTarget(
+            _Popup.opacity,
+            _icon(Icons.opacity_rounded, tr('窗口不透明度'), _openOpacity),
           ),
         if (showVolume)
           _popupTarget(

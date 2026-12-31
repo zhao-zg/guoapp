@@ -6,14 +6,20 @@ import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterSurfaceView
 import android.Manifest
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.os.Build
 import android.os.SystemClock
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.Process
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.ComponentCallbacks2
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -45,15 +51,23 @@ private const val PICTURE_IN_PICTURE_ACTION = "com.buliao.PICTURE_IN_PICTURE_ACT
 
 private const val LARGE_CANVAS_DP = 1000f
 private const val TARGET_CANVAS_DP = 720f
+private const val SCALE_AUTO = 0
+private const val SCALE_SYSTEM = -1
+private const val SCALE_KEY = "interfaceScale"
+
+private fun validScale(value: Int) =
+    value == SCALE_AUTO || value == SCALE_SYSTEM || (value in 50..150 && value % 5 == 0)
 
 class MainActivity : FlutterActivity() {
     internal var pictureInPicture: PlayerPictureInPicture? = null
     private var pictureInPictureReceiver: BroadcastReceiver? = null
+    private var networkChanges: NetworkChanges? = null
     private var documentResult: MethodChannel.Result? = null
     private var permissionResult: MethodChannel.Result? = null
     private var televisionPlayback: MethodChannel.Result? = null
     private var textInput: TextInputBridge? = null
     private var dockTilt: DockTilt? = null
+    private val strings by lazy { AppStrings(this) }
     private var mediaControls: MediaControls? = null
     private var exoPlayer: ExoPlayerBridge? = null
     private var deviceChannel: MethodChannel? = null
@@ -105,17 +119,25 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(scaleLargeCanvas(newBase))
+        super.attachBaseContext(scaleInterface(newBase))
     }
 
-    private fun scaleLargeCanvas(base: Context): Context {
+    private fun interfaceScale(context: Context): Int =
+        renderingPreferences(context).getInt(SCALE_KEY, SCALE_AUTO).takeIf(::validScale) ?: SCALE_AUTO
+
+    private fun scaleInterface(base: Context): Context {
+        val scale = interfaceScale(base)
+        if (scale == SCALE_SYSTEM) return base
         val metrics = base.resources.displayMetrics
         if (metrics.density <= 0f) return base
         val shortestDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
-        if (shortestDp <= LARGE_CANVAS_DP) return base
-        val densityOnly = Configuration().apply {
-            densityDpi = (base.resources.configuration.densityDpi * shortestDp / TARGET_CANVAS_DP).roundToInt()
-        }
+        val systemDpi = base.resources.configuration.densityDpi
+        val autoDpi = if (shortestDp > LARGE_CANVAS_DP) {
+            systemDpi * shortestDp / TARGET_CANVAS_DP
+        } else systemDpi.toFloat()
+        val targetDpi = (if (scale == SCALE_AUTO) autoDpi else autoDpi * scale / 100f).roundToInt()
+        if (targetDpi <= 0 || targetDpi == systemDpi) return base
+        val densityOnly = Configuration().apply { densityDpi = targetDpi }
         return runCatching { base.createConfigurationContext(densityOnly) }.getOrDefault(base)
     }
 
@@ -136,8 +158,8 @@ class MainActivity : FlutterActivity() {
     private fun pictureInPictureParams(sourceRect: Rect? = null) =
         buildPluginPictureInPictureParams(pictureInPicture, sourceRect)
 
-    private fun renderingPreferences() =
-        getSharedPreferences("duanju_rendering", Context.MODE_PRIVATE)
+    private fun renderingPreferences(context: Context = this) =
+        context.getSharedPreferences("duanju_rendering", Context.MODE_PRIVATE)
 
     private fun compatibleRendering(): Boolean =
         renderingPreferences().getBoolean("compatibleRendering", false)
@@ -221,6 +243,42 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun lastProcessExit(): Map<String, Any>? {
+        val manager = getSystemService(ActivityManager::class.java) ?: return null
+        val uptime = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+        val startedAt = System.currentTimeMillis() - uptime
+        val exits = manager.getHistoricalProcessExitReasons(packageName, 0, 0).asSequence().map {
+            ProcessExit(it.packageUid, it.processName, it.timestamp, it.reason, it.status, it.pss, it.rss, it.pid) {
+                it.diagnosticDetail()
+            }
+        }
+        return lastMainProcessExit(exits, applicationInfo.uid, applicationInfo.processName, startedAt)
+    }
+
+    private fun preferHighRefreshRate() {
+        if (televisionMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+        val current = currentDisplay.mode ?: return
+        val best = currentDisplay.supportedModes
+            .filter {
+                it.physicalWidth == current.physicalWidth &&
+                    it.physicalHeight == current.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+        if (best.modeId != window.attributes.preferredDisplayModeId) {
+            val params = window.attributes
+            params.preferredDisplayModeId = best.modeId
+            window.attributes = params
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         televisionMode = if (savedInstanceState?.containsKey("duanju.televisionMode") == true) {
             savedInstanceState.getBoolean("duanju.televisionMode")
@@ -251,6 +309,25 @@ class MainActivity : FlutterActivity() {
             registerReceiver(receiver, filter)
         }
         pictureInPictureReceiver = receiver
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!DiagnosticCapture.enabled) return
+        val pressure = when (level) {
+            ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "running_moderate"
+            ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "running_low"
+            ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> "running_critical"
+            ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> "background"
+            ComponentCallbacks2.TRIM_MEMORY_MODERATE -> "moderate"
+            ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> "complete"
+            else -> return
+        }
+        deviceChannel?.invokeMethod(
+            "diagnosticEvent",
+            mapOf("kind" to "android.memory", "time" to System.currentTimeMillis(), "detail" to pressure),
+        )
     }
 
     override fun onDestroy() {
@@ -284,9 +361,11 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        networkChanges?.dispose()
+        networkChanges = NetworkChanges(this, flutterEngine.dartExecutor.binaryMessenger)
         textInput = TextInputBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         dockTilt = DockTilt(this, flutterEngine.dartExecutor.binaryMessenger)
-        mediaControls = MediaControls(this, flutterEngine.dartExecutor.binaryMessenger)
+        mediaControls = MediaControls(this, flutterEngine.dartExecutor.binaryMessenger, strings)
         exoPlayer?.dispose()
         exoPlayer = ExoPlayerBridge(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
         flutterEngine.platformViewsController.registry.registerViewFactory(
@@ -389,10 +468,19 @@ class MainActivity : FlutterActivity() {
                                 ),
                             )
                         }
+                        "setAppLanguage" -> {
+                            val english = call.argument<String>("language") == "en"
+                            if (strings.useEnglish != english) {
+                                strings.useEnglish = english
+                                mediaControls?.refreshLanguage()
+                                if (pictureInPicture != null) refreshPictureInPicture()
+                            }
+                            result.success(null)
+                        }
                         "setTelevisionMode" -> {
                             val enabled = call.argument<Boolean>("enabled")
                             if (enabled == null) {
-                                result.error("invalid_display_mode", "缺少电视模式状态", null)
+                                result.error("invalid_display_mode", strings[R.string.missing_tv_mode], null)
                             } else {
                                 val changed = televisionMode != enabled
                                 televisionMode = enabled
@@ -408,16 +496,58 @@ class MainActivity : FlutterActivity() {
                             setPlayerOrientation(call.argument<String>("mode") ?: "auto")
                             result.success(null)
                         }
+                        "diagnosticPing" -> result.success(true)
+                        "configureDiagnostics" -> result.success(runCatching {
+                            DiagnosticCapture.configure(dataDir, call.arguments as? Map<*, *> ?: emptyMap<Any, Any>())
+                        }.getOrDefault(false))
+                        "getDiagnosticEnvironment", "getDiagnosticResources" -> {
+                            val environment = call.method == "getDiagnosticEnvironment"
+                            Thread {
+                                val data = runCatching {
+                                    when {
+                                        !DiagnosticCapture.enabled -> emptyMap()
+                                        environment -> diagnosticEnvironment(compatibleRendering())
+                                        else -> diagnosticResources()
+                                    }
+                                }.getOrDefault(emptyMap())
+                                runOnUiThread {
+                                    result.success(if (DiagnosticCapture.enabled) data else emptyMap<String, Any>())
+                                }
+                            }.start()
+                        }
+                        "getLastProcessExit" -> {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                Thread {
+                                    val exit = runCatching { lastProcessExit() }.getOrNull()
+                                    runOnUiThread { result.success(exit) }
+                                }.start()
+                            } else {
+                                result.success(null)
+                            }
+                        }
                         "battery" -> result.success(runCatching { telemetry.battery(this) }.getOrNull())
                         "playbackPower" -> result.success(runCatching { telemetry.playbackPower(this) }.getOrNull())
+                        "interfaceScale" -> result.success(interfaceScale(this))
+                        "setInterfaceScale" -> {
+                            val value = call.argument<Int>("value")
+                            if (value == null || !validScale(value)) {
+                                result.success(false)
+                            } else if (value == interfaceScale(this)) {
+                                result.success(true)
+                            } else {
+                                val saved = renderingPreferences().edit().putInt(SCALE_KEY, value).commit()
+                                result.success(saved)
+                                if (saved) restartApplication()
+                            }
+                        }
                         "compatibleRendering" -> result.success(compatibleRendering())
                         "setCompatibleRendering" -> {
                             val enabled = call.argument<Boolean>("enabled")
                             if (enabled == null) {
-                                result.error("invalid_rendering_mode", "缺少兼容渲染模式状态", null)
+                                result.error("invalid_rendering_mode", strings[R.string.missing_rendering_mode], null)
                             } else if (!renderingPreferences().edit()
                                     .putBoolean("compatibleRendering", enabled).commit()) {
-                                result.error("rendering_mode_not_saved", "兼容渲染模式未能保存", null)
+                                result.error("rendering_mode_not_saved", strings[R.string.rendering_mode_not_saved], null)
                             } else {
                                 result.success(null)
                                 restartApplication()
@@ -459,9 +589,7 @@ class MainActivity : FlutterActivity() {
                                 call.argument<Boolean>("hasNext") ?: false,
                                 call.argument<Boolean>("autoEnter") ?: false
                             )
-                            if (pictureInPictureSupported()) {
-                                runCatching { setPictureInPictureParams(pictureInPictureParams()) }
-                            }
+                            refreshPictureInPicture()
                             result.success(null)
                         }
                         "getBrightness" -> {
@@ -494,7 +622,7 @@ class MainActivity : FlutterActivity() {
                                 window.attributes = lp
                                 result.success(true)
                             } else {
-                                result.error("invalid_arg", "缺少亮度数值", null)
+                                result.error("invalid_arg", strings[R.string.missing_brightness], null)
                             }
                         }
                         "resetBrightness" -> {
@@ -514,7 +642,7 @@ class MainActivity : FlutterActivity() {
                         "setVolume" -> {
                             val value = call.argument<Double>("volume")
                             if (value == null) {
-                                result.error("invalid_arg", "缺少音量数值", null)
+                                result.error("invalid_arg", strings[R.string.missing_volume], null)
                             } else {
                                 val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -597,7 +725,7 @@ class MainActivity : FlutterActivity() {
                         }
                         "openExternalPlayer" -> {
                             val url = call.argument<String>("url")
-                            val title = call.argument<String>("title") ?: "短剧"
+                            val title = call.argument<String>("title") ?: strings[R.string.default_video_title]
                             if (!url.isNullOrEmpty()) {
                                 try {
                                     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -609,16 +737,16 @@ class MainActivity : FlutterActivity() {
                                     startActivity(intent)
                                     result.success(true)
                                 } catch (e: Exception) {
-                                    result.error("no_player", "未找到外部播放器: ${e.message}", null)
+                                    result.error("no_player", strings.format(R.string.no_external_player, e.message), null)
                                 }
                             } else {
-                                result.error("invalid_url", "播放地址为空", null)
+                                result.error("invalid_url", strings[R.string.empty_playback_url], null)
                             }
                         }
                         "createDocument" -> {
                             val name = call.argument<String>("name")
                             if (name.isNullOrEmpty() || documentResult != null) {
-                                result.error("invalid_document", "无法创建文件", null)
+                                result.error("invalid_document", strings[R.string.cannot_create_document], null)
                             } else {
                                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -630,7 +758,7 @@ class MainActivity : FlutterActivity() {
                                     startActivityForResult(intent, CREATE_DOCUMENT_REQUEST)
                                 } catch (e: Exception) {
                                     documentResult = null
-                                    result.error("no_document_picker", "系统没有可用的文件保存界面", null)
+                                    result.error("no_document_picker", strings[R.string.no_document_picker], null)
                                 }
                             }
                         }
@@ -646,7 +774,7 @@ class MainActivity : FlutterActivity() {
                                 PackageManager.PERMISSION_GRANTED) {
                                 result.success(true)
                             } else if (permissionResult != null) {
-                                result.error("permission_pending", "正在申请存储权限", null)
+                                result.error("permission_pending", strings[R.string.storage_permission_pending], null)
                             } else {
                                 permissionResult = result
                                 requestPermissions(
@@ -660,14 +788,17 @@ class MainActivity : FlutterActivity() {
                             val folder = call.argument<String>("folder")
                             val name = call.argument<String>("name")
                             if (source.isNullOrEmpty() || folder.isNullOrEmpty() || name.isNullOrEmpty()) {
-                                result.error("invalid_export", "导出参数无效", null)
+                                result.error("invalid_export", strings[R.string.invalid_export], null)
                             } else {
                                 Thread {
                                     val outcome = runCatching { exportVideo(File(source), folder, name) }
                                     runOnUiThread {
                                         outcome.fold(
                                             { result.success(null) },
-                                            { result.error("export_failed", "导出失败：${it.message}", null) }
+                                            {
+                                                val message = strings.format(R.string.export_failed, it.message)
+                                                result.error("export_failed", message, null)
+                                            }
                                         )
                                     }
                                 }.start()
@@ -677,6 +808,49 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+    }
+
+    private fun exportVideo(source: File, folder: String, name: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            @Suppress("DEPRECATION")
+            val movies = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+            val directory = File(movies, folder)
+            if (!directory.isDirectory && !directory.mkdirs()) {
+                throw IOException(strings.format(R.string.cannot_create_movies_folder, folder))
+            }
+            val target = File(directory, name)
+            source.copyTo(target, overwrite = true)
+            MediaScannerConnection.scanFile(this, arrayOf(target.path), arrayOf("video/mp4"), null)
+            return
+        }
+        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val relativePath = "${Environment.DIRECTORY_MOVIES}/$folder/"
+        val existing = contentResolver.query(
+            collection,
+            arrayOf(MediaStore.Video.Media._ID),
+            "${MediaStore.Video.Media.RELATIVE_PATH}=? AND ${MediaStore.Video.Media.DISPLAY_NAME}=?",
+            arrayOf(relativePath, name),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) ContentUris.withAppendedId(collection, cursor.getLong(0)) else null
+        }
+        val uri = existing ?: contentResolver.insert(collection, ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, relativePath)
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }) ?: throw IOException(strings[R.string.cannot_create_movies_file])
+        try {
+            val output = contentResolver.openOutputStream(uri, "wt")
+                ?: throw IOException(strings[R.string.cannot_write_movies])
+            output.use { stream -> source.inputStream().use { it.copyTo(stream) } }
+            contentResolver.update(uri, ContentValues().apply {
+                put(MediaStore.Video.Media.IS_PENDING, 0)
+            }, null, null)
+        } catch (e: Exception) {
+            if (existing == null) runCatching { contentResolver.delete(uri, null, null) }
+            throw e
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -689,6 +863,12 @@ class MainActivity : FlutterActivity() {
         val result = permissionResult ?: return
         permissionResult = null
         result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private fun refreshPictureInPicture() {
+        if (pictureInPictureSupported()) {
+            runCatching { setPictureInPictureParams(pictureInPictureParams()) }
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -760,6 +940,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        networkChanges?.dispose()
+        networkChanges = null
         orientationListener?.disable()
         orientationListener = null
         dockTilt?.dispose()

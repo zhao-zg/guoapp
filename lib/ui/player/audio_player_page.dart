@@ -11,16 +11,19 @@ import '../../features/storage/local_store.dart';
 import '../../core/models.dart';
 import '../../features/player/playback_preferences.dart';
 import '../../features/player/playback_session.dart';
+import '../../features/player/playback_seek_preview.dart';
 import '../app_scope.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_picker_page.dart';
 import '../shell/app_shell.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/contained_slider.dart';
 import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/follow_button.dart';
+import '../widgets/motion/motion_widgets.dart';
 import 'cast_page.dart';
 import 'episode_grid.dart';
 import 'mini_player.dart';
@@ -61,7 +64,7 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
   );
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   Player? _bound;
-  double? _seekValue;
+  late final _seek = PlaybackSeekPreview(() => _session);
   bool _showPlaylist = true;
 
   PlaybackSession get _session => widget.handle.session;
@@ -109,6 +112,7 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _seek.dispose();
     _session.removeListener(_changed);
     _session.skipNotice.removeListener(_onSkipNotice);
     for (final subscription in _subscriptions) {
@@ -122,6 +126,7 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
       _session.setForeground(playerVisible(state));
 
   void _bind() {
+    _seek.syncSource();
     final player = _session.player;
     if (identical(player, _bound)) return;
     _bound = player;
@@ -428,6 +433,7 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
       const SizedBox(height: 18),
       PlaybackProgressBuilder(
         player: _session.player,
+        preview: _seek,
         builder: (context) => _progress(),
       ),
       const SizedBox(height: 14),
@@ -443,31 +449,36 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
     return Row(
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 6,
-            children: [
-              Text(
-                _session.episode.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3,
+          child: FadeSwitcher(
+            alignment: Alignment.centerLeft,
+            duration: Motion.short,
+            child: Column(
+              key: ValueKey(drama.id),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Text(
+                  _session.episode.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
+                  ),
                 ),
-              ),
-              Text(
-                drama.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: .7),
-                  fontSize: 15,
+                Text(
+                  drama.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: .7),
+                    fontSize: 15,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         FollowIcon(
@@ -497,9 +508,9 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
     final max = duration.inMilliseconds > 0
         ? duration.inMilliseconds.toDouble()
         : 1.0;
-    final position = (_seekValue ?? state.position.inMilliseconds.toDouble())
+    final position = (_seek.value ?? state.position.inMilliseconds.toDouble())
         .clamp(0.0, max);
-    final dragging = _seekValue != null;
+    final dragging = _seek.dragging;
     final skip = skipTrackFractions(session.skipRange, duration);
     final colors = Theme.of(context).colorScheme;
     final faint = Colors.white.withValues(alpha: .6);
@@ -541,18 +552,9 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
                     .clamp(0.0, max),
                 semanticFormatterCallback: (value) =>
                     formatClock(Duration(milliseconds: value.round())),
-                onChangeStart: seekable
-                    ? (value) => setState(() => _seekValue = value)
-                    : null,
-                onChanged: seekable
-                    ? (value) => setState(() => _seekValue = value)
-                    : null,
-                onChangeEnd: (value) async {
-                  if (seekable) {
-                    await session.seekTo(Duration(milliseconds: value.round()));
-                  }
-                  if (mounted) setState(() => _seekValue = null);
-                },
+                onChangeStart: seekable ? _seek.begin : null,
+                onChanged: seekable ? _seek.update : null,
+                onChangeEnd: _seek.finish,
               ),
             ),
           ),
@@ -564,12 +566,18 @@ class _AudioPlayerPageState extends State<AudioPlayerPage>
               style: caption,
             ),
             Expanded(
-              child: Text(
-                _status,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: caption,
+              child: AnimatedSwitcher(
+                duration: Motion.of(context, Motion.short),
+                switchInCurve: Motion.enter,
+                switchOutCurve: Motion.exit,
+                child: Text(
+                  _status,
+                  key: ValueKey(_status),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: caption,
+                ),
               ),
             ),
             Text(formatClock(duration), style: caption),

@@ -1,6 +1,61 @@
 import '../../core/app_language.dart';
 import 'module_probe.dart';
 
+const maxModuleSubscriptions = 16;
+
+String normalizeModuleIndexUrl(String url) {
+  final raw = url.trim();
+  final uri = Uri.tryParse(raw);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasFragment ||
+      raw.length > 2048 ||
+      raw.contains(RegExp(r'[\s\\]')) ||
+      uri.authority.contains('@')) {
+    throw FormatException(tr('请填写不含账号、密码或片段的 HTTPS 索引地址'));
+  }
+  return uri.normalizePath().toString();
+}
+
+class ModuleSubscription {
+  const ModuleSubscription({
+    required this.name,
+    required this.url,
+    this.enabled = true,
+  });
+
+  factory ModuleSubscription.fromJson(Map<String, dynamic> json) {
+    if (json['name'] is! String ||
+        json['url'] is! String ||
+        (json.containsKey('enabled') && json['enabled'] is! bool)) {
+      throw FormatException(tr('仓库信息无效'));
+    }
+    final name = (json['name'] as String).trim();
+    if (name.isEmpty ||
+        name.length > 64 ||
+        name.contains(RegExp(r'[\x00-\x1f]'))) {
+      throw FormatException(tr('仓库名称需为 1 至 64 个字符'));
+    }
+    return ModuleSubscription(
+      name: name,
+      url: normalizeModuleIndexUrl(json['url'] as String),
+      enabled: json['enabled'] != false,
+    );
+  }
+
+  final String name;
+  final String url;
+  final bool enabled;
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'url': url,
+    'enabled': enabled,
+  };
+}
+
 class DynamicHostPolicy {
   const DynamicHostPolicy({
     required this.mode,
@@ -48,6 +103,9 @@ class SourceModule {
     this.capabilities = const [],
     this.adult = false,
     this.installed = false,
+    this.indexUrl = '',
+    this.previousIndexUrl = '',
+    this.bundled = false,
     this.previous = '',
     this.token = '',
     this.error = '',
@@ -71,6 +129,9 @@ class SourceModule {
         .toList(),
     adult: json['adult'] == true,
     installed: json['installed'] == true,
+    indexUrl: json['indexUrl'] as String? ?? '',
+    previousIndexUrl: json['previousIndexUrl'] as String? ?? '',
+    bundled: json['bundled'] == true,
     previous: json['previous'] as String? ?? '',
     token: json['token'] as String? ?? '',
     error: json['error'] as String? ?? '',
@@ -87,6 +148,10 @@ class SourceModule {
   final List<String> capabilities;
   final bool adult;
   final bool installed;
+  final String indexUrl;
+  final String previousIndexUrl;
+  final bool bundled;
+  bool get changesSource => installed && previousIndexUrl != indexUrl;
   final String previous;
   final String token;
   final String error;
@@ -205,6 +270,8 @@ class ModuleIndexEntry {
     this.category = '',
     this.kind = '',
     this.repo = '',
+    this.indexUrl = '',
+    this.revision = '',
     this.adult = false,
     this.bundled = false,
     this.requirements = const [],
@@ -218,6 +285,8 @@ class ModuleIndexEntry {
         category: json['category'] as String? ?? '',
         kind: json['kind'] as String? ?? '',
         repo: json['repo'] as String? ?? '',
+        indexUrl: json['indexUrl'] as String? ?? '',
+        revision: json['revision'] as String? ?? '',
         adult: json['adult'] == true,
         bundled: json['bundled'] == true,
         requirements: normalizeModuleRequirements(
@@ -234,6 +303,15 @@ class ModuleIndexEntry {
   final String category;
   final String kind;
   final String repo;
+  final String indexUrl;
+  final String revision;
+  String get reminderKey => '$indexUrl|$id';
+
+  bool matches(SourceModule module) =>
+      id == module.id &&
+      (bundled
+          ? module.bundled
+          : !module.bundled && module.indexUrl == indexUrl);
   final bool adult;
   final bool bundled;
 

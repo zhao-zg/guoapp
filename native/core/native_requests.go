@@ -16,9 +16,15 @@ type systemProxyRequest struct {
 	SystemProxy nativeSystemProxy `json:"systemProxy"`
 }
 
-type diagnosticRequest struct {
-	Source  string `json:"source"`
-	Message string `json:"message"`
+type bridgeDiagnosticRequest struct {
+	Drama       LibraryDrama      `json:"drama"`
+	Chapter     Chapter           `json:"chapter"`
+	Source      string            `json:"source"`
+	Message     string            `json:"message"`
+	Diagnostics []diagnosticEvent `json:"diagnostics"`
+}
+type resetNetworkRequest struct {
+	Reason string `json:"reason"`
 }
 
 type sourceRequest struct {
@@ -54,11 +60,12 @@ type controlDownloadBatchRequest struct {
 }
 
 type resolveRequest struct {
-	Drama   LibraryDrama `json:"drama"`
-	Chapter Chapter      `json:"chapter"`
-	Index   int          `json:"index"`
-	Quality int          `json:"quality"`
-	Force   bool         `json:"force"`
+	Drama        LibraryDrama `json:"drama"`
+	Chapter      Chapter      `json:"chapter"`
+	Index        int          `json:"index"`
+	Quality      int          `json:"quality"`
+	Force        bool         `json:"force"`
+	QueueManaged bool         `json:"queueManaged"`
 }
 
 type danmakuRequest struct {
@@ -91,7 +98,13 @@ type webVerifyRegisterRequest struct {
 	UserAgent string `json:"userAgent"`
 }
 
+type moduleIndexRequest struct {
+	IndexURL string `json:"indexUrl"`
+}
+
 type prepareModuleRequest struct {
+	IndexURL string `json:"indexUrl"`
+	Revision string `json:"revision"`
 	File     string `json:"file"`
 	URL      string `json:"url"`
 	Source   string `json:"source"`
@@ -100,7 +113,8 @@ type prepareModuleRequest struct {
 }
 
 type tokenRequest struct {
-	Token string `json:"token"`
+	AllowSourceChange bool   `json:"allowSourceChange"`
+	Token             string `json:"token"`
 }
 
 type sourceDevicesRequest struct {
@@ -196,8 +210,9 @@ type catalogRequest struct {
 }
 
 type cachedRequest struct {
-	Source   string `json:"source"`
-	Category string `json:"category"`
+	Source        string `json:"source"`
+	Category      string `json:"category"`
+	AllCategories bool   `json:"allCategories"`
 }
 
 type categoriesRequest struct {

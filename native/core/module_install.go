@@ -4,8 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -39,21 +39,24 @@ type nativeModuleDynamicHosts struct {
 }
 
 type nativeModuleInfo struct {
-	ID           string                    `json:"id"`
-	Name         string                    `json:"name"`
-	Version      string                    `json:"version"`
-	Description  string                    `json:"description"`
-	Category     string                    `json:"category,omitempty"`
-	Kind         string                    `json:"kind,omitempty"`
-	API          int                       `json:"api,omitempty"`
-	Hosts        []string                  `json:"hosts"`
-	DynamicHosts *nativeModuleDynamicHosts `json:"dynamicHosts,omitempty"`
-	Capabilities []string                  `json:"capabilities"`
-	Adult        bool                      `json:"adult"`
-	Installed    bool                      `json:"installed"`
-	Previous     string                    `json:"previous,omitempty"`
-	Token        string                    `json:"token,omitempty"`
-	Error        string                    `json:"error,omitempty"`
+	ID               string                    `json:"id"`
+	Name             string                    `json:"name"`
+	Version          string                    `json:"version"`
+	Category         string                    `json:"category,omitempty"`
+	Kind             string                    `json:"kind,omitempty"`
+	Description      string                    `json:"description"`
+	API              int                       `json:"api,omitempty"`
+	Hosts            []string                  `json:"hosts"`
+	DynamicHosts     *nativeModuleDynamicHosts `json:"dynamicHosts,omitempty"`
+	Capabilities     []string                  `json:"capabilities"`
+	Adult            bool                      `json:"adult"`
+	Installed        bool                      `json:"installed"`
+	IndexURL         string                    `json:"indexUrl"`
+	PreviousIndexURL string                    `json:"previousIndexUrl"`
+	Bundled          bool                      `json:"bundled"`
+	Previous         string                    `json:"previous,omitempty"`
+	Token            string                    `json:"token,omitempty"`
+	Error            string                    `json:"error,omitempty"`
 }
 
 func moduleInfo(manifest ModuleManifest) nativeModuleInfo {
@@ -95,6 +98,8 @@ func (engine *nativeEngine) activeModuleDynamicHosts(module *jsModule) []string 
 }
 
 func (engine *nativeEngine) modules() ([]nativeModuleInfo, error) {
+	loadedModules.Lock()
+	defer loadedModules.Unlock()
 	entries, err := os.ReadDir(engine.downloader.moduleRoot())
 	if errors.Is(err, os.ErrNotExist) {
 		return []nativeModuleInfo{}, nil
@@ -109,11 +114,12 @@ func (engine *nativeEngine) modules() ([]nativeModuleInfo, error) {
 		}
 		module, err := readModuleManifest(filepath.Join(engine.downloader.moduleRoot(), entry.Name()))
 		if err != nil {
-			items = append(items, nativeModuleInfo{ID: entry.Name(), Name: entry.Name(), Error: err.Error()})
+			items = append(items, nativeModuleInfo{ID: entry.Name(), Name: entry.Name(), Bundled: reservedModuleID(entry.Name()), Error: err.Error()})
 			continue
 		}
 		info := moduleInfo(module.manifest)
 		info.Kind = module.contentKind()
+		info.Bundled, info.IndexURL = reservedModuleID(info.ID), module.origin.IndexURL
 		if info.DynamicHosts != nil {
 			info.DynamicHosts.Active = engine.activeModuleDynamicHosts(module)
 		}
@@ -141,12 +147,54 @@ type nativeModulePackFailure struct {
 	Error string `json:"error"`
 }
 
-func (engine *nativeEngine) prepareModule(ctx context.Context, file, address, indexed string, bundled bool, category ...string) (nativeModuleInfo, error) {
+func (engine *nativeEngine) prepareModule(ctx context.Context, file, address, indexed string, bundled bool, indexURL, revision string) (nativeModuleInfo, error) {
+	var raw []byte
+	var err error
+	var entry moduleIndexEntry
+	switch {
+	case indexed != "" && (address != "" || file != ""), bundled && (indexURL != "" || indexed == ""),
+		indexed == "" && (indexURL != "" || revision != ""), address != "" && file != "":
+		return nativeModuleInfo{}, errors.New("模块安装来源无效")
+	case bundled:
+		modules, _ := readBundledModules()
+		local, ok := modules[indexed]
+		if !ok {
+			return nativeModuleInfo{}, fmt.Errorf("安装包没有内置 %s", indexed)
+		}
+		if revision != "" && revision != local.manifest.Version {
+			return nativeModuleInfo{}, errModuleIndexExpired
+		}
+		raw, err = zipModuleFiles(local.raw, local.code)
+	case indexed != "":
+		loadedModules.Lock()
+		entry, err = engine.moduleIndexes.lookupLocked(indexURL, indexed, revision)
+		loadedModules.Unlock()
+		if err != nil {
+			return nativeModuleInfo{}, err
+		}
+		raw, err = engine.indexedModulePackage(ctx, entry)
+		if errors.Is(err, errUnknownModuleCapability) {
+			loadedModules.Lock()
+			engine.moduleIndexes.skipUnsupportedLocked(entry)
+			loadedModules.Unlock()
+		}
+	case address != "":
+		raw, err = engine.downloadModulePackage(ctx, address)
+	default:
+		raw, err = readModulePackage(file)
+	}
+	if err != nil {
+		return nativeModuleInfo{}, err
+	}
+	return engine.prepareIndexedModulePackage(raw, indexed, bundled, indexURL, revision, entry)
+}
+
+func (engine *nativeEngine) prepareLegacyModule(ctx context.Context, file, address, indexed string, bundled bool, category ...string) (nativeModuleInfo, error) {
 	raw, err := engine.modulePackageSource(ctx, file, address, indexed, bundled)
 	if err != nil {
 		return nativeModuleInfo{}, err
 	}
-	return engine.stageModulePackage(raw, indexed, firstModuleCategory(category))
+	return engine.stageModulePackage(raw, indexed, bundled, firstModuleCategory(category))
 }
 
 func (engine *nativeEngine) prepareModuleRequest(ctx context.Context, file, address, indexed string, bundled bool, category ...string) (any, error) {
@@ -159,7 +207,7 @@ func (engine *nativeEngine) prepareModuleRequest(ctx context.Context, file, addr
 	} else if len(units) > 1 {
 		return engine.prepareModulePack(raw, files, units)
 	}
-	return engine.stageModulePackage(raw, indexed, firstModuleCategory(category))
+	return engine.stageModulePackage(raw, indexed, bundled, firstModuleCategory(category))
 }
 
 func firstModuleCategory(category []string) string {
@@ -172,7 +220,7 @@ func firstModuleCategory(category []string) string {
 func (engine *nativeEngine) modulePackageSource(ctx context.Context, file, address, indexed string, bundled bool) ([]byte, error) {
 	switch {
 	case indexed != "":
-		return engine.indexedModulePackage(ctx, indexed, bundled)
+		return engine.legacyIndexedModulePackage(ctx, indexed, bundled)
 	case address != "":
 		return engine.downloadModulePackage(ctx, address)
 	default:
@@ -180,7 +228,7 @@ func (engine *nativeEngine) modulePackageSource(ctx context.Context, file, addre
 	}
 }
 
-func (engine *nativeEngine) stageModulePackage(raw []byte, indexed string, requestedCategory string) (nativeModuleInfo, error) {
+func (engine *nativeEngine) stageModulePackage(raw []byte, indexed string, bundled bool, requestedCategory string) (nativeModuleInfo, error) {
 	if len(raw) > modulePackageBytes {
 		return nativeModuleInfo{}, fmt.Errorf("安装包超过 %d MB", modulePackageBytes>>20)
 	}
@@ -189,33 +237,73 @@ func (engine *nativeEngine) stageModulePackage(raw []byte, indexed string, reque
 		return nativeModuleInfo{}, err
 	}
 	if indexed != "" && module.manifest.ID != indexed {
-		return nativeModuleInfo{}, fmt.Errorf("索引里的 %s 实际是模块 %s", indexed, module.manifest.ID)
+		return nativeModuleInfo{}, errors.New("模块 ID 与索引不一致")
 	}
-	if err := moduleConflict(module.manifest); err != nil {
+	info := moduleInfo(module.manifest)
+	loadedModules.Lock()
+	defer loadedModules.Unlock()
+	if err := validateModuleSource(module.manifest, bundled); err != nil {
 		return nativeModuleInfo{}, err
 	}
-	catalog := moduleCatalogForManifest(module.manifest)
-	if indexed != "" {
-		if category := normalizeModuleCategory(requestedCategory); category != "" {
-			catalog.Category = category
-		}
-	}
-	catalog.Kind = module.contentKind()
-	token, err := engine.stagePackageFile(raw)
+	previous, err := engine.downloader.moduleInstallationLocked(info.ID)
 	if err != nil {
 		return nativeModuleInfo{}, err
 	}
-	if err := writeModulePackageCatalog(engine.cacheDirectory, token, catalog); err != nil {
+	catalog := moduleCatalogForManifest(module.manifest)
+	if category := normalizeModuleCategory(requestedCategory); indexed != "" && category != "" {
+		catalog.Category = category
+	}
+	info.Category, info.Kind = catalog.Category, module.contentKind()
+	info.Installed, info.Previous, info.PreviousIndexURL = previous.installed, previous.version, previous.origin.IndexURL
+	info.Token, err = engine.stageModuleLocked(raw, modulePreview{id: info.ID, bundled: bundled, previous: previous})
+	if err == nil {
+		err = engine.saveStagedModuleCatalogLocked(info.Token, catalog)
+	}
+	return info, err
+}
+
+func (engine *nativeEngine) saveStagedModuleCatalogLocked(token string, catalog moduleCatalog) error {
+	err := writeModulePackageCatalog(engine.cacheDirectory, token, catalog)
+	if err != nil {
+		delete(engine.modulePreviews, token)
 		_ = os.Remove(filepath.Join(engine.cacheDirectory, modulePackageFolder, token+".zip"))
+	}
+	return err
+}
+
+func (engine *nativeEngine) prepareIndexedModulePackage(raw []byte, indexed string, bundled bool, indexURL, revision string, entry moduleIndexEntry) (nativeModuleInfo, error) {
+	module, err := unpackModule(raw)
+	if err != nil {
 		return nativeModuleInfo{}, err
 	}
 	info := moduleInfo(module.manifest)
-	info.Category, info.Kind = catalog.Category, catalog.Kind
-	info.Token = token
-	if installed, err := readModuleManifest(filepath.Join(engine.downloader.moduleRoot(), module.manifest.ID)); err == nil {
-		info.Installed, info.Previous = true, installed.manifest.Version
+	if indexed != "" && info.ID != indexed {
+		return nativeModuleInfo{}, fmt.Errorf("索引里的 %s 实际是模块 %s", indexed, info.ID)
 	}
-	return info, nil
+	if indexURL != "" && (info.API != entry.API || info.Version != entry.Version || info.Adult != entry.Adult) {
+		return nativeModuleInfo{}, errors.New("模块清单与索引的版本、接口或限制级标记不一致")
+	}
+	loadedModules.Lock()
+	defer loadedModules.Unlock()
+	if err := validateModuleSource(module.manifest, bundled); err != nil {
+		return nativeModuleInfo{}, err
+	}
+	previous, err := engine.downloader.moduleInstallationLocked(info.ID)
+	if err != nil {
+		return nativeModuleInfo{}, err
+	}
+	info.IndexURL, info.Bundled = indexURL, bundled
+	info.Installed, info.Previous, info.PreviousIndexURL = previous.installed, previous.version, previous.origin.IndexURL
+	catalog := moduleCatalogForManifest(module.manifest)
+	if entry.Category != "" {
+		catalog.Category = entry.Category
+	}
+	info.Category, info.Kind = catalog.Category, module.contentKind()
+	info.Token, err = engine.stageModuleLocked(raw, modulePreview{id: info.ID, indexURL: indexURL, revision: revision, bundled: bundled, previous: previous})
+	if err == nil {
+		err = engine.saveStagedModuleCatalogLocked(info.Token, catalog)
+	}
+	return info, err
 }
 
 func (engine *nativeEngine) prepareModulePack(raw []byte, files map[string]*zip.File, units []modulePackageUnit) (map[string]any, error) {
@@ -266,23 +354,25 @@ func (engine *nativeEngine) stagePackageFile(raw []byte) (string, error) {
 			}
 		}
 	}
-	token := make([]byte, 16)
-	_, _ = rand.Read(token)
-	value := hex.EncodeToString(token)
+	value := newModuleToken()
 	if err := os.WriteFile(filepath.Join(folder, value+".zip"), raw, 0o600); err != nil {
 		return "", err
 	}
 	return value, nil
 }
 
-func (engine *nativeEngine) installModule(token string) (map[string]any, error) {
-	if !modulePackageToken.MatchString(token) {
-		return nil, errors.New("安装包已失效，请重新选择")
+func (engine *nativeEngine) installModule(token string, allowSourceChange bool) (map[string]any, error) {
+	loadedModules.Lock()
+	defer loadedModules.Unlock()
+	invalid := errors.New("安装包已失效，请重新选择")
+	preview, ok := engine.modulePreviews[token]
+	if !ok || time.Now().After(preview.expires) {
+		return nil, invalid
 	}
 	staged := filepath.Join(engine.cacheDirectory, modulePackageFolder, token+".zip")
-	raw, err := os.ReadFile(staged)
-	if err != nil {
-		return nil, errors.New("安装包已失效，请重新选择")
+	raw, err := readNativeCacheFile(staged, modulePackageBytes)
+	if err != nil || sha256.Sum256(raw) != preview.digest {
+		return nil, invalid
 	}
 	manifest, code, err := modulePackageFiles(raw)
 	if err != nil {
@@ -293,18 +383,39 @@ func (engine *nativeEngine) installModule(token string) (map[string]any, error) 
 		return nil, err
 	}
 	d := engine.downloader
-	loadedModules.Lock()
-	defer loadedModules.Unlock()
-	if err := moduleConflict(module.manifest); err != nil {
-		return nil, err
-	}
 	id := module.manifest.ID
 	catalog := readModulePackageCatalog(engine.cacheDirectory, token)
 	catalog.Category = resolveModuleCategory(module.manifest.Category, catalog)
 	catalog.Kind = module.contentKind()
-	if err := d.writeModuleCatalogLocked(id, manifest, code, catalog); err != nil {
+	if id != preview.id {
+		return nil, invalid
+	}
+	if err := validateModuleSource(module.manifest, preview.bundled); err != nil {
 		return nil, err
 	}
+	current, err := d.moduleInstallationLocked(id)
+	if err != nil {
+		return nil, err
+	}
+	if current != preview.previous {
+		return nil, invalid
+	}
+	if current.installed && current.origin.IndexURL != preview.indexURL && !allowSourceChange {
+		return nil, errors.New("更换模块来源需要确认")
+	}
+	if preview.indexURL != "" {
+		if _, err := engine.moduleIndexes.lookupLocked(preview.indexURL, id, preview.revision); err != nil {
+			return nil, err
+		}
+	}
+	module.origin = current.origin
+	if !preview.bundled && (!current.installed || current.origin.IndexURL != preview.indexURL) {
+		module.origin = moduleOrigin{IndexURL: preview.indexURL, StateID: newModuleToken()}
+	}
+	if err := d.writeModuleCatalogWithOriginLocked(id, manifest, code, catalog, module.origin); err != nil {
+		return nil, err
+	}
+	engine.discardModulePreviewsLocked(id)
 	if err := d.markBundledRemoved(id, false); err != nil {
 		return nil, err
 	}
@@ -349,7 +460,14 @@ func (engine *nativeEngine) installModulePack(token string) (map[string]any, err
 		id := module.manifest.ID
 		catalog := moduleCatalogForManifest(module.manifest)
 		loadedModules.Lock()
-		if err = moduleConflict(module.manifest); err == nil {
+		if err = validateModuleSource(module.manifest, false); err == nil {
+			var previous moduleInstallation
+			previous, err = d.moduleInstallationLocked(id)
+			if err == nil && previous.origin.IndexURL != "" {
+				err = errors.New("更换模块来源需要确认")
+			}
+		}
+		if err == nil {
 			err = d.writeModuleCatalogLocked(id, manifest, code, catalog)
 		}
 		if err == nil {
@@ -381,9 +499,14 @@ func (engine *nativeEngine) uninstallModule(name string) (map[string]any, error)
 	d := engine.downloader
 	loadedModules.Lock()
 	defer loadedModules.Unlock()
-	if err := os.RemoveAll(filepath.Join(d.moduleRoot(), name)); err != nil {
+	loadedModules.files.Lock()
+	err := os.RemoveAll(filepath.Join(d.moduleRoot(), name))
+	loadedModules.files.Unlock()
+	if err != nil {
 		return nil, err
 	}
+	engine.discardModulePreviewsLocked(name)
+	d.RememberSite(name, "")
 	d.removeModuleDynamicHosts(name)
 	if err := d.markBundledRemoved(name, true); err != nil {
 		return nil, err
@@ -393,10 +516,18 @@ func (engine *nativeEngine) uninstallModule(name string) (map[string]any, error)
 }
 
 func (d *Downloader) writeModuleLocked(id string, manifest, code []byte) error {
-	return d.writeModuleCatalogLocked(id, manifest, code, moduleCatalogForManifestBytes(manifest))
+	return d.writeModuleWithOriginLocked(id, manifest, code, moduleOrigin{})
+}
+
+func (d *Downloader) writeModuleWithOriginLocked(id string, manifest, code []byte, origin moduleOrigin) error {
+	return d.writeModuleCatalogWithOriginLocked(id, manifest, code, moduleCatalogForManifestBytes(manifest), origin)
 }
 
 func (d *Downloader) writeModuleCatalogLocked(id string, manifest, code []byte, catalog moduleCatalog) error {
+	return d.writeModuleCatalogWithOriginLocked(id, manifest, code, catalog, moduleOrigin{})
+}
+
+func (d *Downloader) writeModuleCatalogWithOriginLocked(id string, manifest, code []byte, catalog moduleCatalog, origin moduleOrigin) error {
 	root := d.moduleRoot()
 	temporary := filepath.Join(root, "."+id+".installing")
 	if err := os.RemoveAll(temporary); err != nil {
@@ -415,11 +546,36 @@ func (d *Downloader) writeModuleCatalogLocked(id string, manifest, code []byte, 
 	if err := writeModuleCatalog(temporary, catalog); err != nil {
 		return err
 	}
+	if origin != (moduleOrigin{}) {
+		raw, err := json.Marshal(origin)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(temporary, moduleSourceFile), raw, 0o600); err != nil {
+			return err
+		}
+	}
 	target := filepath.Join(root, id)
-	if err := os.RemoveAll(target); err != nil {
+	backup := filepath.Join(root, "."+id+".previous")
+	loadedModules.files.Lock()
+	defer loadedModules.files.Unlock()
+	if err := os.RemoveAll(backup); err != nil {
 		return err
 	}
-	return os.Rename(temporary, target)
+	moveErr := os.Rename(target, backup)
+	if moveErr != nil && !errors.Is(moveErr, os.ErrNotExist) {
+		return moveErr
+	}
+	if err := os.Rename(temporary, target); err != nil {
+		if moveErr == nil {
+			return errors.Join(err, os.Rename(backup, target))
+		}
+		return err
+	}
+	if moveErr == nil {
+		_ = os.RemoveAll(backup)
+	}
+	return nil
 }
 
 func (engine *nativeEngine) downloadModulePackage(ctx context.Context, address string) ([]byte, error) {
@@ -427,25 +583,29 @@ func (engine *nativeEngine) downloadModulePackage(ctx context.Context, address s
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return nil, errors.New("请填写以 http:// 或 https:// 开头的安装包地址")
 	}
-	raw, err := engine.fetchLimited(ctx, parsed.String(), modulePackBytes)
+	raw, err := fetchLimited(ctx, engine.downloader.client, parsed.String(), modulePackBytes)
 	if err != nil {
 		return nil, fmt.Errorf("下载安装包失败：%w", err)
 	}
 	return raw, nil
 }
 
-func (engine *nativeEngine) fetchLimited(ctx context.Context, address string, limit int) ([]byte, error) {
+type moduleHTTPStatus int
+
+func (status moduleHTTPStatus) Error() string { return fmt.Sprintf("HTTP %d", status) }
+
+func fetchLimited(ctx context.Context, client *http.Client, address string, limit int) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
-	response, err := engine.downloader.client.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", response.StatusCode)
+		return nil, moduleHTTPStatus(response.StatusCode)
 	}
 	return readLimitedBody(response.Body, limit)
 }

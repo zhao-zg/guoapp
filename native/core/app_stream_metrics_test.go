@@ -11,6 +11,7 @@ import (
 func TestStreamMetricsSummary(t *testing.T) {
 	directory := t.TempDir()
 	stream := &nativeStreamServer{downloader: &Downloader{diagnostics: newDiagnosticLog(directory)}}
+	stream.downloader.setIncognitoMode("off")
 	session := &nativeStreamSession{source: "streamtest"}
 
 	session.recordSegmentRequest()

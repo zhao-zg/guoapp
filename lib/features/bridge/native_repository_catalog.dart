@@ -169,10 +169,24 @@ mixin _CatalogRepository on _NativeRepositoryBase {
   }
 
   @override
-  Future<CatalogPage> cached(String source, {String category = ''}) async {
+  Future<CatalogPage> cached(String source, {String category = ''}) =>
+      _cached(source, category: category);
+
+  @override
+  Future<CatalogPage> cachedForTagSearch(String source) {
+    _authorize(source, browse: true);
+    return _cached(source, allCategories: true);
+  }
+
+  Future<CatalogPage> _cached(
+    String source, {
+    String category = '',
+    bool allCategories = false,
+  }) async {
     final result = await _call({
       'action': BridgeAction.cached,
       'source': source,
+      if (allCategories) 'allCategories': true,
       'category': category,
     });
     _ingestCoverPaths(result['coverPaths']);

@@ -208,6 +208,9 @@ extension _LocalStorePersistence on LocalStore {
   });
 
   Future<void> _installBackup(Map<String, dynamic> data) async {
+    final subscriptions = LocalStore._readModuleSubscriptions(
+      data['moduleSubscriptions'] ?? const [],
+    );
     final profiles = LocalStore._readProfiles(data['profiles']);
     final libraries = data['libraries'] as Map;
     final contents = <String, Object?>{
@@ -276,6 +279,9 @@ extension _LocalStorePersistence on LocalStore {
     _restoredModules = [
       if (data['modules'] case final List modules) ...modules.cast<String>(),
     ];
+    _restoredModuleOrigins =
+        data['moduleOrigins'] as Map<String, String>? ?? const {};
+    _restoredSubscriptions = subscriptions;
     _epoch++;
     _notify();
   }

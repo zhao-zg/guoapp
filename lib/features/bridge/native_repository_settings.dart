@@ -92,9 +92,11 @@ mixin _SettingsRepository on _NativeRepositoryBase {
   }
 
   @override
-  Future<void> resetNetwork() async {
+  Future<void> resetNetwork() => _resetNetwork();
+
+  Future<void> _resetNetwork([String? reason]) async {
     if (!_initialized) return;
-    await _call({'action': BridgeAction.resetNetwork});
+    await _call({'action': BridgeAction.resetNetwork, 'reason': ?reason});
   }
 
   @override
@@ -225,12 +227,13 @@ mixin _SettingsRepository on _NativeRepositoryBase {
     _installSources(build['sources']);
     if (!background) {
       unawaited(BackgroundDownloads.prepare());
-      SystemProxyMonitor.start((value) async {
-        await _call({
+      await SystemProxyMonitor.start((value) async {
+        final result = await _call({
           'action': BridgeAction.updateSystemProxy,
           'systemProxy': value,
         });
-      });
+        return result['changed'] == true;
+      }, resetNetwork: _resetNetwork);
     }
   }
 }

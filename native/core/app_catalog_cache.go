@@ -3,7 +3,6 @@ package core
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,9 +46,9 @@ func (engine *nativeEngine) commitProviderStateLocked(source string) {
 		engine.providerStates = map[string]json.RawMessage{}
 	}
 	if raw := stateful.CatalogState(); len(raw) > 0 {
-		engine.providerStates[p.Descriptor().ID] = raw
+		engine.providerStates[providerStateKey(p)] = raw
 	} else {
-		delete(engine.providerStates, p.Descriptor().ID)
+		delete(engine.providerStates, providerStateKey(p))
 	}
 }
 
@@ -71,8 +70,9 @@ func (engine *nativeEngine) restoreProviderStates(disk nativeCatalogDisk) {
 		}
 	}
 	defer engine.writeProviderStatesLocked()
-	for source, raw := range states {
-		if p, ok := engine.downloader.provider(source); ok {
+	for key, raw := range states {
+		source, _, _ := strings.Cut(key, "|")
+		if p, ok := engine.downloader.provider(source); ok && providerStateKey(p) == key {
 			if stateful, ok := providerAs[CatalogStateful](p); ok {
 				stateful.RestoreCatalogState(raw)
 				engine.commitProviderStateLocked(source)
@@ -101,13 +101,8 @@ func (engine *nativeEngine) writeProviderStatesLocked() error {
 func (engine *nativeEngine) loadCatalogCache() {
 	var legacyStates nativeCatalogDisk
 	defer func() { engine.restoreProviderStates(legacyStates) }()
-	file, err := os.Open(filepath.Join(engine.cacheDirectory, "catalogs.json"))
+	body, err := readNativeCacheFile(filepath.Join(engine.cacheDirectory, "catalogs.json"), nativeCatalogMaxBytes)
 	if err != nil {
-		return
-	}
-	defer file.Close()
-	body, err := io.ReadAll(io.LimitReader(file, nativeCatalogMaxBytes+1))
-	if err != nil || len(body) > nativeCatalogMaxBytes {
 		return
 	}
 	var disk nativeCatalogDisk
@@ -132,7 +127,7 @@ func (engine *nativeEngine) loadCatalogCache() {
 			if !current {
 				source, genre = "hongguo", key
 			}
-			if recommender, err := engine.recommender(source); err == nil && state.Page > 0 && recommender.ValidRecommendation(genre, state.Query) == nil {
+			if recommender, err := engine.recommender(source); err == nil && state.matches(recommender) && state.Page > 0 && recommender.ValidRecommendation(genre, state.Query) == nil {
 				engine.recommendations[nativeRecommendationKey(source, genre)] = state
 			}
 		}
@@ -214,10 +209,29 @@ func (engine *nativeEngine) lookupDramaLocked(source, id string) (LibraryDrama, 
 	return LibraryDrama{}, false
 }
 
-func (engine *nativeEngine) invalidateCatalogIndexLocked(key string) {
-	if engine.catalogIndex != nil {
-		delete(engine.catalogIndex, key)
+func (engine *nativeEngine) replaceCatalogLocked(key string, items []LibraryDrama) {
+	engine.catalogs[key] = items
+	delete(engine.catalogIndex, key)
+	delete(engine.sharedCatalogs, key)
+}
+
+func (engine *nativeEngine) shareCatalogLocked(key string) []LibraryDrama {
+	items := engine.catalogs[key]
+	if len(items) > 0 {
+		if engine.sharedCatalogs == nil {
+			engine.sharedCatalogs = make(map[string]bool)
+		}
+		engine.sharedCatalogs[key] = true
 	}
+	return items[:len(items):len(items)]
+}
+
+func (engine *nativeEngine) writableCatalogLocked(key string) []LibraryDrama {
+	if engine.sharedCatalogs[key] {
+		engine.catalogs[key] = slices.Clone(engine.catalogs[key])
+		delete(engine.sharedCatalogs, key)
+	}
+	return engine.catalogs[key]
 }
 
 func trimNativeCatalogs(catalogs map[string][]LibraryDrama) {
@@ -236,20 +250,50 @@ func migrateNativeDrama(drama LibraryDrama) LibraryDrama {
 	return drama
 }
 
-func (engine *nativeEngine) nativeCached(source string) nativeCatalogResult {
+func (engine *nativeEngine) nativeCached(source string, allCategories bool) nativeCatalogResult {
+	return engine.readCatalogCache(source, allCategories, false)
+}
+
+func (engine *nativeEngine) readCatalogCache(source string, allCategories, freshOnly bool) nativeCatalogResult {
 	source = canonicalProviderSource(source)
 	engine.mu.Lock()
-	items := append([]LibraryDrama{}, engine.catalogs[source]...)
 	state, found := engine.catalogStates[source]
 	saveErr := engine.catalogSaveError
+	age := time.Since(state.UpdatedAt)
+	fresh := state.Warning == "" && saveErr == nil && age >= 0 && age < nativeCatalogTTL
+	if freshOnly && !fresh {
+		engine.mu.Unlock()
+		return nativeCatalogResult{}
+	}
+	items := append([]LibraryDrama{}, engine.catalogs[source]...)
+	if allCategories {
+		var keys []string
+		for key := range engine.catalogs {
+			if strings.HasPrefix(key, source+"|") {
+				keys = append(keys, key)
+			}
+		}
+		slices.Sort(keys)
+		seen := make(map[string]bool, len(items))
+		for _, item := range items {
+			seen[item.ID] = true
+		}
+		for _, key := range keys {
+			for _, item := range engine.catalogs[key] {
+				if !seen[item.ID] {
+					items = append(items, item)
+					seen[item.ID] = true
+				}
+			}
+		}
+	}
 	engine.mu.Unlock()
 	for index := range items {
 		items[index].Cover = engine.downloader.repairCover(items[index])
 	}
-	age := time.Since(state.UpdatedAt)
 	result := nativeCatalogResult{
 		Items: items, Page: max(1, state.Page), HasMore: !found || state.HasMore,
-		Fresh:   len(items) > 0 && state.Warning == "" && !state.UpdatedAt.IsZero() && age >= 0 && age < nativeCatalogTTL,
+		Fresh:   len(items) > 0 && fresh,
 		Warning: state.Warning,
 	}
 	if saveErr != nil {
@@ -262,10 +306,11 @@ func (engine *nativeEngine) nativeCached(source string) nativeCatalogResult {
 }
 
 func mergeNativeCatalog(first, second []LibraryDrama) []LibraryDrama {
-	items := append([]LibraryDrama{}, first...)
-	indices := make(map[string]int, len(items))
-	for index, item := range items {
-		indices[item.ID] = index
+	items := make([]LibraryDrama, len(first), len(first)+len(second))
+	copy(items, first)
+	indices := make(map[string]int, cap(items))
+	for index := range items {
+		indices[items[index].ID] = index
 	}
 	for _, item := range second {
 		if index, found := indices[item.ID]; found {
@@ -273,6 +318,23 @@ func mergeNativeCatalog(first, second []LibraryDrama) []LibraryDrama {
 		} else {
 			indices[item.ID] = len(items)
 			items = append(items, item)
+		}
+	}
+	return items
+}
+
+func refreshNativeCatalog(previous, page []LibraryDrama) []LibraryDrama {
+	items := make([]LibraryDrama, len(page), len(page)+len(previous))
+	fresh := make(map[string]int, len(page))
+	for i := range page {
+		items[i] = MergeNativeDrama(LibraryDrama{}, page[i])
+		fresh[page[i].ID] = i
+	}
+	for i := range previous {
+		if index, ok := fresh[previous[i].ID]; ok {
+			items[index] = MergeNativeDrama(previous[i], page[index])
+		} else {
+			items = append(items, previous[i])
 		}
 	}
 	return items
@@ -354,26 +416,12 @@ func (engine *nativeEngine) saveCatalogCache(source string, result *nativeCatalo
 	state := engine.catalogStates[source]
 	pageItems := result.Items
 	var items []LibraryDrama
-	if result.Page == 1 {
+	firstPage := result.Page == 1
+	if firstPage {
 		items = result.Items
 		if len(previous) > 0 {
-			old := make(map[string]LibraryDrama, len(previous))
-			for _, item := range previous {
-				old[item.ID] = item
-			}
-			for index, item := range items {
-				items[index] = MergeNativeDrama(old[item.ID], item)
-			}
-			fresh := make(map[string]bool, len(items))
-			for _, item := range items {
-				fresh[item.ID] = true
-			}
-			for _, item := range previous {
-				if !fresh[item.ID] {
-					items = append(items, item)
-				}
-			}
-			result.Items = items
+			items = refreshNativeCatalog(previous, pageItems)
+			pageItems = items[:len(pageItems)]
 			result.Page = max(1, state.Page)
 			descriptor, _ := registeredDescriptor(source)
 			if !descriptor.ContinuousFeed && state.Page > 1 {
@@ -386,8 +434,10 @@ func (engine *nativeEngine) saveCatalogCache(source string, result *nativeCatalo
 			result.Page, result.HasMore = state.Page, state.HasMore
 		}
 	}
-	engine.catalogs[source] = items
-	engine.invalidateCatalogIndexLocked(source)
+	engine.replaceCatalogLocked(source, items)
+	if firstPage {
+		result.Items = engine.shareCatalogLocked(source)
+	}
 	engine.commitProviderStateLocked(source)
 	if result.Warning != "" {
 		result.Page = max(1, state.Page)
@@ -401,8 +451,7 @@ func (engine *nativeEngine) saveCatalogCache(source string, result *nativeCatalo
 	}
 	engine.catalogStates[source] = state
 	if base, _, categorized := strings.Cut(source, "|"); categorized {
-		engine.catalogs[base] = mergeNativeCatalog(engine.catalogs[base], pageItems)
-		engine.invalidateCatalogIndexLocked(base)
+		engine.replaceCatalogLocked(base, mergeNativeCatalog(engine.catalogs[base], pageItems))
 	}
 	if engine.downloader.isIncognito(source) {
 		engine.markIncognitoSourceLocked(source)
@@ -430,14 +479,13 @@ func (engine *nativeEngine) snapshotCatalogDiskLocked() nativeCatalogSnapshot {
 	engine.catalogDiskVersion++
 	for key, items := range engine.catalogs {
 		if len(items) > nativeCatalogMaxItems {
-			engine.catalogs[key] = append([]LibraryDrama(nil), items[:nativeCatalogMaxItems]...)
-			engine.invalidateCatalogIndexLocked(key)
+			engine.replaceCatalogLocked(key, slices.Clone(items[:nativeCatalogMaxItems]))
 		}
 	}
 	catalogs := make(map[string][]LibraryDrama, len(engine.catalogs))
-	for key, items := range engine.catalogs {
+	for key := range engine.catalogs {
 		if !engine.skipDiskSourceLocked(key) {
-			catalogs[key] = append([]LibraryDrama(nil), items...)
+			catalogs[key] = engine.shareCatalogLocked(key)
 		}
 	}
 	states := make(map[string]nativeCatalogState, len(engine.catalogStates))
@@ -626,7 +674,7 @@ func (engine *nativeEngine) saveDetailMetadata(drama LibraryDrama) error {
 			continue
 		}
 		if idx, ok := engine.catalogIndexLocked(key)[drama.ID]; ok && idx < len(items) && items[idx].ID == drama.ID {
-			items[idx] = MergeNativeDrama(items[idx], drama)
+			engine.writableCatalogLocked(key)[idx] = MergeNativeDrama(items[idx], drama)
 			changed = true
 		}
 	}

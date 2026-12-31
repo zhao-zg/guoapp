@@ -24,6 +24,7 @@ import 'player_timeline_binding.dart';
 import 'portrait_player_page.dart';
 import 'television_player_page.dart';
 import 'window_fullscreen.dart';
+import 'window_opacity.dart';
 
 class PlaybackPage extends StatefulWidget {
   const PlaybackPage({super.key, required this.store, required this.handle});
@@ -119,6 +120,7 @@ class _PlaybackPageState extends State<PlaybackPage>
     if (_padFullscreen.value) _applyPadFullscreen(false);
     _padFullscreen.dispose();
     unawaited(AppDevice.resetBrightness());
+    if (Platform.isWindows) resetWindowOpacity();
     final canDock =
         !_forceDispose &&
         !_televisionCached &&
@@ -465,7 +467,14 @@ class _PlaybackPageState extends State<PlaybackPage>
     }
     if (desktopPlatform) {
       final size = MediaQuery.sizeOf(context);
-      return switch (form) {
+      final keepDesktop =
+          Platform.isWindows &&
+          (AppScope.of(context).formFactor == null ||
+              form == FormFactor.window) &&
+          (WideWindow.instance.portrait ||
+              _windowFullscreen ||
+              !_padFullscreen.value && _session.aspectKnown && !_wideVideo);
+      return switch (keepDesktop ? FormFactor.window : form) {
         FormFactor.phone when _padFullscreen.value => _padPage(context, mini),
         FormFactor.phone
             when _wideVideo &&
@@ -484,7 +493,8 @@ class _PlaybackPageState extends State<PlaybackPage>
         ),
         FormFactor.pad => _padPage(context, mini),
         FormFactor.window
-            when !_windowFullscreen &&
+            when !keepDesktop &&
+                !_windowFullscreen &&
                 (_padFullscreen.value || size.width <= size.height) =>
           _padPage(context, mini),
         FormFactor.window => PlayerPage(

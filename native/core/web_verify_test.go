@@ -267,7 +267,7 @@ func TestFetchMediaPlaylistUsesVerifiedCredentials(t *testing.T) {
 	}
 	downloader := &Downloader{client: &http.Client{}}
 	ctx := mediaSourceContext(context.Background(), "demo")
-	playlist, _, err := downloader.fetchMediaPlaylist(ctx, server.URL+"/index.m3u8", server.URL+"/")
+	playlist, _, err := downloader.fetchMediaPlaylist(ctx, server.URL+"/index.m3u8", server.URL+"/", "")
 	if err != nil {
 		t.Fatalf("播放列表请求失败: %v", err)
 	}
@@ -291,7 +291,7 @@ func TestFetchMediaPlaylistChallengeInvalidatesCredential(t *testing.T) {
 	}
 	downloader := &Downloader{client: &http.Client{}}
 	ctx := mediaSourceContext(context.Background(), "demo")
-	if _, _, err := downloader.fetchMediaPlaylist(ctx, server.URL+"/index.m3u8", server.URL+"/"); err == nil {
+	if _, _, err := downloader.fetchMediaPlaylist(ctx, server.URL+"/index.m3u8", server.URL+"/", ""); err == nil {
 		t.Fatal("验证页响应应报错")
 	}
 	if cookie, _ := webVerify.credentials("demo", server.URL+"/index.m3u8"); cookie != "" {

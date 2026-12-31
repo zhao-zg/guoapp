@@ -66,6 +66,10 @@ extension LocalStoreSettings on LocalStore {
   bool get followSystemColor => _backupFlag('followSystemColor');
   ThemeColor get themeColor =>
       ThemeColor.byName(_settings['themeColor']) ?? ThemeColor.orange;
+  DesktopCardSize get desktopCardSize => DesktopCardSize.values.firstWhere(
+    (size) => size.name == _settings['desktopCardSize'],
+    orElse: () => DesktopCardSize.standard,
+  );
   bool get desktopSidebar => preferences.getBool('desktopSidebar') ?? false;
   bool get sideBarExpanded => preferences.getBool('sideBarExpanded') ?? true;
   PageAnimation get pageAnimation =>
@@ -392,7 +396,12 @@ extension LocalStoreSettings on LocalStore {
   );
   Future<void> setTelevisionKeyboard(bool value) =>
       _setting('televisionKeyboard', value);
+  bool get frameKeepAlive => _settings['frameKeepAlive'] == true;
+  Future<void> setFrameKeepAlive(bool value) =>
+      _setting('frameKeepAlive', value);
   Future<void> setHistoryTab(bool value) => _setting('historyTab', value);
+  Future<void> setDesktopCardSize(DesktopCardSize size) =>
+      _setting('desktopCardSize', size.name);
   Future<void> setExploreBanner(bool value) => _setting('exploreBanner', value);
   Future<void> setPureBlack(bool value) => _setting('pureBlack', value);
   Future<void> setDockPreferences(DockPreferences value) =>

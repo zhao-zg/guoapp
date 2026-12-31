@@ -98,10 +98,15 @@ extension LocalStoreProfiles on LocalStore {
     _notify();
   });
 
-  Future<String> exportBackup({Iterable<String> modules = const []}) async {
+  Future<String> exportBackup({
+    Iterable<String> modules = const [],
+    Map<String, String> moduleOrigins = const {},
+  }) async {
     await _writes.catchError((Object _) {});
     await _flushPendingWrites();
     _requireAdmin();
+    final moduleIds = modules.where(validSourceId).toSet();
+    final subscriptions = moduleSubscriptions;
     final libraries = <String, Object?>{};
     for (final profile in _profiles) {
       Future<Object?> read(String name) =>
@@ -143,7 +148,17 @@ extension LocalStoreProfiles on LocalStore {
       'forceLogin': forceLogin,
       'sourceSwitches': _map(_settings['sourceSwitches']),
       'sourceOrder': sourceOrder,
-      'modules': modules.where(validSourceId).toSet().toList(),
+      'modules': moduleIds.toList(),
+      'moduleOrigins': {
+        for (final id in moduleIds)
+          if (moduleOrigins[id] case final url?
+              when url.isNotEmpty && id != hongguoSourceId)
+            id: normalizeModuleIndexUrl(url),
+      },
+      if (subscriptions.isNotEmpty)
+        'moduleSubscriptions': [
+          for (final item in subscriptions) item.toJson(),
+        ],
       'libraries': libraries,
     });
     if (utf8.encode(content).length > 8 * 1024 * 1024) {
@@ -222,6 +237,26 @@ extension LocalStoreProfiles on LocalStore {
           modules.any((id) => id is! String || !validSourceId(id))) {
         throw FormatException(tr('备份模块列表无效'));
       }
+    }
+    if (data.containsKey('moduleOrigins')) {
+      final origins = data['moduleOrigins'];
+      if (origins is! Map || origins.length > 100) {
+        throw FormatException(tr('备份模块来源无效'));
+      }
+      final ids = _list(data['modules']).toSet();
+      final normalized = <String, String>{};
+      for (final entry in origins.entries) {
+        final id = entry.key;
+        final url = entry.value;
+        if (id == hongguoSourceId || !ids.contains(id) || url is! String) {
+          throw FormatException(tr('备份模块来源无效'));
+        }
+        normalized[id] = normalizeModuleIndexUrl(url);
+      }
+      data['moduleOrigins'] = normalized;
+    }
+    if (data.containsKey('moduleSubscriptions')) {
+      LocalStore._readModuleSubscriptions(data['moduleSubscriptions']);
     }
     final libraries = data['libraries'] as Map;
     for (final profile in profiles) {
