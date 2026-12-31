@@ -35,7 +35,7 @@ func probeModuleContent(ctx context.Context, source string, provider Provider) (
 			items, err := live.LiveCategories(ctx)
 			result := make([]Category, 0, len(items))
 			for _, item := range items {
-				result = append(result, Category(item))
+				result = append(result, Category{ID: item.ID, Name: item.Name})
 			}
 			return result, err
 		}
