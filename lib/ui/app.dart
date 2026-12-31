@@ -14,9 +14,7 @@ import '../features/player/background_playback.dart';
 import '../features/settings/content_translation.dart';
 import '../features/bridge/core_bridge.dart';
 import '../features/storage/local_store.dart';
-import '../core/page_animation.dart';
 import 'shared/source_verify.dart';
-import 'shell/page_transition.dart';
 import '../core/theme_color.dart';
 import '../features/sync/webdav_sync.dart';
 import 'app_scope.dart';
@@ -30,6 +28,7 @@ import 'theme/motion.dart';
 import 'theme/system_color.dart';
 import 'users/unlock_page.dart';
 import 'widgets/focus_ring.dart';
+import 'widgets/frame_refresh.dart';
 
 class DuanjuApp extends StatefulWidget {
   const DuanjuApp({
@@ -53,7 +52,7 @@ class DuanjuApp extends StatefulWidget {
 }
 
 class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
-  final _navigator = GlobalKey<NavigatorState>();
+  var _navigator = GlobalKey<NavigatorState>();
   final _traversalPolicy = ReadingOrderTraversalPolicy(
     requestFocusCallback: revealFocus,
   );
@@ -61,8 +60,9 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
   int? _shellEpoch;
   Color? _systemColor;
   int? _profileEpoch;
+  var _displayMode = 'auto';
   var _television = false;
-  var _phone = false;
+  FormFactor? _layout;
   (Color, bool, bool)? _themeKey;
   CoverBlur? _coverBlur;
   late (ThemeData, ThemeData) _themes;
@@ -71,16 +71,14 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
   String? _syncedLanguage;
   (String, int)? _syncedIncognito;
   bool? _syncedTranslating;
-  bool? _syncedHighlightTelevision;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance
-      ..addEarlyKeyEventHandler(_blockKeyboardFocus)
+      ..addEarlyKeyEventHandler(_handleKeyboard)
       ..addEarlyKeyEventHandler(_leaveTextField)
-      ..addEarlyKeyEventHandler(_scrollPage)
       ..addLateKeyEventHandler(_escape);
     if (widget.store case final store?) {
       _webDavSync = WebDavSyncController(store);
@@ -92,6 +90,9 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(DuanjuApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      oldWidget.repository.bundledUpdates.dispose();
+    }
     if (oldWidget.store != widget.store) {
       _webDavSync?.dispose();
       _webDavSync = widget.store == null
@@ -102,12 +103,12 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.repository.bundledUpdates.dispose();
     _backgroundPlayback.dispose();
     _webDavSync?.dispose();
     FocusManager.instance
-      ..removeEarlyKeyEventHandler(_blockKeyboardFocus)
+      ..removeEarlyKeyEventHandler(_handleKeyboard)
       ..removeEarlyKeyEventHandler(_leaveTextField)
-      ..removeEarlyKeyEventHandler(_scrollPage)
       ..removeLateKeyEventHandler(_escape);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -118,6 +119,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     _backgroundPlayback.syncAppLifecycle(state);
     if (state == AppLifecycleState.resumed) {
       _loadSystemColor();
+      widget.repository.bundledUpdates.onResumed();
       _webDavSync?.onResumed();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
@@ -156,14 +158,18 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     LogicalKeyboardKey.gameButtonA,
   };
 
-  KeyEventResult _blockKeyboardFocus(KeyEvent event) {
+  KeyEventResult _handleKeyboard(KeyEvent event) {
     if (PlayerKeyClaim.isClaimed(event)) return KeyEventResult.handled;
     if (_television) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    return key == LogicalKeyboardKey.tab ||
-            focusedTextField() == null &&
-                !keyboardControlsFocused(event) &&
-                _focusKeys.contains(key)
+    if (key == LogicalKeyboardKey.tab) return KeyEventResult.handled;
+    if (focusedTextField() != null || keyboardControlsFocused(event)) {
+      return KeyEventResult.ignored;
+    }
+    if (event is! KeyUpEvent && _scrollPage(key)) {
+      return KeyEventResult.handled;
+    }
+    return _focusKeys.contains(key)
         ? KeyEventResult.handled
         : KeyEventResult.ignored;
   }
@@ -188,37 +194,46 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
         : KeyEventResult.ignored;
   }
 
-  KeyEventResult _scrollPage(KeyEvent event) {
-    final key = event.logicalKey;
+  bool _scrollPage(LogicalKeyboardKey key) {
+    final down = switch (key) {
+      LogicalKeyboardKey.pageUp => false,
+      LogicalKeyboardKey.pageDown => true,
+      LogicalKeyboardKey.arrowUp ||
+      LogicalKeyboardKey.home when desktopPlatform => false,
+      LogicalKeyboardKey.arrowDown ||
+      LogicalKeyboardKey.end when desktopPlatform => true,
+      _ => null,
+    };
     final keyboard = HardwareKeyboard.instance;
-    if (_television ||
-        PlayerKeyClaim.isClaimed(event) ||
-        event is KeyUpEvent ||
-        (key != LogicalKeyboardKey.pageUp &&
-            key != LogicalKeyboardKey.pageDown) ||
+    if (down == null ||
         keyboard.isShiftPressed ||
         keyboard.isControlPressed ||
         keyboard.isAltPressed ||
-        keyboard.isMetaPressed ||
-        keyboardControlsFocused(event) ||
-        (focusedTextField()?.widget.maxLines ?? 1) != 1) {
-      return KeyEventResult.ignored;
+        keyboard.isMetaPressed) {
+      return false;
     }
     final position = _centerScrollPosition();
-    if (position == null) return KeyEventResult.ignored;
-    final forward =
-        (key == LogicalKeyboardKey.pageDown) !=
-        (position.axisDirection == AxisDirection.up);
-    final step = 0.8 * position.viewportDimension * (forward ? 1 : -1);
+    if (position == null) return false;
+    final forward = down != (position.axisDirection == AxisDirection.up);
+    final min = position.minScrollExtent;
+    final max = position.maxScrollExtent;
+    final double target;
+    if (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end) {
+      target = forward ? max : min;
+      if (!target.isFinite) return false;
+    } else {
+      final step =
+          key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown
+          ? 0.8 * position.viewportDimension
+          : 120.0;
+      target = (position.pixels + (forward ? step : -step)).clamp(min, max);
+    }
     position.moveTo(
-      (position.pixels + step).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      ),
-      duration: Motion.short,
-      curve: Motion.standard,
+      target,
+      duration: Motion.of(context, Motion.short),
+      curve: Curves.easeOut,
     );
-    return KeyEventResult.handled;
+    return true;
   }
 
   static ScrollPosition? _centerScrollPosition() {
@@ -231,11 +246,16 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
       view.viewId,
     );
     for (final entry in result.path) {
-      if (entry.target
-          case RenderViewportBase(offset: final ScrollPosition position)
-          when position.axis == Axis.vertical &&
-              position.hasContentDimensions &&
-              position.maxScrollExtent > position.minScrollExtent) {
+      final position = switch (entry.target) {
+        RenderViewportBase(offset: final ScrollPosition offset) => offset,
+        RenderMetaData(metaData: final ScrollController controller) =>
+          controller.positions.singleOrNull,
+        _ => null,
+      };
+      if (position != null &&
+          position.axis == Axis.vertical &&
+          position.hasContentDimensions &&
+          position.maxScrollExtent > position.minScrollExtent) {
         return position;
       }
     }
@@ -318,14 +338,25 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
   }
 
   void _resetRoutes(LocalStore? store) {
+    final displayMode = store?.displayMode ?? 'auto';
+    if (displayMode != _displayMode) {
+      _displayMode = displayMode;
+      _navigator = GlobalKey<NavigatorState>();
+      _shell = null;
+      _profileEpoch = store?.profileEpoch;
+      return;
+    }
     final epoch = store?.profileEpoch;
     if (epoch == _profileEpoch) return;
     final previous = _profileEpoch;
     _profileEpoch = epoch;
     if (previous == null) return;
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _navigator.currentState?.popUntil((route) => route.isFirst),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _navigator.currentState?.popUntil((route) {
+        if (route is SecondaryPageRoute) route.skipExit = true;
+        return route.isFirst;
+      });
+    });
   }
 
   Widget _application(LocalStore? store) {
@@ -333,9 +364,11 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     if (applyLanguage(language)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());
     }
-    if (store != null && language != _syncedLanguage) {
-      _syncedLanguage = language;
-      unawaited(BackgroundDownloads.syncLanguage(language));
+    final effectiveLanguage = appLocale.languageCode;
+    if (store != null && effectiveLanguage != _syncedLanguage) {
+      _syncedLanguage = effectiveLanguage;
+      unawaited(AppDevice.syncLanguage());
+      unawaited(BackgroundDownloads.syncLanguage(effectiveLanguage));
     }
     if (store != null) {
       final incognito = (
@@ -374,7 +407,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
       );
     }
     _resetRoutes(store);
-    final formFactor = switch (store?.displayMode) {
+    final formFactor = switch (_displayMode) {
       'television' => FormFactor.television,
       'phone' => FormFactor.phone,
       'pad' => FormFactor.pad,
@@ -423,15 +456,8 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
         ),
       );
     }
-    if (television != _syncedHighlightTelevision) {
-      _syncedHighlightTelevision = television;
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => FocusManager.instance.highlightStrategy = television
-            ? FocusHighlightStrategy.alwaysTraditional
-            : FocusHighlightStrategy.alwaysTouch,
-      );
-    }
     return MaterialApp(
+      key: ValueKey(_displayMode),
       navigatorKey: _navigator,
       title: appName,
       debugShowCheckedModeBanner: false,
@@ -461,6 +487,8 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
               webDavSync: _webDavSync,
               backgroundPlayback: _backgroundPlayback,
               formFactor: formFactor,
+              desktopCardSize:
+                  store?.desktopCardSize ?? DesktopCardSize.standard,
               systemColorAvailable: _systemColor != null,
               version: widget.version,
               child: CoverBlurScope(
@@ -475,20 +503,26 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
                 child: WindowBreakpoints(
                   child: Builder(
                     builder: (context) {
-                      final phone =
-                          AppScope.formFactorOf(context) == FormFactor.phone;
-                      if (phone != _phone) {
-                        _phone = phone;
-                        unawaited(AppDevice.setPhoneMode(phone));
+                      final layout = AppScope.formFactorOf(context);
+                      if (layout != _layout) {
+                        final phone = layout == FormFactor.phone;
+                        if (phone != (_layout == FormFactor.phone)) {
+                          unawaited(AppDevice.setPhoneMode(phone));
+                        }
+                        _layout = layout;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted || _layout != layout) return;
+                          FocusManager.instance.highlightStrategy = television
+                              ? FocusHighlightStrategy.alwaysTraditional
+                              : FocusHighlightStrategy.alwaysTouch;
+                        });
                       }
-                      return PageAnimationScope(
-                        animation: Motion.reduced(context)
-                            ? PageAnimation.none
-                            : store?.pageAnimation ?? PageAnimation.defaultMode,
-                        child: FocusOutlineMotion(
-                          child: FocusOutlineLayer(
-                            child: FocusTraversalGroup(
-                              policy: _traversalPolicy,
+                      return FocusOutlineMotion(
+                        child: FocusOutlineLayer(
+                          child: FocusTraversalGroup(
+                            policy: _traversalPolicy,
+                            child: FrameRefresh(
+                              enabled: store?.frameKeepAlive ?? false,
                               child: child!,
                             ),
                           ),
@@ -502,7 +536,9 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
           ),
         ),
       ),
-      themeAnimationDuration: paletteChanged ? Duration.zero : Motion.long,
+      themeAnimationDuration: paletteChanged
+          ? Duration.zero
+          : Motion.of(context, Motion.long),
       themeAnimationCurve: Motion.standard,
       home: switch (store) {
         null => _BootScreen(

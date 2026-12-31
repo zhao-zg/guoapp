@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -40,6 +41,8 @@ func putStreamCopyBuffer(buf *[streamCopyBufferSize]byte) {
 }
 
 type nativeStreamAsset struct {
+	vod           bool
+	transform     string
 	kind          string
 	address       string
 	localFile     string
@@ -55,6 +58,9 @@ type nativeStreamAsset struct {
 }
 
 type nativeStreamSession struct {
+	video             videoSession
+	segmentSamples    atomic.Uint32
+	transform         MediaTransform
 	origin            string
 	credentials       *MediaCredentials
 	source            string
@@ -83,6 +89,7 @@ type nativeStreamSession struct {
 }
 
 type nativeStreamServer struct {
+	videoCache *videoCache
 	mu         sync.Mutex
 	listenerMu sync.Mutex
 	downloader *Downloader
@@ -227,6 +234,10 @@ func recordStreamListener(d *Downloader, event string, port int, err error) {
 }
 
 func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia) (string, string) {
+	return stream.openEpisode(source, "", media)
+}
+
+func (stream *nativeStreamServer) openEpisode(source, episode string, media ProviderMedia) (string, string) {
 	tokenBytes := make([]byte, 24)
 	if _, err := rand.Read(tokenBytes); err != nil {
 		panic(err)
@@ -236,7 +247,15 @@ func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia)
 	stream.listenerMu.Lock()
 	origin := stream.address
 	stream.listenerMu.Unlock()
-	session := &nativeStreamSession{origin: origin, assets: map[string]nativeStreamAsset{}, referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...), ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials, source: source, diagnosticID: nativeStreamID(token), orders: map[string][]string{}, fetching: map[string]*nativeStreamPrefetch{}, readahead: make(chan struct{}, nativeStreamReadAheadConcurrency)}
+	session := &nativeStreamSession{
+		transform: media.MediaTransform, origin: origin, assets: map[string]nativeStreamAsset{},
+		referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...),
+		ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials,
+		source: source, diagnosticID: nativeStreamID(token),
+		orders: map[string][]string{}, fetching: map[string]*nativeStreamPrefetch{},
+		readahead: make(chan struct{}, nativeStreamReadAheadConcurrency),
+	}
+	session.video.init(stream, session, episode, media.Quality)
 	stream.mu.Lock()
 	for id, old := range stream.sessions {
 		if time.Since(old.lastUsed) > 10*time.Minute {
@@ -258,7 +277,7 @@ func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia)
 	stream.mu.Unlock()
 	entry := nativeStreamAsset{kind: "media", address: media.URL, contentType: "video/mp4"}
 	parsedURL, parseErr := url.Parse(media.URL)
-	isHLS := media.Playlist != "" || (parseErr == nil && strings.HasSuffix(strings.ToLower(parsedURL.Path), ".m3u8"))
+	isHLS := media.MediaTransform != (MediaTransform{}) || media.Playlist != "" || (parseErr == nil && strings.HasSuffix(strings.ToLower(parsedURL.Path), ".m3u8"))
 	if isHLS {
 		entry.contentType = "application/vnd.apple.mpegurl"
 	}
@@ -268,6 +287,7 @@ func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia)
 	}
 	if isHLS || strings.Contains(entry.contentType, "mpegurl") {
 		entry.kind = "entry_playlist"
+		entry.transform = session.transform.Playlist
 	}
 	return stream.nativeAsset(token, session, entry), token
 }
@@ -277,6 +297,7 @@ func (stream *nativeStreamServer) nativeCancel(session *nativeStreamSession, rea
 		stream.nativeLog(nativeStreamDiagnostic{session: session.diagnosticID, source: session.source}, "session_cancel", "", "reason="+reason, 0, "")
 	}
 	session.cancel()
+	session.video.report(stream, session)
 }
 
 func (stream *nativeStreamServer) nativeRelease(token string) {
@@ -344,9 +365,20 @@ func (stream *nativeStreamServer) nativeRewrite(token, playlist string, session 
 	staged := make([]stagedAsset, 0, len(lines)/2)
 	segmentIDs := make([]string, 0, len(lines)/2)
 	prefix := session.origin + "/" + token + "/"
+	vod := false
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "#EXT-X-ENDLIST" {
+			vod = true
+			break
+		}
+	}
 	nextPlaylist := false
+	var transform hlsTransformState
 	for _, line := range lines {
 		text := strings.TrimSpace(line)
+		if session.transform.Segment != "" {
+			transform.observe(text)
+		}
 		rewrite := func(reference string, key bool, contentType string) string {
 			if strings.HasPrefix(reference, "data:") {
 				return reference
@@ -372,12 +404,21 @@ func (stream *nativeStreamServer) nativeRewrite(token, playlist string, session 
 			case "video/mp4":
 				kind = "map"
 			}
-			asset := nativeStreamAsset{kind: kind, address: address, contentType: contentType}
+			asset := nativeStreamAsset{kind: kind, address: address, contentType: contentType, vod: vod}
 			if key && len(session.key) == 16 {
 				asset.data = append([]byte{}, session.key...)
 				asset.contentType = "application/octet-stream"
 			}
-			id := nativeAssetID(asset.address, resolved.Path, asset.contentType)
+			if kind == "child_playlist" {
+				asset.transform = session.transform.Playlist
+			} else if kind == "segment" && !strings.HasPrefix(text, "#") {
+				asset.transform = transform.segmentRule(session.transform.Segment, reference)
+			}
+			identity := asset.contentType
+			if asset.transform != "" && kind == "segment" {
+				identity = asset.transform
+			}
+			id := nativeAssetID(asset.address, resolved.Path, identity)
 			if kind == "segment" && !key && contentType == "" {
 				asset.playlist = playlist
 				segmentIDs = append(segmentIDs, id)
@@ -535,6 +576,10 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 		}
 		return
 	}
+	if asset.transform != "" {
+		stream.serveTransformedHLS(ctx, writer, request, parts[0], session, asset, info)
+		return
+	}
 	upstream, err := http.NewRequestWithContext(ctx, request.Method, asset.address, nil)
 	if err != nil {
 		http.Error(writer, "媒体地址无效", http.StatusBadGateway)
@@ -548,7 +593,7 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 		}
 	}
 	upstreamStarted := time.Now()
-	response, err := stream.nativeSegmentRequest(upstream)
+	response, err := stream.videoRequest(session, asset, upstream)
 	if err != nil {
 		http.Error(writer, "读取媒体失败，请重试", http.StatusBadGateway)
 		return
@@ -599,8 +644,8 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 		return
 	}
 	if playlist && request.Method == http.MethodGet {
-		body, err := io.ReadAll(io.LimitReader(reader, 4<<20+1))
-		if err != nil || len(body) > 4<<20 {
+		body, err := readMediaBody(reader, response.ContentLength, 4<<20)
+		if err != nil {
 			stream.nativeLogError(info, "playlist_read_failed", finalURL.String(), err, contentType)
 			http.Error(writer, "播放列表过大或读取失败", http.StatusBadGateway)
 			return

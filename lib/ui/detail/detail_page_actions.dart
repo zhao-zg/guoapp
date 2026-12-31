@@ -350,7 +350,7 @@ extension _DetailPageActions on _DetailPageState {
   );
 
   void _locate(int index) {
-    final group = index ~/ episodeGroupSize;
+    final group = index ~/ _details!.groupSize;
     _details!.selectGroup(group);
     final pager = _groupPager;
     if (pager != null && pager.hasClients) {

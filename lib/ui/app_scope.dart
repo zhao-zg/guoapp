@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import '../features/player/background_playback.dart';
 import '../features/bridge/core_bridge.dart';
 import '../features/sync/webdav_sync.dart';
+import '../features/storage/local_store.dart' show DesktopCardSize;
+import 'theme/app_tokens.dart';
 
 enum FormFactor { phone, pad, window, television }
 
@@ -17,13 +19,17 @@ bool get desktopPlatform => switch (defaultTargetPlatform) {
   _ => false,
 };
 
-enum _Breakpoint { formFactor, roomy, wideSearch, playerRoomy }
+enum _Breakpoint { formFactor, roomy, wideSearch, playerRoomy, desktopSideBar }
 
 FormFactor _autoFormFactor(Size size) {
   if (desktopPlatform) {
-    return size.width >= 600 ? FormFactor.window : FormFactor.phone;
+    return size.width >= AppBreakpoints.expanded
+        ? FormFactor.window
+        : FormFactor.phone;
   }
-  return size.shortestSide >= 600 ? FormFactor.pad : FormFactor.phone;
+  return size.shortestSide >= AppBreakpoints.expanded
+      ? FormFactor.pad
+      : FormFactor.phone;
 }
 
 class WindowBreakpoints extends StatelessWidget {
@@ -35,9 +41,10 @@ class WindowBreakpoints extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     return _WindowBreakpointsModel(
       formFactor: _autoFormFactor(size),
-      roomy: size.width >= 840,
-      wideSearch: size.width >= 900,
-      playerRoomy: size.width - 32 >= 840,
+      roomy: size.width >= AppBreakpoints.roomy,
+      wideSearch: size.width >= AppBreakpoints.wideSearch,
+      playerRoomy: size.width - 32 >= AppBreakpoints.roomy,
+      desktopSideBar: size.width >= AppBreakpoints.desktopSideBar,
       child: child,
     );
   }
@@ -49,6 +56,7 @@ class _WindowBreakpointsModel extends InheritedModel<_Breakpoint> {
     required this.roomy,
     required this.wideSearch,
     required this.playerRoomy,
+    required this.desktopSideBar,
     required super.child,
   });
 
@@ -56,6 +64,7 @@ class _WindowBreakpointsModel extends InheritedModel<_Breakpoint> {
   final bool roomy;
   final bool wideSearch;
   final bool playerRoomy;
+  final bool desktopSideBar;
 
   static _WindowBreakpointsModel? maybeOf(
     BuildContext context,
@@ -70,7 +79,8 @@ class _WindowBreakpointsModel extends InheritedModel<_Breakpoint> {
       formFactor != oldWidget.formFactor ||
       roomy != oldWidget.roomy ||
       wideSearch != oldWidget.wideSearch ||
-      playerRoomy != oldWidget.playerRoomy;
+      playerRoomy != oldWidget.playerRoomy ||
+      desktopSideBar != oldWidget.desktopSideBar;
 
   @override
   bool updateShouldNotifyDependent(
@@ -83,6 +93,8 @@ class _WindowBreakpointsModel extends InheritedModel<_Breakpoint> {
         _Breakpoint.roomy => roomy != oldWidget.roomy,
         _Breakpoint.wideSearch => wideSearch != oldWidget.wideSearch,
         _Breakpoint.playerRoomy => playerRoomy != oldWidget.playerRoomy,
+        _Breakpoint.desktopSideBar =>
+          desktopSideBar != oldWidget.desktopSideBar,
       };
       if (changed) return true;
     }
@@ -97,6 +109,7 @@ class AppScope extends InheritedWidget {
     this.webDavSync,
     this.backgroundPlayback,
     this.formFactor,
+    this.desktopCardSize = DesktopCardSize.standard,
     this.systemColorAvailable = false,
     this.version = '',
     required super.child,
@@ -105,6 +118,7 @@ class AppScope extends InheritedWidget {
   final WebDavSyncController? webDavSync;
   final BackgroundPlaybackController? backgroundPlayback;
   final FormFactor? formFactor;
+  final DesktopCardSize desktopCardSize;
   final bool systemColorAvailable;
   final String version;
 
@@ -129,21 +143,28 @@ class AppScope extends InheritedWidget {
 
   static bool roomyOf(BuildContext context) =>
       _WindowBreakpointsModel.maybeOf(context, _Breakpoint.roomy)?.roomy ??
-      MediaQuery.sizeOf(context).width >= 840;
+      MediaQuery.sizeOf(context).width >= AppBreakpoints.roomy;
 
   static bool wideSearchOf(BuildContext context) =>
       _WindowBreakpointsModel.maybeOf(
         context,
         _Breakpoint.wideSearch,
       )?.wideSearch ??
-      MediaQuery.sizeOf(context).width >= 900;
+      MediaQuery.sizeOf(context).width >= AppBreakpoints.wideSearch;
 
   static bool playerRoomyOf(BuildContext context) =>
       _WindowBreakpointsModel.maybeOf(
         context,
         _Breakpoint.playerRoomy,
       )?.playerRoomy ??
-      MediaQuery.sizeOf(context).width - 32 >= 840;
+      MediaQuery.sizeOf(context).width - 32 >= AppBreakpoints.roomy;
+
+  static bool desktopSideBarOf(BuildContext context) =>
+      _WindowBreakpointsModel.maybeOf(
+        context,
+        _Breakpoint.desktopSideBar,
+      )?.desktopSideBar ??
+      MediaQuery.sizeOf(context).width >= AppBreakpoints.desktopSideBar;
 
   @override
   bool updateShouldNotify(AppScope oldWidget) =>
@@ -151,6 +172,7 @@ class AppScope extends InheritedWidget {
       webDavSync != oldWidget.webDavSync ||
       backgroundPlayback != oldWidget.backgroundPlayback ||
       formFactor != oldWidget.formFactor ||
+      desktopCardSize != oldWidget.desktopCardSize ||
       systemColorAvailable != oldWidget.systemColorAvailable ||
       version != oldWidget.version;
 }

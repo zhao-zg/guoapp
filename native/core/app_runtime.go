@@ -74,6 +74,18 @@ type LibraryDrama struct {
 	Quality        string   `json:"quality,omitempty"`
 }
 
+type nativeInput struct {
+	started      time.Time
+	privacyEpoch uint64
+	Diagnostics  []diagnosticEvent `json:"diagnostics"`
+	Message      string            `json:"message"`
+	Action       string            `json:"action"`
+	Incognito    string            `json:"incognito"`
+	Source       string            `json:"source"`
+	Drama        LibraryDrama      `json:"drama"`
+	Chapter      Chapter           `json:"chapter"`
+}
+
 type nativeCatalogResult struct {
 	Items       []LibraryDrama    `json:"items"`
 	HasMore     bool              `json:"hasMore"`
@@ -118,6 +130,9 @@ type nativeSearchEntry struct {
 }
 
 type nativeEngine struct {
+	moduleIndexes         moduleIndexCache
+	moduleTransport       http.RoundTripper
+	modulePreviews        map[string]modulePreview
 	settingsMu            sync.Mutex
 	settings              nativeResourceSettings
 	readMu                sync.Mutex
@@ -129,10 +144,12 @@ type nativeEngine struct {
 	downloader            *Downloader
 	directory             string
 	cacheDirectory        string
+	videoCache            *videoCache
 	defaultDownloads      string
 	mu                    sync.Mutex
 	installIDMu           sync.Mutex
 	catalogs              map[string][]LibraryDrama
+	sharedCatalogs        map[string]bool
 	catalogIndex          map[string]map[string]int
 	catalogStates         map[string]nativeCatalogState
 	categoryOptions       map[string][]Category
@@ -269,6 +286,7 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 	router.record = d.recordDiagnostic
 	transport := newCoreTransport(router.proxy, cfg.InsecureTLS)
 	cdn := newCDNTransport(transport, newDNSResolver(transport))
+	cdn.record = d.recordDiagnostic
 	d.client = &http.Client{Transport: newHuangguoBrowserTransport(cdn, d), Timeout: 45 * time.Second,
 		CheckRedirect: func(request *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
@@ -283,9 +301,11 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 	if filepath.IsAbs(downloads) {
 		engine.defaultDownloads = filepath.Clean(downloads)
 	}
+	engine.moduleTransport = newCoreTransport(nil, false)
 	d.loadModules()
 	webVerify.configure(directory)
 	moduleSettings.configure(directory)
+	engine.videoCache = newVideoCache(cache)
 	engine.loadResourceSettings()
 	engine.covers = newNativeCoverCache(cache, d)
 	var initGroup sync.WaitGroup
@@ -308,9 +328,12 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 }
 
 func NativeRequest(raw string) (result string) {
+	input := nativeInput{privacyEpoch: diagnosticEpoch.Load(), started: time.Now()}
 	defer func() {
 		if recover() != nil {
 			result = `{"ok":false,"error":"本地核心处理失败，请重试"}`
+			_ = json.Unmarshal([]byte(raw), &input)
+			recordNativePanic(input)
 		}
 	}()
 	var body map[string]json.RawMessage
@@ -321,6 +344,9 @@ func NativeRequest(raw string) (result string) {
 	envelope := nativeEnvelope{OK: err == nil}
 	if err != nil {
 		envelope.Error = PublicError(err).Error()
+		if errors.Is(err, errUnknownModuleCapability) {
+			envelope.Code = "unsupported_module_capability"
+		}
 		if errors.Is(err, errNativeLocalFile) {
 			envelope.Code = "local_media"
 		}
@@ -362,7 +388,7 @@ func nativeInitialize(request initializeRequest) (any, error) {
 }
 
 func nativeDispatch(raw json.RawMessage) (any, error) {
-	var envelope actionEnvelope
+	envelope := actionEnvelope{started: time.Now(), privacyEpoch: diagnosticEpoch.Load()}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return nil, errors.New("请求格式无效")
 	}
@@ -390,7 +416,8 @@ func nativeDispatch(raw json.RawMessage) (any, error) {
 	if engine == nil {
 		return nil, errors.New("应用核心尚未就绪，请重新打开应用")
 	}
-	if validIncognitoMode(envelope.Incognito) {
+	if validIncognitoMode(envelope.Incognito) && actionName != "recordDiagnostics" &&
+		actionName != "recordVideoDiagnostic" && actionName != "clearDiagnostics" {
 		engine.syncIncognito(envelope.Incognito, envelope.Action == "setIncognito" && envelope.Clear)
 	}
 	if envelope.Action == "setIncognito" && !validIncognitoMode(envelope.Incognito) {
@@ -438,14 +465,14 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input catalogRequ
 	page := max(1, input.Page)
 	if query == "" && !engine.downloader.isIncognito(source) {
 		if retried, err := engine.retryCatalogSave(); retried {
-			cached := engine.nativeCached(cacheKey)
+			cached := engine.nativeCached(cacheKey, false)
 			if err != nil || len(cached.Items) > 0 {
 				return cached, nil
 			}
 		}
 	}
 	if query == "" && page == 1 && !input.Force {
-		if cached := engine.nativeCached(cacheKey); cached.Fresh {
+		if cached := engine.readCatalogCache(cacheKey, false, true); cached.Fresh {
 			return cached, nil
 		}
 	}
@@ -490,7 +517,7 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input catalogRequ
 	}
 	if query != "" {
 		engine.mu.Lock()
-		items := append([]LibraryDrama{}, engine.catalogs[source]...)
+		items := engine.shareCatalogLocked(source)
 		engine.mu.Unlock()
 		fields := strings.Fields(query)
 		words := make([]string, len(fields))
@@ -658,6 +685,7 @@ func (engine *nativeEngine) nativeResolve(ctx context.Context, input resolveRequ
 	}
 	choice := nativePlaybackChoices(media, input.Quality)
 	choice.source = srcOr(source, SourceFromDramaID(task.DramaID))
+	choice.episode = videoEpisode(task)
 	if p, ok := engine.downloader.provider(choice.source); ok {
 		if danmaku, ok := providerAs[DanmakuProvider](p); ok {
 			if series, video, valid := danmaku.DanmakuIDs(task); valid {

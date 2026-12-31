@@ -15,6 +15,12 @@ extension PlaybackSessionEpisodes on PlaybackSession {
       _trace.beginSwitch();
     }
     _queueRetryAt = DateTime(2000);
+    _swapStartup = null;
+    _queueStartup = null;
+    final switching = index != _index;
+    _switchClock = null;
+    final clock = switching && _exoQueue ? (Stopwatch()..start()) : null;
+    if (_exoQueue && _queuedExpired) _dropQueuedNext();
     endBoost();
     _staleAudio = false;
     _cancelResumeWatchdog();
@@ -32,8 +38,12 @@ extension PlaybackSessionEpisodes on PlaybackSession {
         _standbyIndex == index &&
         _standbyIntroSeconds == introSeconds &&
         !_online) {
-      _trace.preloadHit();
-      return _swap(index, playWhenReady);
+      if (!_standby!.state.completed &&
+          DateTime.now().isBefore(_standbyDeadline)) {
+        _trace.preloadHit();
+        return _swap(index, playWhenReady);
+      }
+      _diary('[Play] 丢弃已结束或过期的预开结果 episode=${detail.episodes[index].number}');
     }
     if (recovery == null &&
         position == 0 &&
@@ -43,10 +53,17 @@ extension PlaybackSessionEpisodes on PlaybackSession {
         !_online) {
       final queue = _queuePlayer;
       if (queue != null) {
+        unawaited(saveProgress());
+        final selectedTag = _queuedTag;
+        final generation = _generation;
+        _playIntent = playWhenReady;
+        _queuedAdvanceClock = clock;
         final advanced = await queue
             .advanceNextItem(play: _foreground && playWhenReady)
             .catchError((Object _) => false);
-        if (advanced) {
+        if (!_current(generation)) return;
+        playWhenReady = _playIntent;
+        if (advanced && _queuedTag == selectedTag) {
           _commitQueuedTransition(
             index: index,
             playWhenReady: playWhenReady,
@@ -58,16 +75,22 @@ extension PlaybackSessionEpisodes on PlaybackSession {
     }
     _dropStandby();
     _dropQueuedNext();
-    final warmed = recovery == null
-        ? _preloader.take(
+    final handoff = switching && _exoQueue && recovery == null
+        ? _preloader.beginHandoff(
             detail.drama,
             detail.episodes[index],
             quality: _quality,
             online: _online,
           )
         : null;
-    if (warmed != null) _trace.preloadHit();
-    _preloader.clear();
+    PlaybackPlan? takePreload() => _preloader.take(
+      detail.drama,
+      detail.episodes[index],
+      quality: _quality,
+      online: _online,
+    );
+    var warmed = recovery == null && handoff == null ? takePreload() : null;
+    if (recovery != null) _preloader.clear();
     final ticket = ++_generation;
     _seekSequence++;
     _seekWatchdog?.cancel();
@@ -81,6 +104,11 @@ extension PlaybackSessionEpisodes on PlaybackSession {
       _recovery.reset();
       _playIntent = playWhenReady;
     }
+    _diary(
+      '[Play] ${switching ? '切集' : '准备播放'} from=$_index index=$index '
+      'preloaded=${warmed != null} autoplay=$_playIntent $_engineSummary',
+      event: switching ? 'play.switch' : 'play.open',
+    );
     _requestedStart = position;
     _resumePosition = effectivePosition;
     _seekAllowDropUntil = null;
@@ -104,8 +132,22 @@ extension PlaybackSessionEpisodes on PlaybackSession {
       await _serialize(() async {
         if (!_current(ticket)) return;
         unawaited(saveProgress());
+        final previousIndex = _openedIndex;
         _openedIndex = -1;
-        await player.stop();
+        final platform = player.platform;
+        if (platform is AndroidExoPlayer) {
+          if (previousIndex >= 0 || _plan != null) {
+            await platform.stop(
+              replacing:
+                  previousIndex >= 0 &&
+                  previousIndex != index &&
+                  recovery == null &&
+                  _visible,
+            );
+          }
+        } else {
+          await player.stop();
+        }
         final previous = _plan;
         _plan = null;
         if (recovery == PlaybackRecoveryAction.alternative) {
@@ -115,21 +157,37 @@ extension PlaybackSessionEpisodes on PlaybackSession {
         }
       });
       if (!_current(ticket)) return;
-      stage = 'prepare';
+      if (handoff != null) {
+        await handoff;
+        if (!_current(ticket)) return;
+        warmed = takePreload();
+        _diary(
+          '[Play] 切集接管预加载 index=$index hit=${warmed != null} elapsed_ms=${clock?.elapsedMilliseconds}',
+          event: 'play.preload',
+        );
+      }
       _trace.beginResolve();
-      prepared = retained != null
-          ? await _loader.fallback(retained!)
-          : warmed != null
-          ? await _loader.use(warmed)
-          : await _loader.load(
-              detail.drama,
-              detail.episodes[index],
-              quality: _quality,
-              online: _online,
-            );
+      stage = 'prepare';
+      final prepareAt = clock?.elapsedMilliseconds;
+      if (retained != null) {
+        prepared = await _loader.fallback(retained!);
+      } else if (warmed != null) {
+        _trace.preloadHit();
+        final plan = warmed;
+        warmed = null;
+        prepared = await _loader.use(plan);
+      } else {
+        prepared = await _loader.load(
+          detail.drama,
+          detail.episodes[index],
+          quality: _quality,
+          online: _online,
+        );
+      }
       _trace.endResolve();
       if (prepared == null) return;
       final plan = prepared;
+      final preparedAt = clock?.elapsedMilliseconds;
       await _serialize(() async {
         if (!_current(ticket)) {
           await _release(plan.session);
@@ -137,7 +195,6 @@ extension PlaybackSessionEpisodes on PlaybackSession {
         }
         if (plan.url.isEmpty) throw AppFailure(tr('站源未返回播放地址，请重试'));
         stage = 'configure';
-        _trace.beginOpen();
         await _configure(player, plan);
         stage = 'cache';
         await _limitCache(player, !_engaged);
@@ -160,20 +217,28 @@ extension PlaybackSessionEpisodes on PlaybackSession {
               : null,
           extras: {'tag': 'ep:$index:${++_queueSequence}'},
         );
+        _trace.beginOpen();
         stage = 'player.open';
         await player.open(media, play: startPlaying);
+        if (!_current(ticket)) return;
         _trace.endOpen();
         if (switched) _trace.endSwitch();
-        if (!_current(ticket)) return;
         stage = 'after_open';
+        if (clock != null && preparedAt != null && prepareAt != null) {
+          _diary(
+            '[Play] 切集打开 index=$index prepare_ms=${preparedAt - prepareAt} open_ms=${clock.elapsedMilliseconds - preparedAt}',
+            event: 'play.open',
+          );
+        }
         _openedIndex = index;
         _health.reset();
         await _setRate(_rate);
         if (!_current(ticket)) return;
         _loading = false;
+        _switchClock = _visible && _playIntent ? clock : null;
         _applyIntroNotice(skipIntro ? introSeconds : 0);
         final keepPlaying = _foreground && _playIntent;
-        if (Platform.isIOS && startPlaying != keepPlaying) {
+        if (startPlaying != keepPlaying) {
           await (keepPlaying ? player.play() : player.pause());
           if (!_current(ticket)) return;
         }
@@ -183,6 +248,7 @@ extension PlaybackSessionEpisodes on PlaybackSession {
       });
     } catch (error, stack) {
       if (_current(ticket)) {
+        if (handoff != null && _preloader.handingOff) _preloader.clear();
         _logOpenFailure(stage, error, stack, prepared);
         if (prepared != null && identical(_plan, prepared)) {
           _acceptErrors = true;
@@ -210,7 +276,7 @@ extension PlaybackSessionEpisodes on PlaybackSession {
       }
     } finally {
       if (_openingVideoGeneration == ticket) _openingVideoGeneration = null;
-      if (warmed != null && !installed) await _release(warmed.session);
+      if (warmed != null) await _release(warmed.session);
       if (retained != null) await _release(retained!.session);
     }
   }

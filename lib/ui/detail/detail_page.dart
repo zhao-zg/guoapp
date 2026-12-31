@@ -22,7 +22,7 @@ import '../player/playback_page.dart';
 import '../reader/comic_reader_page.dart';
 import '../reader/novel_reader_page.dart';
 import '../shell/app_shell.dart';
-import '../widgets/choice_panel.dart';
+import '../search/search_page.dart';
 import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/focus_ring.dart';
@@ -30,10 +30,13 @@ import '../widgets/follow_button.dart';
 import '../theme/motion.dart';
 import '../theme/app_theme.dart';
 import '../widgets/motion/motion_widgets.dart';
+import '../widgets/motion/poster_flight.dart';
 import '../widgets/pull_refresh.dart';
 import '../widgets/source_picker.dart';
 import '../widgets/status_view.dart';
 import '../widgets/translated_text.dart';
+import '../widgets/choice_panel.dart';
+import 'desktop_detail.dart';
 import '../settings/source_account_view.dart';
 import 'season_strip.dart';
 import 'television_detail.dart';
@@ -54,17 +57,36 @@ Future<void> openDramaDetail(
   Drama drama, {
   bool autoplay = false,
 }) {
-  Widget page(BuildContext context) =>
-      DetailPage(store: store, drama: drama, autoplay: autoplay);
-
-  if (AppScope.formFactorOf(context) == FormFactor.window &&
-      !store.desktopSidebar) {
-    return Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push<void>(MaterialPageRoute(builder: page));
-  }
-  return openPage<void>(context, page);
+  final form = AppScope.formFactorOf(context);
+  final rawOrigin = PosterFlight.take(drama.id);
+  final origin = form == FormFactor.television ? null : rawOrigin;
+  final initialRect = origin == null
+      ? null
+      : measureGlobalRect(origin.coverKey);
+  final hasOrigin = origin != null && initialRect != null;
+  final openDuration = Motion.of(
+    context,
+    Duration(milliseconds: hasOrigin ? 340 : 260),
+  );
+  final closeDuration = Motion.of(
+    context,
+    Duration(milliseconds: hasOrigin ? 260 : 200),
+  );
+  final rootNavigator = switch (form) {
+    FormFactor.phone || FormFactor.television => true,
+    FormFactor.pad || FormFactor.window => false,
+  };
+  return Navigator.of(context, rootNavigator: rootNavigator).push<void>(
+    DetailPageRoute<void>(
+      drama: drama,
+      origin: hasOrigin ? origin : null,
+      initialSourceGlobalRect: initialRect,
+      openDuration: openDuration,
+      closeDuration: closeDuration,
+      builder: (context) =>
+          DetailPage(store: store, drama: drama, autoplay: autoplay),
+    ),
+  );
 }
 
 class DetailPage extends StatefulWidget {
@@ -90,18 +112,18 @@ class _DetailPageState extends State<DetailPage> {
   DramaDetails? _details;
   PlaybackHandle? _handle;
   bool _watching = false;
+  bool _expanded = false;
   var _currentEpisode = GlobalKey();
   String _keyedDrama = '';
-  bool _expanded = false;
-  final _played = <Object>{};
   final _groupKeys = <GlobalKey>[];
+  final _groupScroll = ScrollController();
   PageController? _groupPager;
   String? _groupPagerDrama;
   int? _groupTarget;
   bool _groupDragging = false;
-  final _groupScroll = ScrollController();
   final _televisionDetail = GlobalKey<TelevisionDetailState>();
   final _alternatives = <SourceAlternative>[];
+  final _played = <Object>{};
   bool _entered = false;
   bool _preopenScheduled = false;
   Object? _exceedsKey;
@@ -116,11 +138,19 @@ class _DetailPageState extends State<DetailPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _details ??= DramaDetails(
-      AppScope.of(context).repository,
-      widget.store,
-      widget.drama,
-    )..addListener(_detailsChanged);
+    if (_details == null) {
+      final scope = AppScope.of(context);
+      _details = DramaDetails(scope.repository, widget.store, widget.drama)
+        ..addListener(_detailsChanged);
+      if (_details!.allowed && !scope.television) {
+        PlaybackHandle.warmUp(widget.store.playbackPreferences);
+      }
+    }
+    _details!.setGroupSize(
+      AppScope.formFactorOf(context) == FormFactor.pad
+          ? wideEpisodeGroupSize
+          : phoneEpisodeGroupSize,
+    );
     if (_alternatives.isEmpty) _alternatives.addAll(widget.alternatives);
   }
 
@@ -149,7 +179,11 @@ class _DetailPageState extends State<DetailPage> {
     builder: (context, _) {
       final details = _details!;
       _renewKeys(details.drama.id);
+      final form = AppScope.formFactorOf(context);
       if (!details.allowed) {
+        if (form == FormFactor.window) {
+          return const DesktopDetailAccessDenied();
+        }
         return Scaffold(
           appBar: AppBar(),
           body: StatusView(
@@ -159,15 +193,15 @@ class _DetailPageState extends State<DetailPage> {
           ),
         );
       }
-      if (_curtain) return _transition(widget.drama);
-      final form = AppScope.formFactorOf(context);
-      if (form == FormFactor.television) return _televisionPage(details);
-      if (form == FormFactor.phone || !AppScope.roomyOf(context)) {
-        return _phonePage(details);
+      if (_curtain) {
+        return form == FormFactor.window
+            ? DesktopDetailTransition(drama: widget.drama)
+            : _transition(widget.drama);
       }
-      return form == FormFactor.window
-          ? _desktopPage(details)
-          : _padPage(details);
+      if (form == FormFactor.television) return _televisionPage(details);
+      if (form == FormFactor.window) return _desktopPage(details);
+      if (form == FormFactor.phone) return _phonePage(details);
+      return _padPage(details);
     },
   );
 
@@ -231,5 +265,35 @@ class _DetailPageState extends State<DetailPage> {
     played: _played,
     index: index,
     child: child,
+  );
+
+  Widget _desktopPage(DramaDetails details) => DesktopDetailView(
+    details: details,
+    store: widget.store,
+    ready: _ready,
+    canDownload: _canDownload,
+    onRefresh: () => unawaited(_refresh()),
+    onPlay: (index, {resume = false}) =>
+        unawaited(_play(index, resume: resume)),
+    onDownload: _download,
+    onSwitchSource: widget.store.sources.length > 1
+        ? () => unawaited(_switchSource())
+        : null,
+    onSearchTag: (tag) => _searchTag(details.drama, tag),
+    onSelectSeason: (season) => unawaited(_selectSeason(season)),
+    onManageOtherFollows: () => _manageOtherFollows(details.drama),
+  );
+
+  void _searchTag(Drama drama, String tag) => unawaited(
+    openPage<void>(
+      context,
+      (_) => SearchPage(
+        store: widget.store,
+        source: SourceSite.byId(drama.source),
+        query: tag,
+        tag: tag,
+        seed: drama,
+      ),
+    ),
   );
 }

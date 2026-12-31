@@ -1,13 +1,15 @@
 part of 'player_surface.dart';
 
-extension _PlayerSurfacePopups on _PlayerSurfaceState {
+extension _PlayerSurfacePopups on PlayerSurfaceState {
   Widget _popupTarget(_Popup popup, Widget child) {
     final enabled = popup != _Popup.quality || !_session.local;
     return CompositedTransformTarget(
       link: _links[popup]!,
       child: MouseRegion(
-        onEnter: enabled && _session.ready ? (_) => _open(popup) : null,
-        onExit: (_) => _closeLater(),
+        onEnter: enabled && _session.ready && !widget.touch
+            ? (_) => _open(popup, hover: true)
+            : null,
+        onExit: (_) => _closeLater(popup),
         child: child,
       ),
     );
@@ -91,6 +93,16 @@ extension _PlayerSurfacePopups on _PlayerSurfaceState {
   Widget _popupBody(BuildContext context, _Popup popup) {
     final body = switch (popup) {
       _Popup.volume => _volume(context),
+      _Popup.opacity => WindowOpacitySlider(
+        onDragging: (dragging) {
+          _draggingOpacity = dragging;
+          if (dragging) {
+            _closeTimer?.cancel();
+          } else if (!_overOpacity) {
+            _closeLater(_Popup.opacity);
+          }
+        },
+      ),
       _Popup.speed => _options<double>(
         values: playbackSpeedOptions(_session.speed).reversed.toList(),
         selected: _session.speed,

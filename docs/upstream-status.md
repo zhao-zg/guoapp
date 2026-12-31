@@ -1,8 +1,8 @@
 # 上游同步状态
 
-上游：`upstream/main`（a82a327）　比对基准：`main`
+上游：`upstream/main`（6f05a83）　比对基准：`main`
 
-生成时间：2026-12-17 05:44 UTC
+生成时间：2026-12-31 03:12 UTC
 
 重新生成：`python scripts/upstream_status.py`（需要先 `git fetch upstream`）
 
@@ -10,53 +10,53 @@
 
 上游没有新提交，本仓库已包含 `upstream/main` 的全部内容。
 
-## 自有差异：590 个文件，+54702 / -23942 行
+## 自有差异：659 个文件，+62705 / -28763 行
 
 这些文件相对上游被我们改过，**下一次同步的冲突面就是它们**。
 
 | 文件 | + | − |
 | --- | --- | --- |
-| `lib/playback_session.dart` | 0 | 2694 |
-| `lib/ui/detail/detail_page.dart` | 31 | 2215 |
-| `lib/local_store.dart` | 0 | 2201 |
-| `lib/core_bridge.dart` | 0 | 1757 |
-| `lib/ui/player/television_player_page.dart` | 287 | 1260 |
-| `test/follow_list_test.dart` | 707 | 642 |
-| `lib/ui/modules/modules_page.dart` | 183 | 1124 |
-| `lib/ui/player/landscape_player_page.dart` | 55 | 1209 |
-| `lib/ui/player/player_surface.dart` | 92 | 1114 |
-| `lib/ui/shell/app_shell.dart` | 33 | 1105 |
+| `lib/ui/detail/desktop_detail.dart` | 55 | 3007 |
+| `lib/playback_session.dart` | 0 | 3029 |
+| `lib/local_store.dart` | 0 | 2386 |
+| `lib/ui/detail/detail_page.dart` | 61 | 1802 |
+| `lib/core_bridge.dart` | 0 | 1854 |
+| `lib/ui/search/search_page.dart` | 779 | 834 |
+| `lib/ui/player/television_player_page.dart` | 288 | 1273 |
+| `lib/ui/player/player_surface.dart` | 142 | 1316 |
+| `test/follow_list_test.dart` | 708 | 646 |
+| `lib/ui/modules/modules_page.dart` | 181 | 1132 |
+| `lib/ui/player/landscape_player_page.dart` | 50 | 1210 |
+| `lib/ui/shell/app_shell.dart` | 42 | 1144 |
 | `lib/ui/live/television_live_page.dart` | 1059 | 0 |
-| `lib/ui/player/portrait_player_page.dart` | 58 | 789 |
+| `lib/ui/shell/app_shell_rail.dart` | 979 | 0 |
+| `lib/ui/player/portrait_player_page.dart` | 53 | 801 |
 | `lib/webdav_sync_data.dart` | 0 | 822 |
 | `native/core/module_catalog_test.go` | 787 | 0 |
-| `test/playback_session_test.dart` | 401 | 365 |
-| `lib/ui/player/danmaku_overlay.dart` | 81 | 544 |
-| `lib/models.dart` | 0 | 605 |
-| `android/app/src/main/kotlin/com/{guoapp/ExoPlayerBridge.kt => buliao/player/ExoPlayerHost.kt}` | 76 | 519 |
+| `lib/ui/reader/comic_reader_page.dart` | 756 | 0 |
+| `test/playback_session_test.dart` | 390 | 354 |
+| `lib/models.dart` | 0 | 672 |
+| `android/app/src/main/kotlin/com/{guoapp/ExoPlayerBridge.kt => buliao/player/ExoPlayerHost.kt}` | 85 | 570 |
+| `lib/ui/player/danmaku_overlay.dart` | 81 | 540 |
 | `lib/features/player/playback_session_playback.dart` | 593 | 0 |
-| `lib/ui/player/landscape_controls.dart` | 592 | 0 |
+| `lib/ui/player/landscape_controls.dart` | 574 | 0 |
 | `test/webdav_sync_data_test.dart` | 282 | 270 |
 | `lib/ui/player/tv_progress.dart` | 551 | 0 |
+| `lib/features/storage/local_store.dart` | 534 | 0 |
 | `lib/features/storage/local_store_library.dart` | 524 | 0 |
+| `native/core/app_update_test.go` | 508 | 9 |
 | `lib/ui/player/live_guide.dart` | 515 | 0 |
-| `lib/ui/player/portrait_controls.dart` | 509 | 0 |
-| `lib/ui/player/player_surface_controls.dart` | 501 | 0 |
-| `android/app/src/main/kotlin/com/{guoapp => buliao}/MainActivity.kt` | 227 | 270 |
+| `lib/features/sources/search_aggregate.dart` | 513 | 0 |
+| `lib/ui/detail/desktop_detail_hero.dart` | 503 | 0 |
+| `lib/ui/player/player_surface_controls.dart` | 497 | 0 |
 | `doc/live-epg-design.md` | 496 | 0 |
-| `native/core/app_update.go` | 449 | 33 |
-| `lib/ui/detail/detail_page_episodes.dart` | 479 | 0 |
+| `native/core/app_update_query.go` | 495 | 0 |
+| `lib/ui/player/portrait_controls.dart` | 491 | 0 |
 | `android/app/src/main/kotlin/com/buliao/NativePlaybackActivity.kt` | 478 | 0 |
-| `lib/features/storage/local_store_settings.dart` | 475 | 0 |
+| `lib/ui/player/audio_player_page.dart` | 15 | 458 |
 | `native/core/module_dynamic_hosts.go` | 0 | 472 |
-| `lib/features/sources/search_aggregate.dart` | 469 | 0 |
-| `lib/ui/shell/app_shell_rail.dart` | 460 | 0 |
-| `lib/ui/search/search_page.dart` | 425 | 33 |
-| `lib/features/player/playback_session.dart` | 449 | 0 |
-| `lib/features/storage/local_store.dart` | 447 | 0 |
-| `lib/ui/player/player_surface_popups.dart` | 442 | 0 |
-| `CHANGELOG.md` | 408 | 30 |
-| …… 其余 550 个文件省略 | | |
+| `scripts/architecture_baseline.json` | 465 | 0 |
+| …… 其余 619 个文件省略 | | |
 
 ## 上游历史比对
 
@@ -66,70 +66,61 @@
 
 > 这是内容比对，不是语义判断。我们的自有提交也会让旧的上游提交显示「需核对」。
 
-### feat（0 已一致 / 0 需核对 / 10 未包含）
+### feat（0 已一致 / 0 需核对 / 16 未包含）
 
 | 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
 | --- | --- | --- | --- | --- |
-| `cde1a35` | feat(danmaku): 补充红果弹幕新增及常见表情图映射 | 未包含 | 64 | 0/0/0 |
-| `b7fcd53` | feat(ui): 手机端新增底栏自定义选项与追剧/历史渐变磨砂顶栏 | 未包含 | 19 | 0/0/0 |
-| `f6175eb` | feat(ui): 为液态玻璃底栏加入按压透镜与弹性拖动，优化镜沿折射 | 未包含 | 5 | 0/0/0 |
-| `3bf78ba` | feat(danmaku): 新增独立屏蔽开关并改进屏蔽词管理 | 未包含 | 8 | 0/0/0 |
-| `5b2a4c7` | feat(ui): refine adaptive navigation, glass dock and playback controls | 未包含 | 38 | 0/0/0 |
-| `349cc31` | feat(player,search): 新增按剧跳过片头片尾与按分类搜索支持（#344、#350） | 未包含 | 32 | 0/0/0 |
-| `df9da67` | feat(ui): refresh adaptive navigation, themes and page transitions | 未包含 | 41 | 0/0/0 |
-| `72cab88` | feat(player): 桌面宽屏按视频比例自动调窗并隐藏竖屏宽屏入口（#341） | 未包含 | 8 | 0/0/0 |
-| `fdcd456` | feat(account): 游客自动登录仅在声明 slider 时走滑块验证 | 未包含 | 3 | 0/0/0 |
-| `dfad402` | feat: 模块清单新增 coverDecrypt 声明，封面加载器按站源解密加密封面 | 未包含 | 4 | 0/0/0 |
+| `6f05a83` | feat(player): Windows 播放器和迷你窗口支持调节窗口不透明度（#357） | 未包含 | 6 | 0/0/0 |
+| `f37722b` | feat(modules): 支持订阅第三方模块仓库、镜像回退和按来源更新恢复（#364） | 未包含 | 40 | 0/0/0 |
+| `4579cd6` | feat(player): 竖屏播放支持两侧滑动调节亮度和音量，中间滑动切集（#377） | 未包含 | 5 | 0/0/0 |
+| `4975a50` | feat(desktop): 支持用老板键恢复窗口时自动继续播放（#390） | 未包含 | 10 | 0/0/0 |
+| `0bb319b` | feat(windows): 将普通窗口最小尺寸调整为 720 × 480（#391） | 未包含 | 4 | 0/0/0 |
+| `d387f1e` | feat(playback): 支持全平台视频磁盘缓存和容量设置，减少回看与拖动时的重复下载（#393） | 未包含 | 22 | 0/0/0 |
+| `524ada3` | feat(desktop): 支持在外观设置中调整视频卡片大小（#383） | 未包含 | 9 | 0/0/0 |
+| `4bdff28` | feat(catalog): 支持站源二级分类，保留分页和滚动位置并更新开发文档与示例（#385） | 未包含 | 13 | 0/0/0 |
+| `f52e43e` | feat(diagnostics): 统一多端应用日志，支持异常退出诊断与诊断包导出（#387） | 未包含 | 64 | 0/0/0 |
+| `9160519` | feat(android): 在外观设置中支持调整界面缩放（#375） | 未包含 | 6 | 0/0/0 |
+| `e84329d` | feat(hls): 支持站源模块声明 PNG 包装的清单与分片处理规则（#366、#378） | 未包含 | 16 | 0/0/0 |
+| `c5d8c15` | feat(ui): 补齐手机和平板模式下二级页面的打开与返回动画 | 未包含 | 5 | 0/0/0 |
+| `2a016f5` | feat(pad): 设置页宽窗双列、窄窗单列 | 未包含 | 2 | 0/0/0 |
+| `8d30b6e` | feat(pad): 设置页采用单栏并保留导航，模块卡片自适应分列 | 未包含 | 5 | 0/0/0 |
+| `84e6a80` | feat(ui): 补齐页面动效，优化列表增删补位与 TV 焦点接续 | 未包含 | 24 | 0/0/0 |
+| `de5e7f9` | feat(ui): 统一各端导航与播放器动效，适配 Windows 系统动画设置 | 未包含 | 20 | 0/0/0 |
 
-### fix（0 已一致 / 0 需核对 / 9 未包含）
-
-| 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
-| --- | --- | --- | --- | --- |
-| `b219cb6` | fix(playback): 补充播放打开失败及 Windows 临时目录和纹理诊断（#360） | 未包含 | 4 | 0/0/0 |
-| `6580df5` | fix(ui): 恢复传统底栏布局，调整悬浮底栏尺寸并修复玻璃预览错位 | 未包含 | 8 | 0/0/0 |
-| `4f79714` | fix(ui): 修复顶底栏不透明度保存、触控范围与玻璃采样问题 | 未包含 | 7 | 0/0/0 |
-| `89177e8` | fix(danmaku): 无屏蔽词时隐藏已屏蔽计数提示并避免无效弹幕重建 | 未包含 | 5 | 0/0/0 |
-| `86241ca` | fix(ui): 修复全面屏手势下玻璃底栏收起时被提前截断的问题 | 未包含 | 2 | 0/0/0 |
-| `b41e82c` | fix(ui): 修订 PR #352 的字体、默认配色、按压反馈、底栏收起与桌面判定 | 未包含 | 16 | 0/0/0 |
-| `2fd4b9f` | fix(network): 备用 DNS 全部查询失败时在报错中保留失败原因（#351） | 未包含 | 2 | 0/0/0 |
-| `da987c0` | fix(ui): 修复封面加载与骨架屏切换时的闪烁问题 | 未包含 | 4 | 0/0/0 |
-| `5beea2e` | fix(cover): 补上 AES-128-ECB 海报解密，修复黄豆系站源封面空白 | 未包含 | 2 | 0/0/0 |
-
-### perf（0 已一致 / 0 需核对 / 6 未包含）
+### fix（0 已一致 / 0 需核对 / 21 未包含）
 
 | 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
 | --- | --- | --- | --- | --- |
-| `0ff5102` | perf(webdav): 压缩同步数据，合并播放进度上传并减少重复下载 | 未包含 | 8 | 0/0/0 |
-| `0846066` | perf(ui): 优化液态玻璃底栏切换与站源菜单开合流畅度 | 未包含 | 5 | 0/0/0 |
-| `139c057` | perf(cover): 优化 AES-128-ECB 封面解密为预初始化密钥与 256B 探针并整合单测（#342） | 未包含 | 3 | 0/0/0 |
-| `09683df` | perf(ui): 优化窗口缩放与拖动性能，消除逐像素重建、布局抖动与模糊重算 | 未包含 | 24 | 0/0/0 |
-| `528ae30` | perf: 进一步优化全链路性能并修复并发落盘、缓存与播控状态问题 | 未包含 | 62 | 0/0/0 |
-| `c682369` | perf: 全面优化启动、浏览、弹幕与播放全链路性能 | 未包含 | 58 | 0/0/0 |
+| `f5e8b2c` | fix(playback): 复用红果切集换线路后的已验证缓存，减少无 ETag 时的重复读取（#393） | 未包含 | 4 | 0/0/0 |
+| `ea8dbbe` | fix(webdav): 兼容坚果云裸 ETag，处理同步时的 409 和 412 冲突（#394） | 未包含 | 7 | 0/0/0 |
+| `527978d` | fix(webdav): 兼容部分网盘同步时返回的 HTTP 409，保留条件写入保护（#394） | 未包含 | 3 | 0/0/0 |
+| `92f5b0f` | fix(android): 改用支持主动取消请求的 OkHttp 播放数据源，规避系统 Cronet 闪退（#387） | 未包含 | 6 | 0/0/0 |
+| `24b052b` | fix(playback): 优化 ExoPlayer 连播预加载复用和队列切集起播恢复（#379） | 未包含 | 5 | 0/0/0 |
+| `6ed6c99` | fix(player): 支持 Windows 竖屏比例调窗，优化桌面小窗控件布局与自动隐藏（#388、#389） | 未包含 | 11 | 0/0/0 |
+| `f60b1b6` | fix(network): 改善多端切网恢复和双栈 DNS 回退，避免请求重复提交（#386） | 未包含 | 29 | 0/0/0 |
+| `dd63e40` | fix(android): 改善车机列表拖动和平板播放手势，增加持续刷新选项（#376） | 未包含 | 9 | 0/0/0 |
+| `750ca62` | fix(i18n): 统一各平台界面与弹幕字体并补全英文翻译（#358） | 未包含 | 39 | 0/0/0 |
+| `626fad5` | fix(network): 及时同步 Android 系统代理并在备用地址连接失败后重试原始域名（#363） | 未包含 | 9 | 0/0/0 |
+| `5d449b2` | fix(modules): 为内置站源云更新增加失败重试、重装复查和手动检查（#369） | 未包含 | 13 | 0/0/0 |
+| `4b204cd` | fix(desktop): 设置窗口响应纯黑开关并突出主题色选中态（#384） | 未包含 | 4 | 0/0/0 |
+| `e6a8d2c` | fix(playback): 丢弃失效的预开结果并在切集未起播时刷新地址（#368） | 未包含 | 5 | 0/0/0 |
+| `f064493` | fix(webdav): 保护同步中断时的云端文件并在桌面退出时等待同步（#372） | 未包含 | 7 | 0/0/0 |
+| `96041b0` | fix(search): 保留详情标签，区分标点并补查同站源分类缓存（#362） | 未包含 | 9 | 0/0/0 |
+| `ddadf1c` | fix(desktop): 恢复浏览页键盘滚动并避免鼠标误触追剧（#373） | 未包含 | 8 | 0/0/0 |
+| `84d86e0` | fix(explore): 隔离分类预加载请求并保留推荐页加载 | 未包含 | 3 | 0/0/0 |
+| `9840142` | fix(ui): 分类顶栏高亮与居中滚动同步跟随页面滑动 | 未包含 | 2 | 0/0/0 |
+| `219c320` | fix(pad): 统一下载页头与模块页样式，下载和合并任务宽窗双列显示 | 未包含 | 2 | 0/0/0 |
+| `1bce068` | fix(ui): 统一各端控件、播放器和焦点框的超椭圆圆角 | 未包含 | 63 | 0/0/0 |
+| `92a10e4` | fix(ui): 切换界面模式时重载应用界面并返回首页 | 未包含 | 2 | 0/0/0 |
 
-### refactor（0 已一致 / 0 需核对 / 2 未包含）
-
-| 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
-| --- | --- | --- | --- | --- |
-| `3408488` | refactor(cover): 将 coverDecrypt 改为 api 2 模块能力并移除核心硬编码密钥（#348） | 未包含 | 7 | 0/0/0 |
-| `e8c6928` | refactor(settings): 精简重组设置页分组与文案，并生效自动连播/预加载偏好及修正存储统计 | 未包含 | 19 | 0/0/0 |
-
-### docs（0 已一致 / 0 需核对 / 3 未包含）
-
-| 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
-| --- | --- | --- | --- | --- |
-| `a82a327` | docs: 红果弹幕表情已通过实机验证，移除开发快照标记（#361） | 未包含 | 1 | 0/0/0 |
-| `2c64148` | docs: 精简 2.0.7+119 更新日志并更新实机验证状态 | 未包含 | 1 | 0/0/0 |
-| `e6fecb5` | docs: 同步 coverDecrypt 说明与更新日志 | 未包含 | 2 | 0/0/0 |
-
-### test（0 已一致 / 0 需核对 / 2 未包含）
-
-| 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
-| --- | --- | --- | --- | --- |
-| `4090745` | test(danmaku): 分开校验连续表情解析与资源文件名，精简更新日志（#361） | 未包含 | 2 | 0/0/0 |
-| `5a81f7b` | test(ui): cover navigation motion, scroll tracking and typography | 未包含 | 5 | 0/0/0 |
-
-### other（0 已一致 / 0 需核对 / 1 未包含）
+### perf（0 已一致 / 0 需核对 / 1 未包含）
 
 | 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
 | --- | --- | --- | --- | --- |
-| `0ff7b14` | Enable V1 signing for Android app | 未包含 | 1 | 0/0/0 |
+| `e7b3c48` | perf: 优化 Android 起播与切集、剧库缓存和本地数据读写 | 未包含 | 84 | 0/0/0 |
+
+### docs（0 已一致 / 0 需核对 / 1 未包含）
+
+| 提交 | 说明 | 状态 | 文件 | 相同/不同/缺失 |
+| --- | --- | --- | --- | --- |
+| `046a98b` | docs(changelog): 合并 2.0.7 已验证的 UI 更新说明 | 未包含 | 1 | 0/0/0 |

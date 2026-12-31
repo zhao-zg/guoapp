@@ -105,15 +105,15 @@ func catalogTestServer(t *testing.T, indexes, files map[string][]byte) *httptest
 
 func useCatalogIndexAddresses(t *testing.T, server *httptest.Server, names ...string) {
 	t.Helper()
-	previousIndexes, previousFiles := moduleIndexAddresses, moduleFileAddresses
+	previousIndexes, previousFiles := moduleIndexAddresses, moduleCDNAddresses
 	addresses := make([]string, len(names))
 	for index, name := range names {
-		addresses[index] = server.URL + "/index/" + name
+		addresses[index] = testModuleFixtureOrigin + "/index/" + name
 	}
 	moduleIndexAddresses = addresses
-	moduleFileAddresses = []string{server.URL + "/files/%s/%s/%s"}
+	moduleCDNAddresses = []string{testModuleFixtureOrigin + "/files/%s/%s/%s"}
 	t.Cleanup(func() {
-		moduleIndexAddresses, moduleFileAddresses = previousIndexes, previousFiles
+		moduleIndexAddresses, moduleCDNAddresses = previousIndexes, previousFiles
 	})
 }
 
@@ -403,7 +403,7 @@ func TestModuleIndexInstallPersistsCatalog(t *testing.T) {
 	bundledModules = fstest.MapFS{}
 	t.Cleanup(func() { bundledModules = previousBundled })
 	dataDir := t.TempDir()
-	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, cacheDirectory: t.TempDir()}
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, moduleTransport: testModuleFixtureTransport(server), cacheDirectory: t.TempDir()}
 	t.Cleanup(func() { _, _ = engine.uninstallModule("catalogdemo") })
 
 	entries, mirror, err := engine.moduleIndex(ctx)
@@ -411,7 +411,7 @@ func TestModuleIndexInstallPersistsCatalog(t *testing.T) {
 		t.Fatalf("index = %+v, mirror %d, %v", entries, mirror, err)
 	}
 
-	fallback, err := engine.prepareModule(ctx, "", "", "catalogdemo", false, "not-a-category")
+	fallback, err := engine.prepareLegacyModule(ctx, "", "", "catalogdemo", false, "not-a-category")
 	if err != nil || fallback.Category != "video" || fallback.Kind != contentKindMixed || fallback.Token == "" {
 		t.Fatalf("invalid requested category prepare = %+v, %v", fallback, err)
 	}
@@ -435,7 +435,7 @@ func TestModuleIndexInstallPersistsCatalog(t *testing.T) {
 		t.Fatalf("staged catalog = %+v", catalog)
 	}
 
-	result, err := engine.installModule(info.Token)
+	result, err := engine.installModule(info.Token, false)
 	if err != nil || result["source"] != "catalogdemo" || result["category"] != "drama" || result["kind"] != contentKindMixed {
 		t.Fatalf("install = %v, %v", result, err)
 	}
@@ -505,32 +505,32 @@ func TestModuleUpdateRefreshesCatalog(t *testing.T) {
 	bundledModules = fstest.MapFS{}
 	t.Cleanup(func() { bundledModules = previousBundled })
 	dataDir := t.TempDir()
-	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, cacheDirectory: t.TempDir()}
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, moduleTransport: testModuleFixtureTransport(server), cacheDirectory: t.TempDir()}
 	t.Cleanup(func() { _, _ = engine.uninstallModule("catalogdemo") })
 
 	entries, _, err := engine.moduleIndex(ctx)
 	if err != nil || len(entries) != 1 || entries[0].Category != "drama" {
 		t.Fatalf("index v1 = %+v, %v", entries, err)
 	}
-	first, err := engine.prepareModule(ctx, "", "", "catalogdemo", false, entries[0].Category)
+	first, err := engine.prepareLegacyModule(ctx, "", "", "catalogdemo", false, entries[0].Category)
 	if err != nil || first.Category != "drama" || first.Kind != contentKindVideo {
 		t.Fatalf("prepare v1 = %+v, %v", first, err)
 	}
-	if _, err := engine.installModule(first.Token); err != nil {
+	if _, err := engine.installModule(first.Token, false); err != nil {
 		t.Fatal(err)
 	}
 	catalogAssertCatalog(t, engine, "catalogdemo", "drama", contentKindVideo)
 
-	moduleIndexAddresses = []string{server.URL + "/index/v2.json"}
+	moduleIndexAddresses = []string{testModuleFixtureOrigin + "/index/v2.json"}
 	entries, _, err = engine.moduleIndex(ctx)
 	if err != nil || len(entries) != 1 || entries[0].Version != "1.1.0" || entries[0].Category != "anime" {
 		t.Fatalf("index v2 = %+v, %v", entries, err)
 	}
-	updated, err := engine.prepareModule(ctx, "", "", "catalogdemo", false, entries[0].Category)
+	updated, err := engine.prepareLegacyModule(ctx, "", "", "catalogdemo", false, entries[0].Category)
 	if err != nil || !updated.Installed || updated.Previous != "1.0.0" || updated.Category != "anime" || updated.Kind != contentKindVideo {
 		t.Fatalf("prepare v2 = %+v, %v", updated, err)
 	}
-	result, err := engine.installModule(updated.Token)
+	result, err := engine.installModule(updated.Token, false)
 	if err != nil || result["category"] != "anime" || result["kind"] != contentKindVideo {
 		t.Fatalf("install v2 = %v, %v", result, err)
 	}
@@ -565,14 +565,14 @@ func TestModuleBundledPrepareCarriesCategory(t *testing.T) {
 	if len(entries) != 1 || entries[0].ID != id || entries[0].Category != "video" || entries[0].Kind != contentKindMixed || !entries[0].Bundled {
 		t.Fatalf("bundled entries = %+v", entries)
 	}
-	prepared, err := engine.prepareModule(ctx, "", "", id, true, "anime")
+	prepared, err := engine.prepareLegacyModule(ctx, "", "", id, true, "anime")
 	if err != nil || prepared.Category != "anime" || prepared.Kind != contentKindMixed {
 		t.Fatalf("bundled prepare = %+v, %v", prepared, err)
 	}
 	if catalog := readModulePackageCatalog(engine.cacheDirectory, prepared.Token); catalog.Category != "anime" || catalog.Kind != contentKindMixed {
 		t.Fatalf("bundled staged catalog = %+v", catalog)
 	}
-	result, err := engine.installModule(prepared.Token)
+	result, err := engine.installModule(prepared.Token, false)
 	if err != nil || result["category"] != "anime" || result["kind"] != contentKindMixed {
 		t.Fatalf("bundled install = %v, %v", result, err)
 	}
@@ -612,7 +612,7 @@ func TestModuleSideloadCategoryFallback(t *testing.T) {
 	bundledModules = fstest.MapFS{}
 	t.Cleanup(func() { bundledModules = previousBundled })
 	dataDir := t.TempDir()
-	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, cacheDirectory: t.TempDir()}
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: dataDir}, client: server.Client()}, moduleTransport: testModuleFixtureTransport(server), cacheDirectory: t.TempDir()}
 	t.Cleanup(func() {
 		for _, id := range []string{"catalogfile", "catalogurl", "cataloginvalid"} {
 			_, _ = engine.uninstallModule(id)
@@ -624,7 +624,7 @@ func TestModuleSideloadCategoryFallback(t *testing.T) {
 		moduleManifest: string(fileManifest),
 		moduleEntry:    string(code),
 	})
-	fileInfo, err := engine.prepareModule(ctx, filePackage, "", "", false, "drama")
+	fileInfo, err := engine.prepareLegacyModule(ctx, filePackage, "", "", false, "drama")
 	if err != nil || fileInfo.Category != "audio" || fileInfo.Kind != contentKindVideo {
 		t.Fatalf("file prepare = %+v, %v", fileInfo, err)
 	}
@@ -634,7 +634,7 @@ func TestModuleSideloadCategoryFallback(t *testing.T) {
 	if err := os.Remove(modulePackageCatalogPath(engine.cacheDirectory, fileInfo.Token)); err != nil {
 		t.Fatal(err)
 	}
-	result, err := engine.installModule(fileInfo.Token)
+	result, err := engine.installModule(fileInfo.Token, false)
 	if err != nil || result["category"] != "audio" || result["kind"] != contentKindVideo {
 		t.Fatalf("file install = %v, %v", result, err)
 	}
@@ -643,14 +643,14 @@ func TestModuleSideloadCategoryFallback(t *testing.T) {
 		t.Fatalf("file manifest changed:\n%s", installed)
 	}
 
-	urlInfo, err := engine.prepareModule(ctx, "", server.URL+"/packages/catalogurl.zip", "", false, "drama")
+	urlInfo, err := engine.prepareLegacyModule(ctx, "", server.URL+"/packages/catalogurl.zip", "", false, "drama")
 	if err != nil || urlInfo.Category != "" || urlInfo.Kind != contentKindComic {
 		t.Fatalf("url prepare = %+v, %v", urlInfo, err)
 	}
 	if catalog := readModulePackageCatalog(engine.cacheDirectory, urlInfo.Token); catalog.Category != "" || catalog.Kind != contentKindComic {
 		t.Fatalf("url staged catalog = %+v", catalog)
 	}
-	result, err = engine.installModule(urlInfo.Token)
+	result, err = engine.installModule(urlInfo.Token, false)
 	if err != nil || result["category"] != "" || result["kind"] != contentKindComic {
 		t.Fatalf("url install = %v, %v", result, err)
 	}
@@ -667,14 +667,14 @@ func TestModuleSideloadCategoryFallback(t *testing.T) {
 		moduleManifest: string(invalidManifest),
 		moduleEntry:    string(code),
 	})
-	invalidInfo, err := engine.prepareModule(ctx, invalidPackage, "", "", false, "drama")
+	invalidInfo, err := engine.prepareLegacyModule(ctx, invalidPackage, "", "", false, "drama")
 	if err != nil || invalidInfo.Category != "" || invalidInfo.Kind != contentKindVideo {
 		t.Fatalf("invalid prepare = %+v, %v", invalidInfo, err)
 	}
 	if catalog := readModulePackageCatalog(engine.cacheDirectory, invalidInfo.Token); catalog.Category != "" || catalog.Kind != contentKindVideo {
 		t.Fatalf("invalid staged catalog = %+v", catalog)
 	}
-	result, err = engine.installModule(invalidInfo.Token)
+	result, err = engine.installModule(invalidInfo.Token, false)
 	if err != nil || result["category"] != "" || result["kind"] != contentKindVideo {
 		t.Fatalf("invalid install = %v, %v", result, err)
 	}

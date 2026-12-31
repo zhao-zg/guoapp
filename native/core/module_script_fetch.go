@@ -26,9 +26,12 @@ func (p *jsProvider) recordModuleFetch(ctx context.Context, started time.Time) {
 
 func (p *jsProvider) fetchPlaylist(ctx context.Context, request jsPlaylistRequest) (jsPlaylist, error) {
 	media := jsMedia{Credentials: request.Credentials}.providerMedia()
+	if err := request.MediaTransform.validate(); err != nil {
+		return jsPlaylist{}, err
+	}
 	started := time.Now()
 	ctx = mediaSourceContext(ctx, p.module.manifest.ID)
-	playlist, address, err := p.host.FetchPlaylist(ctx, request.URL, request.Referer, media.Credentials)
+	playlist, address, err := p.host.FetchPlaylist(ctx, request.URL, request.Referer, media.Credentials, request.MediaTransform)
 	p.recordModuleFetch(ctx, started)
 	return jsPlaylist{Playlist: playlist, URL: address, DurationMS: M3u8Duration(playlist).Milliseconds()}, err
 }
@@ -106,6 +109,11 @@ func (p *jsProvider) fetch(ctx context.Context, request jsFetchRequest, body []b
 		PublicNetworkOnly: dynamic, ValidateRedirect: p.redirectValidator(),
 	})
 	p.recordModuleFetch(ctx, started)
+	if moduleTracer.Load() != nil {
+		traceModuleExchange(ModuleExchange{Module: p.module.manifest.ID, Method: request.Method, URL: request.URL, Header: request.Headers,
+			Body: body, Status: response.Status, FinalURL: response.URL, ResponseHeader: response.Header, ResponseBody: response.Body,
+			Elapsed: time.Since(started), Err: err})
+	}
 	if webVerifyChallengeResponse(response) {
 		webVerify.recordChallengeFrom(p.module.manifest.ID, request.URL, injected)
 	}

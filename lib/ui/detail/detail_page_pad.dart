@@ -1,55 +1,6 @@
 part of 'detail_page.dart';
 
 extension _DetailPagePad on _DetailPageState {
-  Widget _loadingEpisodes(int count) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        Row(
-          spacing: 10,
-          children: [
-            Text(tr('选集'), style: theme.textTheme.titleLarge),
-            const SizedBox.square(
-              dimension: 15,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            Text(tr('正在加载'), style: theme.textTheme.bodyMedium),
-          ],
-        ),
-        ExcludeSemantics(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final columns = _desktop.columnsFor(box.maxWidth);
-              final total = count > 0
-                  ? math.min(count, episodeGroupSize)
-                  : columns;
-              final gap = _desktop.cellGap;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  for (var i = 0; i < total; i++)
-                    Container(
-                      width: (box.maxWidth + gap) / columns - gap,
-                      height: _desktop.cell,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(
-                          _desktop.cellRadius,
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _padPage(DramaDetails details) {
     const m = _pad;
     final padding = MediaQuery.paddingOf(context);

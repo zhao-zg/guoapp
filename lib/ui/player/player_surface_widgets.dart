@@ -7,12 +7,14 @@ class PlaybackProgressBuilder extends StatefulWidget {
     required this.builder,
     this.active = true,
     this.listenBuffer = true,
+    this.preview,
     this.minInterval = Duration.zero,
   });
   final Player player;
   final WidgetBuilder builder;
   final bool active;
   final bool listenBuffer;
+  final Listenable? preview;
   final Duration minInterval;
 
   @override
@@ -84,7 +86,12 @@ class _PlaybackProgressBuilderState extends State<PlaybackProgressBuilder> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context);
+  Widget build(BuildContext context) => widget.preview == null
+      ? widget.builder(context)
+      : ListenableBuilder(
+          listenable: widget.preview!,
+          builder: (context, _) => widget.builder(context),
+        );
 }
 
 class PlaybackLoading extends StatelessWidget {
@@ -246,30 +253,4 @@ class _HoverScaleState extends State<_HoverScale> {
       child: widget.child,
     ),
   );
-}
-
-class _PopupEnter extends StatelessWidget {
-  const _PopupEnter({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = Motion.of(context, Motion.short);
-    if (duration == Duration.zero) return child;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: duration,
-      curve: Motion.enter,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.scale(
-          scale: .9 + .1 * t,
-          alignment: Alignment.bottomCenter,
-          child: child,
-        ),
-      ),
-      child: child,
-    );
-  }
 }

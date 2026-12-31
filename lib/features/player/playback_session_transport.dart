@@ -23,6 +23,9 @@ extension PlaybackSessionTransport on PlaybackSession {
       }
     }
     _cancelResumeWatchdog();
+    _swapStartup = null;
+    _queueStartup = null;
+    _switchClock = null;
     final ticket = ++_seekSequence;
     final generation = _generation;
     final previousResume = _resumePosition;
@@ -39,7 +42,11 @@ extension PlaybackSessionTransport on PlaybackSession {
         _resumePosition = previousResume;
         _seekAllowDropUntil = null;
       }
-      _diary('[Play] 跳转失败 目标=${target.inSeconds}s：$error');
+      _diary(
+        '[Play] 跳转失败 目标=${target.inSeconds}s error=${error.runtimeType}',
+        event: 'play.seek_failed',
+        level: 'error',
+      );
     } finally {
       if (!_closed && ticket == _seekSequence && generation == _generation) {
         danmaku.endSeek(succeeded ? target : player.state.position);

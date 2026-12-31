@@ -14,6 +14,7 @@ import '../../core/models.dart';
 import '../../features/player/playback_preferences.dart';
 import '../../features/player/playback_session.dart';
 import '../../features/player/playback_timeline.dart';
+import '../../features/player/playback_seek_preview.dart';
 import '../app_scope.dart';
 import '../detail/season_strip.dart';
 import '../downloads/download_actions.dart';
@@ -85,16 +86,13 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
   Timer? _hideTimer;
   Timer? _tapTimer;
   Timer? _streakTimer;
-  Timer? _seekTimer;
   Timer? _hintTimer;
   String _hint = '';
   bool? _full;
   bool _visible = true;
   bool _selecting = false;
   bool _holding = false;
-  bool _dragging = false;
-  double? _seekValue;
-  double? _seekTarget;
+  late final _seek = PlaybackSeekPreview(() => _session);
   int _streak = 0;
   int _streakTaps = 0;
   _Panel? _panel;
@@ -109,6 +107,7 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
   @override
   void initState() {
     super.initState();
+    _seek.addListener(_refresh);
     WidgetsBinding.instance.addObserver(this);
     if (widget.onFullscreen == null && widget.followSensor) {
       unawaited(AppDevice.setPlayerOrientation(PlayerOrientation.auto));
@@ -170,7 +169,7 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
     _hideTimer?.cancel();
     _tapTimer?.cancel();
     _streakTimer?.cancel();
-    _seekTimer?.cancel();
+    _seek.dispose();
     _hintTimer?.cancel();
     _tabs.dispose();
     if (_holding) _session.endBoost();
@@ -193,6 +192,7 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
       _session.setForeground(playerVisible(state));
 
   void _bind() {
+    _seek.syncSource();
     final player = _session.player;
     if (identical(player, _bound)) {
       _refresh();
@@ -201,14 +201,6 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
     _bound = player;
     bindPlaybackTimeline(player);
     _refresh();
-  }
-
-  @override
-  void onPlaybackPosition(Duration position) {
-    final target = _seekTarget;
-    if (target != null && (position.inMilliseconds - target).abs() < 1000) {
-      _endSeek();
-    }
   }
 
   @override
@@ -227,16 +219,10 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
     if (mounted) setState(() {});
   }
 
-  void _endSeek() {
-    _seekTimer?.cancel();
-    _seekTarget = null;
-    _seekValue = null;
-  }
-
   bool get _pinned =>
       _session.paused ||
       !_session.ready ||
-      _dragging ||
+      _seek.dragging ||
       _panel != null ||
       _sheets > 0;
 
@@ -695,9 +681,9 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                         horizontal: 16,
                         vertical: 10,
                       ),
-                      decoration: BoxDecoration(
+                      decoration: ShapeDecoration(
                         color: Colors.black.withValues(alpha: .72),
-                        borderRadius: BorderRadius.circular(12),
+                        shape: smoothShape(AppRadius.control),
                       ),
                       child: Text(
                         _hint,

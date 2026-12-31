@@ -12,9 +12,12 @@ mixin _ModulesRepository on _NativeRepositoryBase {
   }
 
   @override
-  Future<ModuleStore> moduleIndex() async {
+  Future<ModuleStore> moduleIndex({String indexUrl = ''}) async {
     _adminPermission();
-    final result = await _call({'action': BridgeAction.moduleIndex});
+    final result = await _call({
+      'action': BridgeAction.moduleIndex,
+      if (indexUrl.isNotEmpty) 'indexUrl': indexUrl,
+    });
     return ModuleStore(
       [
         for (final row in result['items'] as List? ?? const [])
@@ -46,6 +49,8 @@ mixin _ModulesRepository on _NativeRepositoryBase {
     String file = '',
     String url = '',
     String indexed = '',
+    String indexUrl = '',
+    String revision = '',
     bool bundled = false,
     String category = '',
   }) async {
@@ -55,6 +60,8 @@ mixin _ModulesRepository on _NativeRepositoryBase {
       'file': file,
       'url': url,
       'source': indexed,
+      if (indexUrl.isNotEmpty) 'indexUrl': indexUrl,
+      if (revision.isNotEmpty) 'revision': revision,
       'bundled': bundled,
       if (category.isNotEmpty) 'category': category,
     });
@@ -68,10 +75,14 @@ mixin _ModulesRepository on _NativeRepositoryBase {
   }
 
   @override
-  Future<String> installModule(String token) async {
+  Future<String> installModule(
+    String token, {
+    bool allowSourceChange = false,
+  }) async {
     _adminPermission();
     final result = await _call({
       'action': BridgeAction.installModule,
+      if (allowSourceChange) 'allowSourceChange': true,
       'token': token,
     });
     _installSources(result['sources']);
@@ -100,13 +111,26 @@ mixin _ModulesRepository on _NativeRepositoryBase {
   }
 
   @override
-  Future<bool> updateBundledModules() async {
+  Future<List<BundledUpdate>> updateBundledModules() async {
     final result = await _call({'action': BridgeAction.updateBundledModules});
-    if (result['updated'] == true) {
-      _installSources(result['sources']);
-      return true;
+    if (result['updated'] == true) _installSources(result['sources']);
+    if (result['items'] case final List items) {
+      return [
+        for (final row in items)
+          BundledUpdate(
+            row['id'] as String,
+            row['status'] as String,
+            row['version'] as String? ?? '',
+          ),
+      ];
     }
-    return false;
+    return [
+      BundledUpdate(
+        result['id'] as String? ?? '',
+        result['updated'] == true ? 'updated' : 'unknown',
+        result['version'] as String? ?? '',
+      ),
+    ];
   }
 
   @override

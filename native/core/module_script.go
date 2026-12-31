@@ -113,9 +113,10 @@ type jsTextResponse struct {
 }
 
 type jsPlaylistRequest struct {
-	URL         string         `json:"url"`
-	Referer     string         `json:"referer"`
-	Credentials *jsCredentials `json:"credentials"`
+	MediaTransform MediaTransform `json:"mediaTransform"`
+	URL            string         `json:"url"`
+	Referer        string         `json:"referer"`
+	Credentials    *jsCredentials `json:"credentials"`
 }
 
 type jsPlaylist struct {
@@ -147,19 +148,20 @@ type jsCredentials struct {
 }
 
 type jsMedia struct {
-	Credentials *jsCredentials `json:"credentials"`
-	URL         string         `json:"url"`
-	Referer     string         `json:"referer"`
-	Playlist    string         `json:"playlist"`
-	HLSKey      []byte         `json:"hlsKey"`
-	CENCKey     []byte         `json:"cencKey"`
-	Quality     int            `json:"quality"`
-	DurationMS  int64          `json:"durationMs"`
-	Variants    []jsMedia      `json:"variants"`
+	MediaTransform MediaTransform `json:"mediaTransform"`
+	Credentials    *jsCredentials `json:"credentials"`
+	URL            string         `json:"url"`
+	Referer        string         `json:"referer"`
+	Playlist       string         `json:"playlist"`
+	HLSKey         []byte         `json:"hlsKey"`
+	CENCKey        []byte         `json:"cencKey"`
+	Quality        int            `json:"quality"`
+	DurationMS     int64          `json:"durationMs"`
+	Variants       []jsMedia      `json:"variants"`
 }
 
 func (media jsMedia) providerMedia() ProviderMedia {
-	converted := ProviderMedia{URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
+	converted := ProviderMedia{MediaTransform: media.MediaTransform, URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
 		HLSKey: media.HLSKey, CENCKey: media.CENCKey, Duration: time.Duration(media.DurationMS) * time.Millisecond}
 	if credentials := media.Credentials; credentials != nil {
 		converted.Credentials = &MediaCredentials{Cookie: credentials.Cookie, Origin: credentials.Origin,
@@ -175,7 +177,7 @@ func (media jsMedia) providerMedia() ProviderMedia {
 }
 
 func moduleMedia(media ProviderMedia) jsMedia {
-	converted := jsMedia{URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
+	converted := jsMedia{MediaTransform: media.MediaTransform, URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
 		HLSKey: media.HLSKey, CENCKey: media.CENCKey, DurationMS: media.Duration.Milliseconds()}
 	if credentials := media.Credentials; credentials != nil {
 		converted.Credentials = &jsCredentials{Cookie: credentials.Cookie, Origin: credentials.Origin,
@@ -191,8 +193,12 @@ func moduleMedia(media ProviderMedia) jsMedia {
 }
 
 func (module *jsModule) provider(host Host) Provider {
+	limit := moduleInstanceLimit
+	if module.capabilities[reflect.TypeFor[CatalogStateful]()] {
+		limit = 1
+	}
 	p := &jsProvider{module: module, host: host, exclusive: make(chan struct{}, 1), cache: map[string]moduleCacheEntry{},
-		slots: make(chan struct{}, moduleInstanceLimit), idle: make(chan *jsInstance, moduleInstanceLimit)}
+		slots: make(chan struct{}, limit), idle: make(chan *jsInstance, limit)}
 	module.active.Store(p)
 	return p
 }
@@ -297,12 +303,16 @@ func (p *jsProvider) ResolveMedia(ctx context.Context, task Task) (ProviderMedia
 	if err := p.call(ctx, "resolveMedia", &media, task); err != nil {
 		return ProviderMedia{}, err
 	}
-	return media.providerMedia(), nil
+	result := media.providerMedia()
+	if err := result.validateTransforms(); err != nil {
+		return ProviderMedia{}, err
+	}
+	return result, nil
 }
 
 func (p *jsProvider) call(ctx context.Context, function string, result any, arguments ...any) (retErr error) {
 	started := time.Now()
-	ctx, cancel := context.WithTimeout(withProxySource(ctx, p.module.manifest.ID), moduleCallTimeout)
+	ctx, cancel := context.WithTimeout(p.module.requestContext(ctx), moduleCallTimeout)
 	defer cancel()
 	encoded, err := json.Marshal(arguments)
 	if err != nil {
@@ -402,7 +412,7 @@ func (p *jsProvider) newInstance(ctx context.Context) (*jsInstance, error) {
 	}
 	vm := goja.New()
 	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
-	instance := &jsInstance{vm: vm, ctx: ctx}
+	instance := &jsInstance{vm: vm, ctx: p.module.requestContext(ctx)}
 	stop := context.AfterFunc(ctx, func() { vm.Interrupt(ctx.Err()) })
 	defer stop()
 	module, exports := vm.NewObject(), vm.NewObject()
@@ -485,6 +495,10 @@ func (p *jsProvider) warm() {
 
 func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 	id := p.module.manifest.ID
+	statePrefix := moduleStatePrefix + id + "-"
+	if p.module.origin.StateID != "" {
+		statePrefix = "modstate-" + p.module.origin.StateID + "-"
+	}
 	host := instance.vm.NewObject()
 	members := map[string]any{
 		"source":    id,
@@ -518,7 +532,7 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 			return response
 		},
 		"parseUrl":      parseModuleURL,
-		"preferredSite": func() string { return p.host.PreferredSite(id) },
+		"preferredSite": func() string { return p.host.PreferredSite(p.module.stateKey()) },
 		"resolveRedirects": func(urls goja.Value) goja.Value {
 			var list []string
 			if err := instance.decode(urls, &list); err != nil {
@@ -601,11 +615,11 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 			return moduleMedia(prepared), err
 		},
 		"loadState": func(name string) (string, error) {
-			data, err := p.host.LoadState(moduleStatePrefix + id + "-" + name)
+			data, err := p.host.LoadState(statePrefix + name)
 			return string(data), err
 		},
 		"saveState": func(name, value string) error {
-			return p.host.SaveState(moduleStatePrefix+id+"-"+name, []byte(value))
+			return p.host.SaveState(statePrefix+name, []byte(value))
 		},
 		"log": func(message string) {
 			if downloader, ok := p.host.(*Downloader); ok {
@@ -750,9 +764,9 @@ func (p *jsProvider) setDynamicHosts(rawHosts []string) ([]string, error) {
 		return nil, err
 	}
 	if hasDownloader {
-		if preferred := downloader.PreferredSite(p.module.manifest.ID); preferred != "" {
+		if preferred := downloader.PreferredSite(p.module.stateKey()); preferred != "" {
 			if _, allowedErr := p.allowedAddress(preferred); allowedErr != nil {
-				downloader.RememberSite(p.module.manifest.ID, "")
+				downloader.RememberSite(p.module.stateKey(), "")
 			}
 		}
 	}

@@ -19,20 +19,28 @@ import 'features/window/mini_edge_snap.dart';
 import 'features/player/picture_in_picture.dart';
 import 'features/player/playback_session.dart';
 import 'features/system/portable_data.dart';
+import 'features/update/app_update.dart';
+import 'features/system/runtime_diagnostics.dart';
 import 'ui/app.dart';
 import 'features/player/playback_handle.dart';
 import 'ui/theme/app_theme.dart';
 import 'features/window/window_frame.dart';
 import 'features/window/window_on_top.dart';
 import 'features/system/windows_data_migration.dart';
+import 'features/sync/webdav_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  DiaryService.installErrorHandlers();
   PaintingBinding.instance.imageCache.maximumSizeBytes = 128 << 20;
   if (Platform.isMacOS || Platform.isLinux) {
     AppLifecycleListener(
       onExitRequested: () async {
-        await PlaybackSession.disposeForAppExit();
+        await Future.wait([
+          WebDavSyncController.prepareForExit(),
+          PlaybackSession.disposeForAppExit(),
+        ]);
+        await RuntimeDiagnostics.instance.close();
         return AppExitResponse.exit;
       },
     );
@@ -47,14 +55,17 @@ Future<void> main() async {
     enablePortableData();
     if (portableDataPath == null) await migrateWindowsData();
     await windowManager.ensureInitialized();
+    try {
+      await setDesktopMinimumSize(desktopMinimumSize);
+    } catch (_) {}
     await rememberWindowFrame(rememberMaximized: true);
   }
   if (Platform.isMacOS || Platform.isLinux) {
     await windowManager.ensureInitialized();
     try {
       await windowManager.waitUntilReadyToShow(
-        const WindowOptions(
-          size: Size(1280, 800),
+        WindowOptions(
+          size: const Size(1280, 800),
           minimumSize: desktopMinimumSize,
           center: true,
         ),
@@ -71,7 +82,10 @@ Future<void> main() async {
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
     await restoreWindowOnTop();
     if (Platform.isWindows || Platform.isMacOS) await restoreBossKey();
-    if (Platform.isWindows) await restoreMiniEdgeSnap();
+    if (Platform.isWindows) {
+      await AppDevice.refreshWindowsAnimations();
+      await restoreMiniEdgeSnap();
+    }
   }
   if (!Platform.isAndroid) {
     ensureMediaKitInitialized();
@@ -83,8 +97,9 @@ Future<void> main() async {
       ? ', 渲染: ${device.usesCompatibleRendering ? 'skia' : 'impeller'}'
       : '';
   DiaryService.add(
-    '[App] 应用启动，版本: ${device.version}, '
+    '[App] 应用启动，版本: ${formatDisplayVersion(device.version)}, '
     '平台: ${Platform.operatingSystem}$rendering',
+    event: 'app.start',
   );
   runApp(AppBootstrap(device: device));
 }
@@ -104,8 +119,12 @@ class _LinuxExitGuard with WindowListener {
     if (_closing) return;
     _closing = true;
     try {
-      await PlaybackSession.disposeForAppExit();
+      await Future.wait([
+        WebDavSyncController.prepareForExit(),
+        PlaybackSession.disposeForAppExit(),
+      ]);
     } finally {
+      await RuntimeDiagnostics.instance.close();
       windowManager.removeListener(this);
       await windowManager.destroy();
     }
@@ -136,6 +155,7 @@ class _AppBootstrapState extends State<AppBootstrap>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    store?.removeListener(_privacyChanged);
     unawaited(store?.flush());
     store?.dispose();
     super.dispose();
@@ -143,13 +163,16 @@ class _AppBootstrapState extends State<AppBootstrap>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    RuntimeDiagnostics.instance.lifecycle(state);
     DiaryService.add('[App] 生命周期：${state.name}');
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(DiaryService.flush());
+    }
     if (state == AppLifecycleState.resumed) {
+      if (Platform.isWindows) unawaited(AppDevice.refreshWindowsAnimations());
       if (Platform.isAndroid) {
         unawaited(_refreshDevice());
-      }
-      if (Platform.isAndroid || Platform.isIOS) {
-        unawaited(repository.resetNetwork().catchError((Object _) {}));
       }
     }
     if (state == AppLifecycleState.paused ||
@@ -175,6 +198,54 @@ class _AppBootstrapState extends State<AppBootstrap>
       return;
     }
     setState(() => device = detected);
+  }
+
+  (int, bool, String, bool)? _privacy;
+
+  void _privacyChanged() {
+    final local = store!;
+    final state = (
+      local.profileEpoch,
+      local.locked,
+      local.incognitoBrowse,
+      !local.locked && local.profile.admin,
+    );
+    if (state == _privacy) return;
+    final initial = _privacy == null;
+    _privacy = state;
+    DiaryService.privacyChanged(discard: !initial);
+    final allowed = !state.$2 && state.$3 == 'off';
+    RuntimeDiagnostics.instance.setPrivacy(allowed: allowed, admin: state.$4);
+    if (allowed && !initial) {
+      DiaryService.add(
+        '[App] version=${formatDisplayVersion(device.version)} platform=${Platform.operatingSystem}',
+        event: 'app.resume',
+      );
+    }
+  }
+
+  void _attachDiagnostics(SharedPreferences prefs, LocalStore local) {
+    final diagnostics = RuntimeDiagnostics.instance;
+    diagnostics.initialize(
+      prefs,
+      device,
+      playback: () {
+        final preferences = local.playbackPreferences;
+        return {
+          'preferredPlayer': Platform.isAndroid
+              ? preferences.androidEngine.name
+              : 'mpv',
+          'decoderMode': preferences.televisionDecoder.name,
+          if (Platform.isAndroid)
+            'renderMode': device.usesCompatibleRendering
+                ? 'compatible'
+                : 'default',
+        };
+      },
+    );
+    repository.attachDiagnostics(clearRun: diagnostics.clear);
+    local.addListener(_privacyChanged);
+    _privacyChanged();
   }
 
   Future<void> _initialize() async {
@@ -205,18 +276,36 @@ class _AppBootstrapState extends State<AppBootstrap>
         store = local;
         repository.access = local;
       });
-    } catch (failure) {
+      _attachDiagnostics(preferences, local);
+    } catch (failure, stack) {
+      DiaryService.report('app.bootstrap', failure, stack);
       if (mounted) setState(() => error = failure);
     }
   }
 
   @override
-  Widget build(BuildContext context) => DuanjuApp(
-    repository: repository,
-    store: store,
-    bootstrapError: error?.toString(),
-    onRetry: _initialize,
-    television: device.television,
-    version: device.version,
-  );
+  Widget build(BuildContext context) {
+    final app = DuanjuApp(
+      repository: repository,
+      store: store,
+      bootstrapError: error?.toString(),
+      onRetry: _initialize,
+      television: device.television,
+      version: device.version,
+    );
+    if (!Platform.isWindows) return app;
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppDevice.windowsDisableAnimations,
+      child: app,
+      builder: (context, disabled, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || disabled,
+          ),
+          child: child!,
+        );
+      },
+    );
+  }
 }

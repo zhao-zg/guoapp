@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+
 import 'app_language.dart';
 import 'reading_models.dart';
 
@@ -269,15 +271,40 @@ class SourceGroup {
 }
 
 class CatalogCategory {
-  const CatalogCategory(this.id, this.name, {this.local = false});
+  const CatalogCategory(
+    this.id,
+    this.name, {
+    this.local = false,
+    this.children = const [],
+  });
   static const all = CatalogCategory('', '全部');
   final String id;
   final String name;
   final bool local;
+  final List<CatalogCategory> children;
+
+  CatalogCategory? child(String id) =>
+      children.where((item) => item.id == id).firstOrNull;
+
+  String get label => switch ((id, name)) {
+    ('', '全部') => tr('全部'),
+    ('app:recommend', '推荐') => tr('推荐'),
+    ('local:未分类', '未分类') => tr('未分类'),
+    ('short_play', '短剧') => tr('短剧'),
+    ('listen', '听书') => tr('听书'),
+    ('novel', '小说') => tr('小说'),
+    _ => name,
+  };
+
   factory CatalogCategory.fromJson(Map<String, dynamic> json) =>
       CatalogCategory(
         json['id'] as String? ?? '',
         json['name'] as String? ?? '全部',
+        children: [
+          for (final child in json['children'] as List? ?? const [])
+            if (child case {'id': final String id, 'name': final String name})
+              CatalogCategory(id, name),
+        ],
       );
 }
 
