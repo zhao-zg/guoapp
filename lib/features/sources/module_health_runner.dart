@@ -37,10 +37,12 @@ class ModuleHealthRunner extends ChangeNotifier {
   int _total = 0;
   int _done = 0;
   bool _running = false;
+  bool _manual = false;
   bool _disposed = false;
   final Set<String> _active = <String>{};
 
   bool get running => _running;
+  bool get manualRunning => _running && _manual;
   int get total => _total;
   int get done => _done;
   bool isProbing(String source) => _active.contains(source);
@@ -79,6 +81,7 @@ class ModuleHealthRunner extends ChangeNotifier {
     final generation = ++_generation;
     final epoch = store.profileEpoch;
     _running = true;
+    _manual = force;
     _total = pending.length;
     _done = 0;
     _notify();

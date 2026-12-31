@@ -760,6 +760,8 @@ class _ModulesPageState extends State<ModulesPage>
     return Column(
       children: [
         _categoryBar(counts),
+        if (_health case final runner? when runner.manualRunning)
+          ModuleHealthProgress(done: runner.done, total: runner.total),
         Expanded(child: body),
       ],
     );
@@ -934,12 +936,6 @@ class _ModulesPageState extends State<ModulesPage>
     onPressed: _openSourceAccess,
   );
 
-  Widget _probeButton() => BarButton(
-    icon: Icons.network_check_rounded,
-    tooltip: tr('检测站源可用性'),
-    onPressed: _canProbe ? _probeAll : null,
-  );
-
   Widget _verifyButton() => BarButton(
     icon: Icons.verified_user_outlined,
     tooltip: tr('站源人机验证'),
@@ -1008,7 +1004,7 @@ class _ModulesPageState extends State<ModulesPage>
 
   Widget _body() => Column(
     children: [
-      if (_busy || _healthRunning) const LinearProgressIndicator(),
+      if (_busy) const LinearProgressIndicator(),
       Expanded(
         child: StaggerScope(
           trigger: (_modules != null, _indexes.isNotEmpty),
@@ -1141,13 +1137,13 @@ class _ModulesPageState extends State<ModulesPage>
               ),
               _verifyButton(),
               _accessButton(),
-              _probeButton(),
+              ?_probeButton(),
               ?_refreshButton(),
             ],
           ),
         ),
       ),
-      if (_busy || _healthRunning) const LinearProgressIndicator(),
+      if (_busy) const LinearProgressIndicator(),
       Expanded(
         child: StaggerScope(
           trigger: (
@@ -1208,7 +1204,7 @@ class _ModulesPageState extends State<ModulesPage>
             DesktopPageHeader(
               title: tr('模块'),
               leading: root ? null : const BackButton(),
-              actions: [?_refreshButton()],
+              actions: [?_probeButton(), ?_refreshButton()],
             ),
             DesktopSegmentedControl(
               keyPrefix: 'modules-tab',
@@ -1249,7 +1245,11 @@ class _ModulesPageState extends State<ModulesPage>
       FormFactor.phone || FormFactor.pad => Scaffold(
         appBar: AppBar(
           title: Text(tr('模块')),
-          actions: [?_refreshButton(), const SizedBox(width: 8)],
+          actions: [
+            ?_probeButton(),
+            ?_refreshButton(),
+            const SizedBox(width: 8),
+          ],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
             child: _tabBar(),

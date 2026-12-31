@@ -64,7 +64,7 @@ class ModuleHealthStatus extends StatelessWidget {
     final value = health;
     final String text;
     final Color color;
-    if (probing) {
+    if (probing && value == null) {
       text = tr('正在检测可用性…');
       color = colors.onSurfaceVariant;
     } else if (value == null) {
@@ -79,6 +79,35 @@ class ModuleHealthStatus extends StatelessWidget {
     return Text(
       text,
       style: theme.textTheme.bodySmall?.copyWith(color: color, height: 1.35),
+    );
+  }
+}
+
+/// 只在用户主动检测时显示一个静态计数，后台补测不打扰浏览。
+class ModuleHealthProgress extends StatelessWidget {
+  const ModuleHealthProgress({
+    super.key,
+    required this.done,
+    required this.total,
+  });
+
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Text(
+          tr('检查中 {0}/{1}', [done, total]),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }
